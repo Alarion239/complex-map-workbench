@@ -38,7 +38,8 @@
   // the stand-in GLR.drawColorPlot gets with pane's plot of map (renderColor), the plot drawn by program name (color, or
   // the Cauchy style's cauchyF or cauchy: GLR.colorProgName): the finest level done, or null when there is none to draw
   // (the plot's program draws, or has waited less than SM_LINKING_MS; not the screen's left pane). It also tells the LEDs
-  // whether the left pane's plot is still waiting on its program (setColourWaiting)
+  // whether the left pane's plot is still waiting on its program (setColourWaiting). The frame past SM_LINKING_MS comes
+  // from waitNotes (#3847): the plot's frames are not quiet; in the steps view the plot's program is made at the load
   function colourStandIn(pane, map, name = 'color') {
     const waited = pane === paneL && !offRender && !artMode && !sideDraw ? GLR.bareMs(map, [name]) : 0;
     if (!(waited > SM_LINKING_MS)) { standInStop(); return leftAsked(pane, waited, null); }
@@ -46,7 +47,7 @@
     return leftAsked(pane, waited, standInOf({ vkey, name, map, x0: v.cx - pane.w / (2 * v.s), y0: v.cy - pane.h / (2 * v.s), s: v.s, w: pane.w, h: pane.h }));
   }
   // the stand-in GLR.drawSphere gets with the left pane's colour globe of map (sphereView), drawn by sphereP: as
-  // colourStandIn's, over longitude and latitude, whatever the camera
+  // colourStandIn's, over longitude and latitude, whatever the camera; its frame past SM_LINKING_MS from waitNotes (#3847)
   function globeStandIn(pane, map) {
     const waited = pane === paneL && !offRender && !artMode && !sideDraw ? GLR.bareMs(map, ['sphereP']) : 0;
     if (!(waited > SM_LINKING_MS)) { standInStop(); return null; }
@@ -54,7 +55,8 @@
   }
   // the stand-in GLR.drawLandscape gets with the left pane's Landscape of map over box (landscapeView), drawn by landTF and
   // land: F's values over the box, from which the relief and its colour are drawn while they link. With All sheets (sheeted)
-  // it waits on the sheets' programs (landSheetTF, landSheet) and the principal branch stands in for the covering surface
+  // it waits on the sheets' programs (landSheetTF, landSheet) and the principal branch stands in for the covering surface;
+  // its frame past SM_LINKING_MS from waitNotes (#3847)
   function landStandIn(pane, map, box, sheeted) {
     const names = sheeted ? ['landSheetTF', 'landSheet'] : ['landTF', 'land'], waited = pane === paneL && !offRender && !artMode && !sideDraw && (map.mode || 0) === 0 ? GLR.bareMs(map, names) : 0;
     if (!(waited > SM_LINKING_MS)) { standInStop(); return null; }
@@ -65,7 +67,8 @@
   // the height plane (carry.hmap: w, from which the heights and the colours are drawn), as the carried frame's passes make them
   // from the same maps; only a plane at rest (a glide's frames are held on their plane and the carry changes with every frame), and
   // not with All sheets or copies (their programs differ). The grid {nx, ny, w, q}: node (a, b) at 2 (b nx + a), the box's point
-  // a / (nx - 1) across and b / (ny - 1) up; a node whose map is not finite is NaN
+  // a / (nx - 1) across and b / (ny - 1) up; a node whose map is not finite is NaN. Its frame past SM_LINKING_MS comes
+  // from waitNotes (#3847)
   function landCarryStandIn(pane, carry, src) {
     const names = ['landCarryTF', 'landCarry'], waited = pane === paneL && !offRender && !artMode && !sideDraw && carry.rest != null && !S.sheets && !(carry.copies && carry.copies.length) ? GLR.bareMs(carry.map, names) : 0;
     if (!(waited > SM_LINKING_MS)) { standInStop(); return null; }
@@ -301,7 +304,7 @@
   // coordinates, 1 the source point itself: graph paper's mesh, preZ, and SphereMesh's cart 1 triangles, 2 its reciprocal u: cart 2),
   // id, its source point's key among the mesh's points, and z(), that point
   function preCorner(D, k, preZ) {
-    const c = k % 3, t = (k - c) / 3, a = t * 12 + 4 * c, px = D.attr[a + 2], py = D.attr[a + 3], cm = preZ ? 1 : D.cart ? D.cart[t] : 0;
+    const c = k % 3, t = (k - c) / 3, a = t * 12 + 4 * c, px = D.attr[a + 2], py = D.attr[a + 3], cm = preZ ? 1 : D.cart ? D.cart[t] & 3 : 0;
     return { c, t, cm, id: (cm === 2 ? 'u' : cm ? 'z' : 'p') + px + ',' + py, z: () => (cm === 2 ? preInvOf(px, py) : cm ? C(px, py) : preSrcOf(px, py)) };
   }
   // ---------------- the carried colour's stand-in on a glide frame past the colour plane ----------------
@@ -371,7 +374,7 @@
     if (!m) return false;
     const was = svMaskOn() ? GLR.writeMask(true, true) : null;
     try {
-      return carryResolved(() => drawn.every((d, i) => GLR.drawPreMapped(d.res, { map, view: pane.view, dpr: pane.dpr, alpha: 1, pattern: 'carry', cell: 1, lines: false, carry: Object.assign({}, carry, { w: true }), key, depth: m === 1 ? 'only' : i === 0 ? 'first' : i === m - 1 ? 'last' : 'mid', preZ, posed: true })), ties);
+      return carryResolved(() => drawn.every((d, i) => GLR.drawPreMapped(d.res, { map, view: pane.view, dpr: pane.dpr, alpha: 1, pattern: 'carry', cell: 1, lines: false, carry: Object.assign({}, carry, { w: true }), key, depth: m === 1 ? 'only' : i === 0 ? 'first' : i === m - 1 ? 'last' : 'mid', preZ, posed: true, farClip: smFarClip(d.e, true) })), ties);
     } finally { if (was) GLR.writeMask(was[0], was[1]); }
   }
   // job j's G at source point z, an evaluation: [ln |G| * PRE_ARG, arg G * PRE_ARG, G's real and imaginary parts]; on a

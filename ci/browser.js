@@ -20,7 +20,7 @@
 const fs = require('fs');
 const path = require('path');
 const { spawn } = require('child_process');
-const { ROOT, PY, serve, summary, run, esc } = require('./lib');
+const { ROOT, PY, serve, summary, run, esc, onlyRe, noneSelected } = require('./lib');
 const { SUITES, EXCLUDED, TIMING, SOFTWARE, KNOWN, HUNG_EXPECTED, PAGES, ALWAYS } = require('./browser_suites');
 const { suitesOf } = require('./browser_shards');
 const { VIEWS } = require('./suite_views');
@@ -29,7 +29,7 @@ const { noCheckOf, noCheckMarkdown } = require('./browser_no_check');
 
 const argv = process.argv.slice(2);
 const opt = (k, d) => (argv.includes(k) ? argv[argv.indexOf(k) + 1] : d);
-const only = opt('--only') ? new RegExp(opt('--only')) : null;
+const only = opt('--only') ? onlyRe(opt('--only')) : null;
 const shard = opt('--shard');
 const EXPECT = opt('--expect-renderer') ? new RegExp(opt('--expect-renderer')) : null;
 const gh = !!process.env.GITHUB_ACTIONS;
@@ -47,13 +47,13 @@ function selected() {
   const all = fs.readdirSync(path.join(ROOT, 'test')).filter((f) => /_cmd\.js$/.test(f)).sort();
   // (--include-excluded: the EXCLUDED files that --only names, run by hand: test/landscape_walls_cmd.js, ci/README.md)
   const suites = all.filter((f) => !EXCLUDED[f] || (only && argv.includes('--include-excluded') && only.test(f)));
-  const entries = (shard ? suitesOf(shard, suites) : suites).filter((e) => !only || only.test(e));
+  const pool = shard ? suitesOf(shard, suites) : suites, entries = pool.filter((e) => !only || only.test(e));
   const runs = [];
   for (const e of entries) {
     const [file, label] = e.split('#');
     for (const r of (SUITES[file] && SUITES[file].runs) || [{}]) if (!label || r.label === label) runs.push({ file, run: r });
   }
-  return { all, runs };
+  return { all, runs, pool };
 }
 
 // the daemon and everything it started (Chrome): its own process group on POSIX, taskkill /T on Windows
@@ -204,7 +204,9 @@ const isTiming = (file, f) => /BUDGET60/.test(f.name) || !!matches(TIMING[file],
 const short = (v, n = 300) => { const s = typeof v === 'string' ? v : JSON.stringify(v); return s === undefined ? '' : s.length > n ? s.slice(0, n) + '…' : s; };
 
 async function main() {
-  const { all, runs } = selected();
+  const { all, runs, pool } = selected();
+  // (an --only that selects nothing fails; a shard with no suites is a success, the shard matrix leaves those out)
+  if (only && !runs.length) return noneSelected('ci/browser.js', opt('--only'), pool.length, shard ? `suites of shard ${shard}` : 'suites');
   if (argv.includes('--list')) { for (const x of runs) console.log(x.file + (x.run.label ? '#' + x.run.label : '')); return 0; }
   if (!runs.length) { summary(`### Browser suites${shard ? ' (' + shard + ')' : ''}: none selected\n`); return 0; }
   HELD = await runLock.acquire(path.join(ROOT, '.ci', 'browser.lock'), { wait: argv.includes('--wait') });

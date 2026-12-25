@@ -29,12 +29,16 @@
 // either way fails (the clock did not hold).
 // A pass the entry lacks is a rise from 0. The entry is the renderer's (keyed by the WebGL renderer's name; a renderer
 // with no entry fails, and one that could not be read never gets one).
-//   node ci/glide_ratchet.js run [--dist DIR | --url URL] [--scenes a,b] [--out FILE] [--check] [--prep-log FILE]
+//   node ci/glide_ratchet.js run [--dist DIR | --url URL] [--made SHA] [--scenes a,b] [--out FILE] [--check] [--prep-log FILE]
 //                                 measure (a built dist/: python3 build.py; the default is this checkout's) and write
 //                                 the result (default .ci/glide/result.json); --check: then check it (exit 1 on a rise);
 //                                 --prep-log: also write, per scene, each measured frame's carried-colour layers as the GL
 //                                 layer was asked for them, and what changed from the frame before (prepLog), to FILE;
-//                                 the counts are the same with it or without it
+//                                 the counts are the same with it or without it; the result's commit, which update stores as an
+//                                 entry's `made`, is the one in the dist's BUILD_COMMIT (build.py writes it; the checkout's own dist/ is
+//                                 ROOT/dist); --made SHA names it for a dist with no such file (and must agree with one there);
+//                                 update refuses a commit that is unknown (a --dist or --url run with neither), taken from HEAD (the
+//                                 own dist/ with no stamp: rebuild), or dirty (-dirty: uncommitted changes to tracked files)
 //   node ci/glide_ratchet.js check RESULT.json        exit 1 when a metric rose
 //   node ci/glide_ratchet.js update RESULT.json [--init] [--raise '<scene> <metric>'... --why '<reason>']
 //                                 write the result as its renderer's entry: lower what went down (a PR that made a glide
@@ -53,7 +57,7 @@ const { execFileSync } = require('child_process');
 
 const ROOT = path.resolve(__dirname, '..');
 const BASELINE = process.env.CMW_GLIDE_BASELINE || path.join(__dirname, 'glide_baseline.json');   // (the env: test/t_glide_ratchet.js)
-const SCENES = ['poly', 'rat', 'def', 'defin', 'pull', 'land', 'gamma', 'zeta'];
+const SCENES = ['poly', 'rat', 'def', 'defin', 'pull', 'land', 'gamma', 'zeta', 'cbsinall'];
 const CLOCK = 50, REPS = 2, PLACES = 4;
 // how long the steps view's idle job may take to end before the warm glides, and again before the measured ones, ms
 const IDLE_MS = 600000;
@@ -211,6 +215,19 @@ function apply(base, res, o = {}) {
     const bad = Object.entries(res.scenes).filter(([, m]) => m.error).map(([k, m]) => `${k}: ${m.error}`);
     if (bad.length) refuse.push(`scenes that did not run: ${bad.join('; ')}`);
   }
+  // (an entry is made at the commit its dist was built from, which only a clean stamp or a --made on a dist with none says)
+  if (res.commitFrom === 'unknown') {
+    refuse.push('the result\'s commit is unknown (a --dist or --url run with no BUILD_COMMIT): '
+      + 'measure again with --made <sha>, the commit the dist was built from');
+  } else if (res.commitFrom === 'head') {
+    refuse.push('the dist has no BUILD_COMMIT, so its commit is not known (HEAD is only where the checkout\'s own dist/ was built): '
+      + 'rebuild it with python3 build.py, or measure again with --made <sha>');
+  } else if (res.commitFrom === 'stamp-dirty') {
+    refuse.push('the dist was built from a tree with uncommitted changes to tracked files (BUILD_COMMIT ends in -dirty), '
+      + 'which is made at no commit: commit them, rebuild and measure again');
+  } else if (!res.commit) {
+    refuse.push('the result has no commit: measure again with --made <sha>');
+  }
   const stray = raise.filter((n) => !names.includes(n));
   if (stray.length) refuse.push(`--raise names no rise: ${stray.join('; ')}`);
   const named = new Set(names), scenes = {};
@@ -236,18 +253,59 @@ const report = (c, res) => {
   ];
 };
 
+// The commit an entry is `made` at: the commit the measured dist was built from. The sha on the one line of its BUILD_COMMIT (build.py
+// writes it: HEAD's sha, and -dirty after it where a tracked file differed from HEAD) when that file is there (the checkout's own dist/
+// is ROOT/dist); a --made <sha> beside a stamp must agree with it (one a prefix of the other); a dist with no stamp takes --made; else the
+// checkout's HEAD for the checkout's own dist/ ('head'), and nothing ('unknown') for another dist or a --url.
+// -> { commit, from: 'stamp' | 'stamp-dirty' | 'flag' | 'head' | 'unknown' } or { error }
+const SHA = /^[0-9a-f]{7,40}$/i, STAMP = /^([0-9a-f]{7,40})(-dirty)?$/i;
+function madeCommit({ made, stamp, ownDist, head }) {
+  if (made != null && !SHA.test(made)) return { error: `--made ${JSON.stringify(made)} is no commit (7 to 40 hex digits)` };
+  if (stamp != null) {
+    const t = stamp.trim(), m = STAMP.exec(t);
+    if (!m) return { error: `BUILD_COMMIT is no commit (7 to 40 hex digits, then -dirty or nothing): ${JSON.stringify(t.slice(0, 60))}` };
+    const sha = m[1].toLowerCase();
+    if (made != null && !sha.startsWith(made.toLowerCase()) && !made.toLowerCase().startsWith(sha)) {
+      return { error: `--made ${made} is not the commit the dist records (BUILD_COMMIT: ${t}): `
+        + 'the stamp is the dist\'s own record, --made is for a dist without one' };
+    }
+    return { commit: m[1], from: m[2] ? 'stamp-dirty' : 'stamp' };
+  }
+  if (made != null) return { commit: made, from: 'flag' };
+  return ownDist ? { commit: head, from: 'head' } : { commit: null, from: 'unknown' };
+}
+// madeCommit for the run's options (dist: a directory, url: a served page, made: --made, head: the checkout's HEAD, root: the checkout)
+function commitOf({ dist, url, made, head, root = ROOT }) {
+  const dir = dist || (url ? null : path.join(root, 'dist')), file = dir ? path.join(dir, 'BUILD_COMMIT') : null;
+  const stamp = file && fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null;
+  return madeCommit({ made, stamp, ownDist: !dist && !url, head });
+}
+
+// the result before its scenes: the setup it was measured at and the commit it is made at (madeCommit's)
+const resultOf = (renderer, made) => ({ renderer, clock: CLOCK, reps: REPS, places: PLACES, commit: made.commit, commitFrom: made.from, scenes: {} });
+// the options of `run` from the command line
+function runOptions(argv) {
+  const opt = (k, d) => { const i = argv.indexOf('--' + k); return i >= 0 ? argv[i + 1] : d; };
+  const scenes = opt('scenes', SCENES.join(',')).split(',');
+  // (a --made with no value after it is the empty string: madeCommit refuses it as it does any other that is no sha)
+  const made = argv.includes('--made') ? (opt('made', null) ?? '') : null;
+  return { dist: opt('dist', null), url: opt('url', null), made, scenes, prepLog: opt('prep-log', null) };
+}
+
 // measures the scenes on a built page -> the result
 async function measure(o) {
   const P = require('../tools/glide_perf.js');
   const { COUNT, WORK } = require('../tools/glide_kit.js');
   const { launch } = require('../test/regress/perf/cdp.js');
   const INJECT = fs.readFileSync(path.join(ROOT, 'test', 'regress', 'perf', 'inject.js'), 'utf8');
+  let head = null;
+  try { head = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: ROOT, encoding: 'utf8' }).trim(); } catch (e) { /* no git */ }
+  const made = commitOf({ dist: o.dist, url: o.url, made: o.made, head });
+  if (made.error) throw new Error(made.error);
   const { base, close } = await P.pageBase(o);
-  const B = await launch({ inject: COUNT + '\n' + WORK + '\n' + INJECT, dpr: 1 });
-  const renderer = await B.ev('(() => { try { const g = document.createElement("canvas").getContext("webgl2"), e = g.getExtension("WEBGL_debug_renderer_info"); return String(g.getParameter(e.UNMASKED_RENDERER_WEBGL)); } catch (x) { return "unknown"; } })()');
-  let commit = null;
-  try { commit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: ROOT, encoding: 'utf8' }).trim(); } catch (e) { /* no git */ }
-  const res = { renderer, clock: CLOCK, reps: REPS, places: PLACES, commit, scenes: {} };
+  const B = await launch({ inject: COUNT + '\n' + WORK + '\n' + INJECT, dpr: 1, kit: true });
+  const renderer = await B.renderer('unknown');
+  const res = resultOf(renderer, made);
   try {
     for (const key of o.scenes) {
       try {
@@ -304,9 +362,9 @@ async function main(argv) {
   const mode = argv[0];
   const base = fs.existsSync(BASELINE) ? JSON.parse(fs.readFileSync(BASELINE, 'utf8')) : { renderers: {} };
   if (mode === 'run') {
-    const scenes = opt('scenes', SCENES.join(',')).split(',');
-    const logFile = opt('prep-log', null), log = logFile ? {} : null;
-    const res = await measure({ dist: opt('dist', null), url: opt('url', null), scenes, prepLog: log });
+    const ro = runOptions(argv);
+    const logFile = ro.prepLog, log = logFile ? {} : null;
+    const res = await measure(Object.assign({}, ro, { prepLog: log }));
     if (logFile) {
       fs.mkdirSync(path.dirname(path.resolve(logFile)), { recursive: true });
       fs.writeFileSync(logFile, JSON.stringify({ renderer: res.renderer, commit: res.commit, scenes: log }, null, 1) + '\n');
@@ -345,5 +403,7 @@ async function main(argv) {
   return 2;
 }
 
-module.exports = { SCENES, CLOCK, REPS, PLACES, METRICS, ABOUT, summarize, prepLog, compare, apply, report, knownRenderer };
+module.exports = {
+  madeCommit, commitOf, resultOf, runOptions, SCENES, CLOCK, REPS, PLACES, METRICS, ABOUT, summarize, prepLog, compare, apply, report, knownRenderer,
+};
 if (require.main === module) main(process.argv.slice(2)).then((c) => process.exit(c), (e) => { console.error(e); process.exit(2); });

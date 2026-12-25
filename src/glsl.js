@@ -383,9 +383,11 @@ vec2 cx_mobpathu(vec2 u, float t, bool inv, vec4 p0, vec4 p1, vec4 p2, vec4 p3, 
     return { mode: 1, k, alpha: CX.sub(a, CX.mul(k, c)), beta: CX.sub(b, CX.mul(k, d)) };
   }
 
-  // The uniform vectors the programs that embed uChain take besides it: the most over every chain program's vertex and
-  // fragment source, one vector per scalar or vecN, mat3 three, mat4 four, an array its length times that, samplers none
-  // (glchain_slot_cap_cmd.js counts them from the sources and asserts this value: the most is regionPKZ's fragment stage).
+  // The uniform vectors the chain programs that embed uChain take besides it: the most over every chain program's vertex
+  // and fragment source, one vector per scalar or vecN, mat3 three, mat4 four, an array its length times that, samplers
+  // none (glchain_slot_cap_cmd.js counts them from the sources and asserts this value: the most is regionPKZ's fragment
+  // stage). The inverse programs are not counted here: each is guarded on its own, its uniform vectors counted before it
+  // is built and the program refused over the limit (invNeed, src/gl/06-inverse-need.js)
   const OTHER_UNIFORM_VECS = 86;
   // WebGL2's guaranteed minimum of the fragment and the vertex uniform vectors (224, 256): the limit when the page has no GL
   const SPEC_UNIFORM_VECS = 224;
@@ -393,7 +395,8 @@ vec2 cx_mobpathu(vec2 u, float t, bool inv, vec4 p0, vec4 p1, vec4 p2, vec4 p3, 
   // is `vecs`: the programs' other uniforms share those vectors, so a chain over this cannot link and is refused (the build
   // throws) instead of failing to link
   const maxChainSlots = (vecs) => (vecs > 0 ? vecs : SPEC_UNIFORM_VECS) - OTHER_UNIFORM_VECS;
-  // the limit builds use unless they are given one: set from the GPU's by the page that owns a context
+  // the limit builds use unless they are given one: set from the GPU's by the page that owns a context (uniformLimit, exported:
+  // it, or SPEC_UNIFORM_VECS without one)
   let uniformVecs = 0;
   const setUniformVecs = (vecs) => { uniformVecs = vecs > 0 ? vecs : 0; };
   // Uniform allocator in vec2 cells (two per vec4 slot). A writer fills cell values on demand.
@@ -518,7 +521,7 @@ vec2 cx_mobpathu(vec2 u, float t, bool inv, vec4 p0, vec4 p1, vec4 p2, vec4 p3, 
   // (budget: when given, a function (θ) -> terms for each finite sum, the terms a pixel would take past SER_GPU_FINITE,
   // 0 within it: loopGL)
   function genCustom(ast, P, A, TH, writers, lines, baked = null, shape = [], budget = null) {
-    let tmp = 0, out = lines;
+    let tmp = 0, out = lines, L;
     const dep = Expr.depends;
     // (the pixel's terms left, SER_GPU_TERMS: declared at the top of the function when a sum that is a loop is generated, in the line reserved here)
     const termsAt = Expr.hasSeries(ast) ? lines.push('') - 1 : -1, TL = `${P}_tl`;
@@ -817,6 +820,7 @@ ${inner.map((x) => '  ' + x).join('\n')}
         writers.push((put, th) => putC(put, cell, constOf(n, th)));
         return cell.v;
       }
+      if (n.t === 'add' && !idxVar.length && (L = LogLoop.map(n, { g, name: () => `${P}_${tmp++}`, line: (s) => out.push(s), dep, A, writers, TH }))) return L;
       switch (n.t) {
         case 'idx': {
           const e = [...idxVar].reverse().find((x) => x.v === n.v);
@@ -1546,7 +1550,7 @@ vec2 cx_binom(vec2 a, vec2 b) {
 
   // The program key of a formula: its tree without positions or spelling (z^{i} and z^i, \\frac12 and 1/2 are one key),
   // a shared number by its name, and no number's value: every number is a uniform (genCustom, genCustomPair and
-  // derivPlan write constants at fill time), so changing one does not compile again. What the code is built from
+  // ChainJ.derivPlan write constants at fill time), so changing one does not compile again. What the code is built from
   // goes in beside it: the exponents genCustom bakes in (its baked list), those the sheet code bakes in (pairBaked),
   // and d/dz's own source (build).
   function astSig(n) {
@@ -1660,32 +1664,14 @@ vec2 cx_binom(vec2 a, vec2 b) {
     return { fo, ho };
   }
 
-  // ---- d/dz: derivative of one step (for the exact chain rule) ----
-  // {f: body of vec2 P_df(vec2 z), write} from Funcs.derivAst (exact numbers, the step's cut), or null
-  function derivPlan(P, b, A) {
-    if (typeof Funcs.derivAst !== 'function') return null;
-    const d = Funcs.derivAst(b, { stable: true });
-    if (!d || d.error) return null;
-    const cut = A.cell();
-    const writers = [], lines = [];
-    const res = genCustom(d.ast, `${P}_d`, A, cut.x, writers, lines);
-    return {
-      f: `${lines.join('\n').trimStart()}\n  return ${res};`,
-      write(put) { const th = d.cut * DEG; put(cut.c, th, 0); for (const w of writers) w(put, th); },
-    };
-  }
-
   // ---- whole Riemann surfaces (chainSheet): pair evaluation (cell centre zc, point z) with local cuts ----
   // Mirrors Funcs.sheetEval: every multivalued piece takes the cut opposite its input at zc and the sheet read from
   // the digits of combo (cxs0_dig). Sheet counts (radices) are uniforms, so no parameter value is baked in.
   // Custom formulas: vec4 P_s(vec4 p, inout highp int c), node by node as Funcs' pairCompile (children first).
   function genCustomPair(ast, P, A, writers, lines, theta = Math.PI) {
-    let tmp = 0;
-    const dep = Expr.depends;
-    const rads = [];
-    const constOf = (n) => Expr.compile(n)(C(0, 0));
-    const pair = (ec, ew) => { const nm = `${P}_${tmp++}`; lines.push(`  vec2 ${nm}c = ${ec};`, `  vec2 ${nm}w = ${ew};`); return [`${nm}c`, `${nm}w`]; };
-    const both = (fn, a) => pair(fn(a[0]), fn(a[1]));
+    let tmp = 0, L;
+    const dep = Expr.depends, rads = [], constOf = (n) => Expr.compile(n)(C(0, 0));
+    const pair = (ec, ew) => { const nm = `${P}_${tmp++}`; lines.push(`  vec2 ${nm}c = ${ec};`, `  vec2 ${nm}w = ${ew};`); return [`${nm}c`, `${nm}w`]; }, both = (fn, a) => pair(fn(a[0]), fn(a[1]));
     const UN = {
       sin: 'csin', cos: 'ccos', tan: 'ctan', sinh: 'csinh', cosh: 'ccosh', tanh: 'ctanh',
       asin: 'casin', acos: 'cacos', atan: 'catan', asinh: 'casinh', acosh: 'cacosh', atanh: 'catanh', exp: 'cexp',
@@ -1715,6 +1701,7 @@ vec2 cx_binom(vec2 a, vec2 b) {
         writers.push((put) => putC(put, cell, constOf(n)));
         return [cell.v, cell.v];
       }
+      if (n.t === 'add' && (L = LogLoop.pair(n, { g, name: () => `${P}_${tmp++}`, line: (s) => lines.push(s), dep, A, writers, rads, theta, bn: Funcs.branchNode }))) return L;
       switch (n.t) {
         case 'var':
           switch (n.n) {
@@ -1906,7 +1893,7 @@ vec2 cx_binom(vec2 a, vec2 b) {
       for (const x of maps) {
         if (x.k > dks[0]) break;
         let dp = null;
-        try { dp = derivPlan(x.P, built[x.k - 1], A); } catch (e) { dp = null; }
+        try { dp = ChainJ.derivPlan(x.P, built[x.k - 1], A, genCustom); } catch (e) { dp = null; }
         if (!dp) { exact = false; break; }
         dpl.push({ x, dp });
       }
@@ -1924,11 +1911,18 @@ vec2 cx_binom(vec2 a, vec2 b) {
       try { sp = sheetPlan(x.P, built[x.k - 1], A); } catch (e) { sp = null; }
       if (sp) spl.set(x.k, sp);
     }
+    // (chainRangeJ, the chain's value with its derivative, ChainJ: every map's derivative plan, for a chain with no
+    // d/dz whose plans fit under the cap with its own cells, counted first on an allocator of their own. The key holds
+    // none of it: whether a chain has one, and its code, follow from what the key holds (the steps' signatures, and the
+    // cells before it) and from the cap, which is fixed for a context; a step's code is the same for every value of its
+    // parameters, t_chain_j (d))
+    const jOf = (B) => (dks.length ? null : ChainJ.plans(maps, (x) => ChainJ.stepPlan(x.P, built[x.k - 1], B, genCustom)));
+    const slotsOwn = A.slots, jA = makeAlloc(), jpl = jOf(jA) && slotsOwn + jA.slots <= maxChainSlots(vecs) ? jOf(A) : null;
 
     const slots = A.slots;
     const cap = maxChainSlots(vecs);
     if (slots > cap) throw Object.assign(new Error(`GLChain: ${slots} uniform slots exceed the cap of ${cap}`), { gzCap: gzGiven > 0, over: slots - cap });
-    let src = `uniform vec4 uChain[${slots}];\nuniform highp int uSheetW;\n`;
+    let src = `uniform vec4 uChain[${slotsOwn}];\nuniform highp int uSheetW;\n`;
     for (const { P, plan } of maps) {
       if (plan.pre) src += plan.pre;
       src += `vec2 ${P}_f(vec2 z) {\n  ${plan.f}\n}\n`;
@@ -2137,6 +2131,10 @@ vec2 cx_binom(vec2 a, vec2 b) {
 
     // (Γ, ψ, ζ, ζ′: their library only in a chain that calls them, also from the sheet code)
     src = specialLib(src + sh) + src;
+    // (sourceJ: source with chainRangeJ, for the one program that calls it, a later plane's shape's (02's
+    // ixChainJ): its cells come after the chain's own, so uChain is longer there, and every other program's source is
+    // as without it)
+    const sourceJ = jpl && src.replace(`uniform vec4 uChain[${slotsOwn}];`, `uniform vec4 uChain[${slots}];`) + ChainJ.source(maps, jpl);
     let cache = null;
     function values() {
       if (cache) return cache;
@@ -2144,6 +2142,7 @@ vec2 cx_binom(vec2 a, vec2 b) {
       const put = (c, re, im) => { vals[2 * c] = re; vals[2 * c + 1] = im; };
       for (const { plan } of maps) plan.write(put);
       for (const { dp } of dpl) dp.write(put);
+      if (jpl) for (const dp of jpl) dp.write(put);
       for (const sp of spl.values()) sp.write(put);
       return (cache = vals);
     }
@@ -2158,6 +2157,7 @@ vec2 cx_binom(vec2 a, vec2 b) {
       // counted at these values once, as values() writes them: a draw through such a step has no value there
       get stepTerms() { return terms || (terms = plans.map((p) => (p && p.plan.terms ? p.plan.terms() : 0))); },
       source: src,
+      sourceJ: sourceJ || src,
       // chainSheetHom and its helpers (the deformation's sheets, notes/v16-user5/SHEETS-DESIGN.md; standards-ok: a spec path in notes/): GLSL to put after
       // source in the programs that call it
       sheetHom: sh,
@@ -2167,7 +2167,8 @@ vec2 cx_binom(vec2 a, vec2 b) {
         }
         return inverse;
       },
-      slots,
+      // (slotsOwn: uChain's length in source, slots in sourceJ, which a later plane's shape's program alone embeds)
+      slots, slotsOwn,
       fill(out) { const v = values(); for (let i = 0; i < v.length; i++) out[i] = v[i]; return out; },
       // live d/dz steps (chainIsDeriv), whether the first is the exact chain rule
       derivs: dks, derivExact: exact,
@@ -2390,10 +2391,10 @@ void ixAncTan(vec2 w) {
   // early charges it in its hit test
   const DH_STOP_TOL = +NEWT_HIT_F / 16;
   const IX_FIN = { IPOW: 16, JOUK: 2, NEWT: 2, QUAD: 2, RAT2: 2, RAT3: 3, RAT4: 4 };
-  // RAT5 ... RAT<NEWT_POLY_MAX> (rational maps by Aberth's roots, ratAberthFns): n roots; P's and Q's n + 1 coefficients,
+  // RAT5 ... RAT<NEWT_RAT_MAX> (rational maps by Aberth's roots, ratAberthFns): n roots; P's and Q's n + 1 coefficients,
   // two to a cell; and REV, a series-reversion table's preimages (Inverse.REV_MEMBERS). Added by buildInverse
   // (ixRatTables), once Inverse is loaded
-  const ixRatTables = () => { for (let n = 5; n <= Inverse.NEWT_POLY_MAX; n++) { IX_SLOTS[`RAT${n}`] = 2 * Math.ceil((n + 1) / 2); IX_FIN[`RAT${n}`] = n; } IX_FIN.REV = Inverse.REV_MEMBERS; };
+  const ixRatTables = () => { for (let n = 5; n <= Inverse.NEWT_RAT_MAX; n++) { IX_SLOTS[`RAT${n}`] = 2 * Math.ceil((n + 1) / 2); IX_FIN[`RAT${n}`] = n; } IX_FIN.REV = Inverse.REV_MEMBERS; };
   // a NEWT op's seeding ops (its step's own exact ops, InvOps.opNewt's back) and their member counts, or null
   const newtBack = (o) => {
     const back = o.op && o.op.p && o.op.p.back, n = back && Inverse.newtSeedCounts(back);
@@ -2915,6 +2916,8 @@ bool ${P}_at(Lf L, float m, vec2 u0, vec2 st, vec2 d0, inout Lf R) {
     }
     if (IX_ADD[o.kind]) {
       // ---- additive families: members u = u0 + m st of base b; d0 = du/dw (the same for every member of a base) ----
+      // (IX_ADD_AT: the member's point u0 + m st, with a staged program's record of op j's member, 02-glsl-inverse-staged.js's
+      // ST_AT_GLSL)
       const nbFin = 'ixFin(L.u)';
       let nb, line;
       switch (o.kind) {
@@ -2937,7 +2940,7 @@ bool ${P}_line(Lf L, int b, out vec2 u0, out vec2 st, out vec2 d0) {
   return ixFin(u0);
 }
 bool ${P}_at(Lf L, float m, vec2 u0, vec2 st, vec2 d0, inout Lf R) {
-  vec2 u = u0 + m * st;
+  vec2 u = IX_ADD_AT(${j}, m, u0, st, d0, L.J);
   if (!ixFin(u)) return false;
   R = L;
   return ixApply(R, u, d0, false, 1e38, IX_NOLG, false, vec2(0.0), vec2(0.0));
@@ -3383,7 +3386,7 @@ uniform vec4 uIxBox[${N}];   // box: (e, lo, hi), +-1e30 unbounded
     const { lib, walker, nr } = txt;
     let vals = null;
     return {
-      ok: true, key, srcKey, lib, walker, nr, sec, nOps: ops.length, slots: S, rev: revs[0] || null,
+      ok: true, key, srcKey, lib, walker, nr, sec, anc, rept, pre, nOps: ops.length, slots: S, rev: revs[0] || null,
       ops: ops.map((o) => ({ kind: o.kind, step: o.step, node: o.node, j: o.j, cell: o.cell })),
       fill(out) {
         if (!vals) {
@@ -3404,7 +3407,7 @@ uniform vec4 uIxBox[${N}];   // box: (e, lo, hi), +-1e30 unbounded
   const LIB_ACCURATE = LIB.replace(TRIG_BUILTIN, TRIG_ACCURATE).replace(GLSLRoots.KEEP_SC, GLSLRoots.KEEP_SC_ACCURATE);
   return {
     get LIB() { return trigAccurate ? LIB_ACCURATE : LIB; },
-    useRenderer, trigAccurate: () => trigAccurate, build, buildInverse, mobPathData, maxChainSlots, OTHER_UNIFORM_VECS, setUniformVecs, levelGLSL, circleRel: GPU_REL, ZETA_LN_K_COUNT,
+    useRenderer, trigAccurate: () => trigAccurate, build, buildInverse, mobPathData, maxChainSlots, OTHER_UNIFORM_VECS, setUniformVecs, uniformLimit: () => uniformVecs || SPEC_UNIFORM_VECS, levelGLSL, circleRel: GPU_REL, ZETA_LN_K_COUNT,
     INV_LIB, get SEC_N_MAX() { return Inverse.SEC_N_MAX; }, seriesTrust, FINITE_CAP: SER_GPU_FINITE, LOOP_CAP: SER_GPU_LOOP, TERMS_BUDGET: SER_GPU_TERMS, reptLevels, reptTile,
   };
 })();
@@ -3414,4 +3417,6 @@ import { Funcs } from './funcs.js';
 import { Inverse } from './inverse.js';
 import { GLSLRoots } from './glslroots.js';
 import { GLSLRev } from './glslrev.js';
+import { ChainJ } from './glslchainj.js';
+import { LogLoop } from './glsllogs.js';
 export { GLChain, glsl, GLChain as 'module.exports' };

@@ -8,10 +8,11 @@
   // one made before another sync, an edit of the steps view's own or a step shown alone, ends there), and the values chosen
   // (T, scope, surf, and i, the plane the thread goes to); null with none
   let svChoiceHeld = null;
-  // a choice of key made now: SV[key] set to v (set false: the caller places it, as svGo the thread), and held for the
-  // chain that waits to be adopted when one does
+  // a choice of key made now: SV[key] set to v (set false: the caller places it, as svGo the thread), saved (the debounced save()
+  // writes S.sv, the steps view's place), and held for the chain that waits to be adopted when one does
   function svChoose(key, v, set = true) {
     if (set) SV[key] = v;
+    save();
     // (off the plane no glide keeps a band's walk: its target is freed, GLR.bandWalkFree, and made again by the next one kept)
     if (set && key === 'surf' && v !== 'plane' && GLR.bandWalkFree) GLR.bandWalkFree();
     const sig = svSigNow();
@@ -20,9 +21,11 @@
     svChoiceHeld[key] = v;
   }
   // the value svAdopt sets for key: the one chosen for this chain while it waited, else the view's (v); the choice
-  // is used up
-  function svAdopted(key, v) {
+  // is used up. edit: the chain adopted is another one an edit or an example loaded, so a scope it changes is that edit's
+  // change, kept on its history entry (histScopeEdit)
+  function svAdopted(key, v, edit) {
     const h = svChoiceHeld, kept = !!h && h.sig === svSigNow() && h.from === SV.sig && key in h, chosen = kept ? h[key] : v;
     if (h) delete h[key];
+    if (edit && key === 'scope') histScopeEdit(SV[key], chosen);
     return chosen;
   }

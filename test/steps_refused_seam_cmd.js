@@ -20,8 +20,9 @@ await view(1200, 800, false, false);
 await open('rfsb', [{ type: 'pown', params: { n: 2 }, on: true }]);
 const defs = await ev("Funcs.defaults('mobius')");
 const rootDefs = await ev("Funcs.defaults('root')");
-// one Möbius step over the live cap: the cap for the page's GPU limit, over the slots one Möbius step takes
-const nSteps = await ev(`(() => { const st = { type: 'mobius', params: Funcs.defaults('mobius'), on: true }; const per = GLChain.build([st], [Funcs.build(st)]).slots; const vecs = Math.min(GLR.gl.getParameter(GLR.gl.MAX_FRAGMENT_UNIFORM_VECTORS), GLR.gl.getParameter(GLR.gl.MAX_VERTEX_UNIFORM_VECTORS)); return Math.floor((vecs - GLChain.OTHER_UNIFORM_VECS) / per) + 1; })()`);
+// one Möbius step over the live cap: the cap for the page's GPU limit, over the slots one Möbius step takes (measured
+// with conj after it, which keeps chainRangeJ's cells off: a chain near the cap goes without them, GLChain)
+const nSteps = await ev(`(() => { const st = { type: 'mobius', params: Funcs.defaults('mobius'), on: true }; const cj = { type: 'conj', params: {}, on: true }; const per = GLChain.build([st, cj], [Funcs.build(st), Funcs.build(cj)]).slots; const vecs = Math.min(GLR.gl.getParameter(GLR.gl.MAX_FRAGMENT_UNIFORM_VECTORS), GLR.gl.getParameter(GLR.gl.MAX_VERTEX_UNIFORM_VECTORS)); return Math.floor((vecs - GLChain.OTHER_UNIFORM_VECS) / per) + 1; })()`);
 const steps = Array.from({ length: nSteps }, () => ({ type: 'mobius', params: defs, on: true })).concat([{ type: 'root', params: rootDefs, on: true }]);
 R.nSteps = nSteps;
 // what is over the card: the seam pieces the plane keeps, in the pane's CSS px (page px less the canvas's corner), against the card's box

@@ -28,7 +28,7 @@
 const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
-const { ROOT, PY, serve, summary, run, esc } = require('./lib');
+const { ROOT, PY, serve, summary, run, esc, noneSelected } = require('./lib');
 const { buildReference, sameApp } = require('./reference');
 const { failureLines, fenced } = require('./glsl_failures');
 const { launch, sleep } = require('../test/regress/perf/cdp');
@@ -154,8 +154,8 @@ async function runPage(base, p, side) {
       await B.ev(`(() => { window.__ci = undefined; Promise.resolve().then(() => __invTestRun({})).then((v) => { window.__ci = JSON.stringify(v); }, (e) => { window.__ci = JSON.stringify({ errors: [String(e && e.stack || e)] }); }); return 1; })()`);
       r = JSON.parse(await waitFor(B, 'window.__ci', TIMEOUT));
       // (rev: Γ's glide by its series-reversion table; sector: a root's sector range; glsl_inverse_cmd.js's rule)
-      ok = r.failCount === 0 && r.clip && r.clip.failCount === 0 && (!r.sector || (r.sector.failCount === 0 && r.sector.compared > 100)) && r.fs && r.fs.flat && r.fs.sphere && (!r.flip || r.flip.ok) && (!r.rev || (r.rev.failCount === 0 && r.rev.compared > 100)) && !(r.errors || []).length && (!r.leanParity || (r.leanParity.cases > 0 && r.leanParity.equal === r.leanParity.cases));
-      note = `walk ${r.compared ?? '?'} compared, ${r.failCount ?? '?'} failed; clip ${r.clip ? r.clip.failCount : '?'} failed${r.clip && r.clip.illCond != null ? ` (${r.clip.illCond} lines float32 cannot place left out)` : ''}${r.sector ? `; sector ${r.sector.compared} compared (${r.sector.rounding} by float32's rounding), ${r.sector.failCount} failed` : ''}; fs flat ${r.fs && r.fs.flat}, sphere ${r.fs && r.fs.sphere}${r.rev ? `; rev ${r.rev.compared} compared, ${r.rev.failCount} failed` : ''}${r.leanParity ? `; lean twin equal bit for bit on ${r.leanParity.equal} of ${r.leanParity.cases} admitted cases` : ''}`;
+      ok = r.failCount === 0 && r.clip && r.clip.failCount === 0 && (!r.key || (r.key.failCount === 0 && r.key.n > 1000)) && (!r.sector || (r.sector.failCount === 0 && r.sector.compared > 100)) && r.fs && r.fs.flat && r.fs.sphere && (!r.flip || r.flip.ok) && (!r.rev || (r.rev.failCount === 0 && r.rev.compared > 100)) && !(r.errors || []).length && (!r.leanParity || (r.leanParity.cases > 0 && r.leanParity.equal === r.leanParity.cases));
+      note = `walk ${r.compared ?? '?'} compared, ${r.failCount ?? '?'} failed; clip ${r.clip ? r.clip.failCount : '?'} failed${r.clip && r.clip.illCond != null ? ` (${r.clip.illCond} lines float32 cannot place left out)` : ''}${r.key ? `; key ${r.key.n} compared, ${r.key.failCount} failed (largest ${r.key.maxRel.toExponential(1)} of D)` : ''}${r.sector ? `; sector ${r.sector.compared} compared (${r.sector.rounding} by float32's rounding), ${r.sector.failCount} failed` : ''}; fs flat ${r.fs && r.fs.flat}, sphere ${r.fs && r.fs.sphere}${r.rev ? `; rev ${r.rev.compared} compared, ${r.rev.failCount} failed` : ''}${r.leanParity ? `; lean twin equal bit for bit on ${r.leanParity.equal} of ${r.leanParity.cases} admitted cases` : ''}`;
     } else if (p.id === 'dh') {
       // (two checks, each in a WebGL2 context of its own: done once both are, or at a page exception, which fails it below)
       await B.nav(base + p.page);
@@ -241,7 +241,10 @@ function worse(p, cur, rf) {
 }
 
 async function main() {
-  let pages = PAGES.filter((p) => !only || p.id === only);
+  // (--only: a page id, or several with commas; one that names none of the pages fails)
+  const onlyIds = only ? only.split(',') : null;
+  let pages = PAGES.filter((p) => !onlyIds || onlyIds.includes(p.id));
+  if (onlyIds && !pages.length) return noneSelected('ci/glsl.js', only, PAGES.length, `pages (${PAGES.map((p) => p.id).join(', ')})`);
   if (ref && !argv.includes('--force')) {
     const same = pages.filter((p) => sameApp(ref, inputsOf(p)));
     for (const p of same) console.log(`${p.page}: its inputs are the same as at ${ref} (${inputsOf(p).join(', ')}): nothing to compare`);

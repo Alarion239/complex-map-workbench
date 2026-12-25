@@ -360,7 +360,9 @@
     const mob = (n) => Array.from({ length: n }, () => S('mobius'));
     const refused = (r) => !!(r && r.err && /exceed the cap of/.test(r.err));
     const big = chains.find((c) => c.name === 'series d/dz e^z 0.2z+1');
-    const perStep = tryBuild(mob(1), LIMIT_BIG).slots;
+    // (a Möbius step's own slots: a chain near the cap goes without chainRangeJ's cells, GLChain's derivative, so they
+    // are measured on a step with conj after it, which has no derivative and no cells, and keeps chainRangeJ off)
+    const perStep = tryBuild([S('mobius'), S('conj')], LIMIT_BIG).slots;
     const capBig = GLChain.maxChainSlots(LIMIT_BIG), over = Math.floor(capBig / perStep) + 1;
     // the page's own GPU limit: one step over its cap is refused, one short builds
     const lg = document.createElement('canvas').getContext('webgl2');
@@ -411,6 +413,11 @@
     add('special zeta past CX_ZETA_TMAX, t 123 to 137: blank', [reZ(), aff('0.5i', '130i'), S('zeta')]);
     chains[chains.length - 1].gpuBlank = true;
   }
+  // 16. a typed formula's long run of log terms as one loop (src/glsllogs.js, #4044; last, as 14): the Mountain King's function
+  // of u (In the Hall of the Mountain King's second step: its first term written out, the other 14 in the loop), and 10 terms
+  // on a cut of their own, whose run starts the sum (the sheet rows' combos read its first logs' digits in the loop)
+  add('logloop Mountain King F(u)', [S('custom', SEASONG.steps[1].params)]);
+  add('logloop 10 terms cut=-45', [S('custom', { expr: Array.from({ length: 10 }, (_, k) => `${k + 2}/12*(\\log(z-${(k + 1) / 10}i)-\\log(1-z/(${k + 3}+i)))`).join('+'), cut: -45 })]);
   const selected = chains.filter((c, i) => GLSLTiers.keep('glsl', c.name, i) && (!FILTER || c.name.includes(FILTER)));
   Object.assign(R, { partition: GLSLTiers.LEGACY ? 'index' : 'hash', tier: GLSLTiers.TIER, chainMs: {} });
 

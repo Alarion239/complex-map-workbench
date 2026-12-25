@@ -154,7 +154,7 @@ async function main() {
   if (VS_ONLY && !DRAWN) throw new Error('--vs-only reads each draw: it needs --draws');
   const { base, close } = await P.pageBase({ dist: opt('dist', null), url: opt('url', null) });
   // (inject.js keeps the page's GL contexts, __perf.gls; its sync is turned off, so only the wrapper waits)
-  const B = await launch({ inject: fs.readFileSync(path.join(ROOT, 'test', 'regress', 'perf', 'inject.js'), 'utf8'), dpr: DPR });
+  const B = await launch({ inject: fs.readFileSync(path.join(ROOT, 'test', 'regress', 'perf', 'inject.js'), 'utf8'), dpr: DPR, kit: true });
   const out = { meta: { dpr: DPR, surf: SURF, setup: SETUP, draws: DRAWN, vsOnly: VS_ONLY, chrome: B.version.product } };
   try {
     for (const key of scenes) {

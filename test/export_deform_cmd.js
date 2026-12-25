@@ -107,6 +107,8 @@ if (part('dialog')) {
   // a long video, so Cancel comes while it is being made: 1920 x 1080 at 60 fps, 6 s per step
   await clickSel('#xfVSize button[data-v="1920x1080"]'); await clickSel('#xfVFps button[data-v="60"]');
   await ev(`(() => { const s = document.getElementById('xfVLen'); s.value = '6'; s.dispatchEvent(new Event('change')); return 1; })()`); await sleep(300);
+  // (the first video's "Saved" message may still be up: the dialog ends above a message, and moves back when it goes, so its box is read with none up)
+  await settled({ max: 15000, only: true, until: `!document.querySelector('#toastHost .toast')` });
   const box0 = await ev(`(() => { const r = document.querySelector('.modal.xf').getBoundingClientRect(); return [r.top, r.height]; })()`);
   await clickSel('#xfVideo');
   for (let i = 0; i < 100; i++) { await sleep(100); if (await ev(`!document.querySelector('.xf-prog').hidden && /Frame (\\d+)/.test(document.querySelector('.xf-progtxt').textContent) && +/Frame (\\d+)/.exec(document.querySelector('.xf-progtxt').textContent)[1] > 5`)) break; }

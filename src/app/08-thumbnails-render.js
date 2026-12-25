@@ -4,13 +4,17 @@
   // motion remapped onto an edited chain); the frames a held glide draws over and over count only through their place,
   // the view and the chain (svRenderMoving keeps the held frame on the pane while none of these changed)
   let rafId = 0, renderAsks = 0;
+  // askNote(tag, ms): while a test keeps the asker ring (__cmwAskRing, the test hook), notes each ask for the left pane
+  // ('ask', 'changed') and each full draw of it; null otherwise
+  let askNote = null;
   function requestRender(...which) {
     for (const w of which.length ? which : ['L', 'R']) if (w) { dirty[w] = true; if (w === 'L') renderAsks++; }
+    if (askNote && (!which.length || which.includes('L'))) askNote('ask');
     if (!rafId) { rafId = requestAnimationFrame(frame); rafReqT = performance.now(); }
   }
   // the left pane's picture changed in the frame under way: drawn in it, and counted (renderAsks) so that a held frame
   // is not kept over it. Every direct write of dirty.L that changes what the pane shows goes through here
-  function leftChanged() { dirty.L = true; renderAsks++; }
+  function leftChanged() { dirty.L = true; renderAsks++; if (askNote) askNote('changed'); }
   let lastInputT = 0, motionInT = 0;
   // motionInT: the last CONTINUOUS input (a wheel, a pointer moved with a button down, a range slider's input, a held
   // key); a hover or a single click is not motion (interacting(): a ready inverse program is not held back for it)
@@ -98,6 +102,23 @@
   }
   function warmKick() { if (!warmBarT) warmBarT = setTimeout(warmUpdate, 0); }
   // TEST-HOOK (dropped from the published page by build.py)
+  // test hook: __cmwAskRing(on): true starts the asker ring afresh, false stops it -> its entries (null when off): the
+  // latest 400 { t, tag, ms }, an ask's tag its callers, nearest first ('changed<' before them for leftChanged's)
+  let askRing = null;
+  /** @type {any} */ (window).__cmwAskRing = (on) => {
+    const r = askRing;
+    if (on === true) {
+      askRing = [];
+      askNote = (tag, ms) => {
+        const who = tag === 'ask' || tag === 'changed' ? (new Error().stack || '').split('\n').slice(3, 6)
+          .map((x) => (/at (\S+)/.exec(x) || [])[1]).filter(Boolean).join('<') : '';
+        if (askRing.length >= 400) askRing.shift();
+        const t = Math.round(performance.now());
+        askRing.push({ t, tag: tag === 'ask' ? who : tag === 'changed' ? 'changed<' + who : tag, ms });
+      };
+    } else if (on === false) { askRing = null; askNote = null; }
+    return r && r.slice();
+  };
   // test hook: the counts, the phase, whether the bar shows and how far it is
   /** @type {any} */ (window).__cmwWarm = () => {
     if (!GLR.ok || !GLR.warmStatus) return { done: 0, total: 0, pending: 0, visible: false, phase: 'none', frac: 0 };
@@ -226,6 +247,7 @@
     dirty.G = false;
     // (each plane drawn says, after it, what its canvas shows only in words: paneSays … paneSaid)
     // (the carried colour's layers count the frames that draw the left pane: a moving frame's cut fades in on the next)
+    if (dirty.L && lLand()) viewSegFollow();   // (the Landscape's View row follows its camera)
     if (dirty.L) { dirty.L = false; if (GLR.carryPeelFrames) GLR.carryPeelFrames(); paneSays(paneL); try { renderLeft(); } catch (e) { console.error(e); } paneSaid(paneL); }
     ledFirstFrame();
     dirty.R = false;

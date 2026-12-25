@@ -9,41 +9,37 @@
 // sha1 of its expanded text (ci/glsl_inline.js's expanded: preprocessed, every macro expanded, one space between tokens),
 // recorded, changes only with a change to the code the compiler is given, not with a comment, a layout or a macro's name.
 // A row's recorded size moves with the code, by this rule (#3453). The largest is the largest carried row in this
-// table at the head (the Mountain King's, about 124 KB today), so the line moves with it:
+// table at the head (the Mountain King's, about 96 KB today), so the line moves with it:
 //   - a rise of up to 5 % is recorded as it is;
 //   - over 5 %, a program of at least 80 % of the largest's size needs the link-time A/B of that program under FXC
 //     (tools/example_link_time.js) before its row is re-recorded;
-//   - over 5 %, a smaller program is re-recorded with the reason when its absolute rise is about 6 KB or less (5 % of
-//     the largest); over about 6 KB it needs the A/B too, or is cut back.
+//   - over 5 %, a smaller program is re-recorded with the reason when its absolute rise is about 5 KB or less (5 % of
+//     the largest); over about 5 KB it needs the A/B too, or is cut back.
 //   node test/t_inverse_size.js
 const vm = require('vm'), path = require('path');
 const crypto = require('crypto');
 const { inline, expanded } = require('../ci/glsl_inline.js');
 const { source } = require('./src_text');
 const ctx = require('./lib/gl_vm').loadGL();
-const { Funcs, Inverse, GLChain, GLR } = ctx;
+const { Funcs, GLR } = ctx;
 vm.runInContext(source('seasong.js', path.join(__dirname, '..', 'src'), { esm: 'strip' }) + '\n;globalThis.SEASONG = SEASONG;', ctx, { filename: 'seasong.js' });
 let fails = 0;
 const ok = (name, pass, detail) => { if (!pass) { fails++; console.log('FAIL ' + name, detail === undefined ? '' : JSON.stringify(detail)); } };
-// (the uniform vectors of Chrome on Direct3D 11, whose programs these are: the Mountain King's chain needs more than
-// WebGL2's guaranteed minimum)
-const UNIFORM_VECS = 1024;
+const { glideBuild } = require('./lib/glide_build');
 const St = (type, params = {}) => ({ type, params: Object.assign(Funcs.defaults(type), params), on: true });
 // the carried colour's program (the steps view's exact frames) of a glide into plane k at time t: step k standing for
 // its homotopy at t (GLChain.buildInverse), drawn opaque, on the plane or on the globe; under Inside regions (the shapes'
-// tests in), or with whole under Everywhere (IX_WHOLE: the whole plane, the steps view's default scope) -> the fragment
-// stage's source
-const { INV_CARRY: CARRY, INV_CARRY_WHOLE: CARRY_WHOLE } = GLR._src;
+// tests in), or with whole under Everywhere (IX_WHOLE: the whole plane, the steps view's default scope) in its lazy
+// variant (IX_LAZY, the larger: a glide draws it there once GLR.warmLazy has made it; Inside regions draws eagerly) ->
+// the fragment stage's source
+const { INV_CARRY: CARRY, INV_CARRY_WHOLE: CARRY_WHOLE } = GLR._src, lazy = (extra) => Object.assign({ lazy: true }, extra);
 // the carried program's lean twin (IX_LEAN: the box range kind and ixKindLevel's other kinds out), as the draw of a formula shape with clip range
 // kinds is asked for it (GLR.leanExtra, from the plan's range kinds and the shape's record)
 const leanOf = (extra) => GLR.leanProbe.extra({ prep: { rspec: [] } }, { ok: true, kind: 7, stage: 0 }, extra, 1, false);
 function glideProgram(steps, k, t, globe, whole) {
-  const built = steps.map(Funcs.build), info = GLChain.build(steps, built, UNIFORM_VECS);
-  const hom = Inverse.homOps(built[k - 1], t), bh = built.slice();
-  bh[k - 1] = Inverse.homBuilt(built[k - 1], hom);
-  const inverse = GLChain.buildInverse(steps, bh);
-  const full = Object.assign({}, info, { inverse }), src = (extra) => GLR._src.invSources(GLR.inverseB(1), globe, [], extra, full)[1];
-  const carried = whole ? CARRY_WHOLE : CARRY;
+  const { inverse, full } = glideBuild(ctx, steps, k, t);
+  const src = (extra) => GLR._src.invSources(GLR.inverseB(1), globe, [], extra, full)[1];
+  const carried = whole ? lazy(CARRY_WHOLE) : CARRY;
   return { ops: inverse.ops.map((o) => o.kind).join(','), fs: src(carried), lean: src(leanOf(carried)), plain: src(undefined) };
 }
 // the programs, with the ops they invert and their recorded sizes in KB (1 KB = 1024 characters inlined), each held
@@ -62,6 +58,8 @@ const SUM10 = 'sin(z)+cos(2z)+exp(z/3)+log(z+2)+z^5+1/(z-1)+sqrt(z)+tan(z/2)+sin
 // (#3560); with it sin(z)/z's plane row rose 42.36 to 42.83 KB, +1.1 %, under the 5 % line)
 // (and with a copy drawn alone that draws a member's band, casing and fill where its share is more than half, #3565:
 // each row within 0.2 % of its size)
+// (and with ixRangeLog's mode 1 walking only the members within dl of the branch's window, #3402: the walk alone
+// changes, its pin; each row within 1 % of its size)
 // (every row: the compositing buffer's union of stacked members that cover one part of a pixel, ixSameSet, ixLayerA
 // through ixCompA, ixRest's run and ixRestFold, in the composite, the early stop's front (ixDK) and the walk's tail; the
 // walk alone changes with them (its pin). Rises, measured on the lazy variant (GLR.setLazyShade(true)): the Mountain King
@@ -69,21 +67,36 @@ const SUM10 = 'sin(z)+cos(2z)+exp(z/3)+log(z+2)+z^5+1/(z-1)+sqrt(z)+tan(z/2)+sin
 // the largest's size on that variant (130.42 KB) and a rise under 6 KB)
 // (the carried programs are the default's, which shades each candidate on admission: they hold no IX_LAZY block, so each
 // links about 1.38 KB (1.1 to 2.9 %) smaller than the lazy variant's, GLR.setLazyShade(true), at the same ops; the
-// largest, the Mountain King's globe row, is 129.31 KB)
+// largest, the Mountain King's globe row, is 131.60 KB)
 // (every row: the sheet key's C¹ ramp on its pole terms (keyRamp, #3423) in place of a hard max(0, t), in ixSheetKey
 // and ixKeyExp; the walk alone changes with it (its pin). Each row +0.27 KB, at most +0.6 %, under the 5 % line)
+// (every row: the hue's fade near float32's floor in dcolorAt and pwheelF with their weight hueW (#3379); the walk alone
+// changes with it (its pin). Each row +1.51 KB, 1.2 to 3.3 %, under the 5 % line)
+// (every row: the Arb palettes' colour as a mean over the argument's footprint, arbc's one fetch of the 3-D texture of the prefiltered
+// palette and argFoot (#3863). Each row +0.71 KB, 0.5 to 1.5 %, under the 5 % line)
+// (every row: argFoot's guard for a w that is not finite, and its use by the Landscape's argument lines (#3760), about +0.03 KB a row)
 // (and the walker's stop test and loop end as functions, ixStopsAt and ixCapped, for two periodic families' stop and
 // leaf total (#3187), with the stop's uniforms in the walk's library: the rows with an AFF op
 // rose about 0.16 KB, under 0.3 %, and their lean twins about 0.1 KB, and the others' sizes held; the Everywhere
 // row's lean twin links 0.5 KB under its full program, as IX_LEAN's ixKindLevel cut does in the others)
+// (and the Everywhere rows in their lazy variant, which a glide draws once GLR.warmLazy has made it (#3629): +1.38 KB,
+// 2.6 %, under the 5 % line; Inside regions draws eagerly, its rows held)
+// (every row: sawAA takes fract(x) first (#3887), a different token text in the walk's patterns and the colour; the sizes move by under 0.01 KB)
+// (every row: the sheet key's distance term by keyLog2p1 (#3939), a series in place of log2(1.0 + x): +0.24 KB a row,
+// under 0.5 %)
+// (every row: a glide's fading poles of F_{b-1} leave the key in a carried colour's pass, the start layer's macros
+// (#3267, 02-glsl-inverse-fade.js): +0.14 KB a row, under 0.3 %; the programs without a carried colour are the same
+// token for token)
+// (the Mountain King: its log sum's run of 14 terms one loop, with clog called from 3 sites, not 29 (src/glsllogs.js, #4044):
+// -35.46 KB a row, -27 %; the others' sizes held)
 const PROGRAMS = [
-  { name: 'exp(sin z), glide 1 at t = 0.25', steps: [St('custom', { expr: 'exp(sin(z))' })], t: 0.25, ops: 'AFF,SIN,AFF', nc: { plane: '17d948e75d53', globe: 'ba0d0dcb9727' }, kb: { plane: 56.93, globe: 60.05 }, lean: { plane: 53.06, globe: 56.18 } },
-  { name: 'exp(sin z), glide 1 at t = 0.25, Everywhere', steps: [St('custom', { expr: 'exp(sin(z))' })], t: 0.25, whole: true, ops: 'AFF,SIN,AFF', nc: { plane: '17d948e75d53', globe: 'ba0d0dcb9727' }, kb: { plane: 51.89, globe: 55.01 }, lean: { plane: 51.39, globe: 54.51 } },
-  { name: 'the default example, glide 1', steps: [St('exp'), St('mobius', { a: '1', b: '-1', c: '1', d: '1' })], t: 0.5, ops: 'AFF,EXPM1,AFF,MOB', nc: { plane: '80018198b7c1', globe: 'd5ac45b5c79a' }, kb: { plane: 61.04, globe: 64.72 }, lean: { plane: 57.18, globe: 60.86 } },
-  { name: 'the Mountain King, glide 1', steps: ctx.SEASONG.steps.map((s) => St(s.type, s.params)), t: 0.5, ops: 'MOB,X', nc: { plane: '2d719fbcc1c2', globe: '915b9a05476f' }, kb: { plane: 127.32, globe: 129.31 }, lean: { plane: 123.95, globe: 125.95 } },
-  { name: 'a sum of ten terms, glide 1', steps: [St('custom', { expr: SUM10 })], t: 0.5, ops: 'NEWT', nc: { plane: '0d2291d4372c', globe: 'b0861062b878' }, kb: { plane: 68.34, globe: 70.33 }, lean: { plane: 64.98, globe: 66.97 } },
-  { name: 'sin(z)/z, glide 1', steps: [St('custom', { expr: 'sin(z)/z' })], t: 0.5, ops: 'NEWT', nc: { plane: '0d2291d4372c', globe: 'b0861062b878' }, kb: { plane: 45.77, globe: 47.76 }, lean: { plane: 42.40, globe: 44.40 } },
-  { name: 'zeta, glide 1', steps: [St('zeta')], t: 0.5, ops: 'NEWT', nc: { plane: '66c30ad30aa4', globe: '9bfbe690147f' }, kb: { plane: 69.77, globe: 71.76 }, lean: { plane: 66.40, globe: 68.40 } },
+  { name: 'exp(sin z), glide 1 at t = 0.25', steps: [St('custom', { expr: 'exp(sin(z))' })], t: 0.25, ops: 'AFF,SIN,AFF', nc: { plane: '36bff4b6fb1e', globe: 'c6767afb492f' }, kb: { plane: 59.62, globe: 62.74 }, lean: { plane: 55.75, globe: 58.87 } },
+  { name: 'exp(sin z), glide 1 at t = 0.25, Everywhere', steps: [St('custom', { expr: 'exp(sin(z))' })], t: 0.25, whole: true, ops: 'AFF,SIN,AFF', nc: { plane: '36bff4b6fb1e', globe: 'c6767afb492f' }, kb: { plane: 55.96, globe: 59.08 }, lean: { plane: 55.46, globe: 58.58 } },
+  { name: 'the default example, glide 1', steps: [St('exp'), St('mobius', { a: '1', b: '-1', c: '1', d: '1' })], t: 0.5, ops: 'AFF,EXPM1,AFF,MOB', nc: { plane: '8b644177e649', globe: '5948f1d27ea8' }, kb: { plane: 63.73, globe: 67.41 }, lean: { plane: 59.87, globe: 63.55 } },
+  { name: 'the Mountain King, glide 1', steps: ctx.SEASONG.steps.map((s) => St(s.type, s.params)), t: 0.5, ops: 'MOB,X', nc: { plane: 'f5e78d6a5a5b', globe: '3f4cc0797e65' }, kb: { plane: 94.49, globe: 96.48 }, lean: { plane: 91.12, globe: 93.11 } },
+  { name: 'a sum of ten terms, glide 1', steps: [St('custom', { expr: SUM10 })], t: 0.5, ops: 'NEWT', nc: { plane: 'a2e209e2ee01', globe: 'd6d5e8bc5652' }, kb: { plane: 70.97, globe: 72.96 }, lean: { plane: 67.61, globe: 69.60 } },
+  { name: 'sin(z)/z, glide 1', steps: [St('custom', { expr: 'sin(z)/z' })], t: 0.5, ops: 'NEWT', nc: { plane: 'a2e209e2ee01', globe: 'd6d5e8bc5652' }, kb: { plane: 48.40, globe: 50.39 }, lean: { plane: 45.03, globe: 47.03 } },
+  { name: 'zeta, glide 1', steps: [St('zeta')], t: 0.5, ops: 'NEWT', nc: { plane: 'bb37d68a0919', globe: '9647307746b0' }, kb: { plane: 72.40, globe: 74.39 }, lean: { plane: 69.03, globe: 71.03 } },
 ];
 const rows = [];
 for (const p of PROGRAMS) {

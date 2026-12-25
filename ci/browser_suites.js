@@ -32,6 +32,7 @@ const EXCLUDED = {
   'i18n_shots_cmd.js': 'a screenshot writer: the Russian interface, no verdict',
   'ux165_merge_shots_cmd.js': 'a screenshot writer: v16.5 wave 1 merge, before and after (its "before" page was built for the pictures and deleted), no verdict',
   'ux165_plane_shots_cmd.js': 'a screenshot writer: v16.5 wave 1 plane, before (a build of a local snapshot) and after, no verdict',
+  'steps_sphere_carried_mac_cmd.js': 'the Mac row of the carried mesh\'s sheet copies on the Sphere (#3561): frame ms with the copies, without, and in a 1 px scissor, no verdict',
   // run elsewhere
   'sound_still_probe_cmd.js': 'runs inside sound_cmd.js (its failures prefixed "still probe: ")',
   'glsl_inverse_cmd.js': 'the GLSL jobs run this page (ci/glsl.js --only inverse), paired against the reference on each platform',
@@ -53,6 +54,38 @@ const part = (p) => ({ label: p, preamble: `const PART = '${p}';` });
 // (the pages and the runs of both raw-TeX suites: one language per run, MathJax's page where the language has it)
 const RAW_TEX = { pages: ['mj', 'test-mj.html', 'test-nomj.html'], runs: ['en', 'ru', 'it'].map((l) => ({ label: l, preamble: `globalThis.LANG = '${l}'; globalThis.MJ = ${l !== 'it'};` })) };
 const SUITES = {
+  // (a choice's save at the device pixel ratio 1 and at 2, the kit's CMW_DPR: at 1 another cause's save
+  // often comes in time to write it, at 2 none does)
+  'steps_scope_save_cmd.js': { runs: [{ label: 'dpr1' }, { label: 'dpr2', env: { CMW_DPR: '2' } }] },
+  // (the linking stand-in's fill at the device pixel ratio 1 and at 2, the kit's CMW_DPR: its hue rows' bars are per ratio,
+  // and the phone's far leaves show at 2 alone)
+  'steps_standin_bare_cmd.js': { runs: [{ label: 'dpr1' }, { label: 'dpr2', env: { CMW_DPR: '2' } }] },
+  // (the half-resolution governor's engagement on a chain whose frames outlast its glides: rat12's at dpr 2 on lavapipe, #3966)
+  'steps_half_engage_cmd.js': { runs: [{ label: 'dpr2', env: { CMW_DPR: '2' } }] },
+  // (the outlines' strays at the device pixel ratio 1 and at the Mac screen's 2, the kit's CMW_DPR: the outline's splits are judged
+  // in device px, and its rows hold at both, example 15's transient by bounds measured at each)
+  'steps_outline_stray_cmd.js': { runs: [{ label: 'dpr1' }, { label: 'dpr2', env: { CMW_DPR: '2' } }] },
+  // (steps_member_union's guard, the kept walk's band against the walk's own, is red at dpr 2 only)
+  'steps_member_union_cmd.js': { runs: [{ label: 'dpr1' }, { label: 'dpr2', env: { CMW_DPR: '2' } }] },
+  'steps_standin_tie_cmd.js': { runs: [{ label: 'dpr1' }, { label: 'dpr2', env: { CMW_DPR: '2' } }] },
+  // (its ratchets are the desk's at the device pixel ratio 2, where the lines' corners show at 1:1)
+  'steps_standin_lines_cmd.js': { runs: [{ label: 'dpr2', env: { CMW_DPR: '2' } }] },
+  // (its slice rows read the JS heap around each long slice: Chrome gives it whole with --enable-precise-memory-info, added
+  // to the flags the run is given)
+  'steps_standin_zoom_cmd.js': (() => { const a = [process.env.CMW_CHROME_ARGS, '--enable-precise-memory-info'].filter(Boolean).join(' ');
+    return { runs: [{ label: 'dpr1', env: { CMW_CHROME_ARGS: a } }, { label: 'dpr2', env: { CMW_DPR: '2', CMW_CHROME_ARGS: a } }] }; })(),
+  // (a mode-1 range's exact margins at the device pixel ratio 1 and 2, the kit's CMW_DPR: the footprint, and so dl, is
+  // per ratio)
+  'steps_exact_margins_cmd.js': { runs: [{ label: 'dpr1' }, { label: 'dpr2', env: { CMW_DPR: '2' } }] },
+  // (the far leaves' early return at the device pixel ratio 1 and at 2, the kit's CMW_DPR: a 2 x 2 quad of device pixels
+  // straddles the far leaves' border at each)
+  'steps_far_early_cmd.js': { runs: [{ label: 'dpr1' }, { label: 'dpr2', env: { CMW_DPR: '2' } }] },
+  // (the Sphere's carried copies under the principal sheet's cover at the device pixel ratio 1 and at the Mac screen's 2, the
+  // kit's CMW_DPR: the cover's erosion is judged against the canvas's samples at each, and its cost per ratio)
+  'steps_sphere_copies_mask_cmd.js': { runs: [{ label: 'dpr1' }, { label: 'dpr2', env: { CMW_DPR: '2' } }] },
+  // (a pan's peel at the device pixel ratio 1 and at the Mac screen's 2, the kit's CMW_DPR, and on the phone's 2.6: R1's
+  // bar is per ratio; at 2.6 the suite runs the phone's pan rows)
+  'steps_pan_peel_cmd.js': { runs: [{ label: 'dpr1' }, { label: 'dpr2', env: { CMW_DPR: '2' } }, { label: 'phone', env: { CMW_DPR: '2.6' } }] },
   // (the seams at the device pixel ratio 1 and at the Mac screen's 2, the kit's CMW_DPR: the teeth along a seam, a staircase in the
   // fill's edge, show at the ratio 2 on software GL when the fill reads its source point off the pixel centre.
   // keepShots: the settled seam frame and the worst frame of the 2 s window; logLine: each teeth reading with its rows, so a
@@ -68,7 +101,7 @@ const SUITES = {
   'steps_glide_look_cmd.js': { runs: [
     { label: 'dpr1', preamble: "globalThis.LOOK_CASES = ['Strip to disc', 'Joukowski airfoil', 'Joukowski airfoil, Everywhere', 'Mountain King, Everywhere', 'Roots as preimages, Everywhere', 'Partial sum of the exponential', 'Logarithm, Everywhere', 'Sheets of the logarithm, Everywhere', 'Zeros of the zeta function'];" },
     { label: 'dpr2', env: { CMW_DPR: '2' }, preamble: "globalThis.LOOK_CASES = ['Strip to disc', 'Strip to disc, Everywhere'];" },
-    { label: 'exact', preamble: "globalThis.LOOK_CASES = ['n-th root, Everywhere', 'complex power, Everywhere', 'cos, Everywhere', 'cosh, Everywhere', 'arccos, Everywhere', 'arcosh, Everywhere', 'polynomial of degree 5, Everywhere', 'rational of degree 5, Everywhere', 'recurrence of degree 8, Everywhere', 'Partial sum of the exponential, Everywhere'];" },
+    { label: 'exact', preamble: "globalThis.LOOK_CASES = ['n-th root, Everywhere', 'complex power, Everywhere', 'cos, Everywhere', 'cosh, Everywhere', 'arccos, Everywhere', 'arcosh, Everywhere', 'polynomial of degree 5, Everywhere', 'rational of degree 5, Everywhere', 'rational of degree 13, Everywhere', 'rational of degree 16, Everywhere', 'recurrence of degree 8, Everywhere', 'Partial sum of the exponential, Everywhere'];" },
   ] },
   'perp_cmd.js': { pages: ['v162-test.html', 'v163-test.html'] },
   'touch_cmd.js': { pages: ['v162-test.html'] },
@@ -146,6 +179,8 @@ const TIMING = {
   'steps_glide_negpow_cmd.js': [t(/^timing: /)],
   'steps_glide_closed_cmd.js': [t(/^timing: /)],
   'steps_glide_warm_cmd.js': [t(/waits at most/)],
+  'steps_press_points_cmd.js': [t(/^timing: /)],
+  'steps_sphere_copies_mask_cmd.js': [t(/^timing: first visit/)],
   'sound_cmd.js': [t(/^frames: Hear F keeps the hover sweep/), t(/^tracker cost:/)],
   'seasong_cmd.js': [t(/60 fps while it plays \(p95 under 20 ms\)$/)],
   'tour_perf_cmd.js': [t(/: 60 fps while /)],

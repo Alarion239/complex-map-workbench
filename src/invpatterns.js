@@ -31,7 +31,7 @@ const InvPatterns = (() => {
   const iso0 = (x, w, px) => { const d = Math.abs(x) / Math.max(w, 1e-30); return 1 - smooth(0.5 * px - 0.5, 0.5 * px + 0.6, d); };
   const dfade = (w) => 1 - smooth(0.15, 0.35, w);
   const Gsaw = (x) => { const f = fract(x); return 0.5 * Math.floor(x) + 0.5 * f * f; };
-  const sawAA = (x, w) => { w = Math.max(w, 1e-5); return (Gsaw(x + 0.5 * w) - Gsaw(x - 0.5 * w)) / w; };
+  const sawAA = (x, w) => { w = Math.max(w, 1e-5); const f = fract(x); return (Gsaw(f + 0.5 * w) - Gsaw(f - 0.5 * w)) / w; };
   const net = (gx, gy, wx, wy) => Math.max(iso(gx, wx, 1), iso(gy, wy, 1)) * (1 - moire(wx, wy));
   const sdBox = (qx, qy, ax, ay, bx, by) => {
     const cx0 = 0.5 * (ax + bx), cy0 = 0.5 * (ay + by), hx = 0.5 * (bx - ax), hy = 0.5 * (by - ay);
@@ -332,7 +332,7 @@ const InvPatterns = (() => {
     const W = prep.win, sp = prep.stopPer, ac = sub(add(zm, v), C(0.5 * (W.x0 + W.x1), 0.5 * (W.y0 + W.y1))), u = scale(v, 1 / abs(v));
     const e = PER_EPS * (abs(zm) + sp.n * abs(v) + sp.o);
     let lb = Math.log2(1 + Math.max(0, abs(add(ac, scale(u, Math.max(0, -(ac.re * u.re + ac.im * u.im))))) - e) / prep.R);
-    if (sp.d >= 0) for (const p of prep.sing) lb += keyW(p) * Math.max(0, Math.log2(prep.rs / (abs(perReduce(sub(zm, p), prep.per)) + sp.d + e)));
+    if (sp.d >= 0) for (const p of prep.sing) if (!p.fade) lb += keyW(p) * Math.max(0, Math.log2(prep.rs / (abs(perReduce(sub(zm, p), prep.per)) + sp.d + e)));
     return lb;
   }
   // The Möbius stop's bound (3.6): the members still to come lie within r = |z - pAcc| of the accumulation point pAcc,
@@ -353,9 +353,37 @@ const InvPatterns = (() => {
   // for |t| < h, t for t >= h (h, KEY_RAMP_H, in log2 units of the radius ratio). It is C¹, so the key's switch between
   // two sheets turns no corner where a point crosses a pole's circle |z - p| = rs or two circles overlap (#3423); it
   // is max(0, t) outside the annulus rs 2^-h < |z - p| < rs 2^h and above it inside, so every lower bound the walk
-  // takes from max(0, t) stays one. The GPU's keys take the same ramp and h (KEY_RAMP, 01-state-glsl-2d.js)
+  // takes from max(0, t) stays one. The GPU's keys take the same ramp and h (KEY_RAMP, 01-sheet-key.js)
   const KEY_RAMP_H = 0.125;
+  // frontTake(st, c, tie, before): candidate c = {D, z, lam} into st, the front of a stream of candidates by
+  // Inverse.order's rule (a glide frame's start key, #3267, Inverse.enumerate's): st.m, the smallest key so far, and
+  // st.c, the one in front of the others within the tie band of it (tie and before: Inverse's dTie and tieBefore,
+  // larger Im z, then Re z)
+  function frontTake(st, c, tie, before) {
+    if (c.D < st.m ? !(st.c && tie(c.D, st.c.D) && before(st.c, c)) : tie(st.m, c.D) && before(c, st.c)) st.c = c;
+    st.m = Math.min(st.m, c.D);
+  }
   const keyRamp = (t) => (t >= KEY_RAMP_H ? t : t <= -KEY_RAMP_H ? 0 : (t + KEY_RAMP_H) * (t + KEY_RAMP_H) / (4 * KEY_RAMP_H));
+  // keyClasses(sing, per, keyW) (Inverse.keyClasses, with its weight keyW) -> sing with one point of each class modulo
+  // per (the first, in sing's order, with the largest weight of its class), points within KEY_SAME (1 + |p|) of each
+  // other one, in the inverse pass's key and the steps view's alike, so the two order a place's points the same way. A
+  // multiple point found by Newton's method settles as a spread of copies (J(z^2)'s double pole at 0 as four points
+  // 2e-7 to 5e-7 apart, from the steps view's pole tracks), each of which would add its term to the key. The inverse
+  // pass's own points come exact (a multiple one once, dedupe, 1e-9), and two distinct ones nearer than KEY_SAME (1 +
+  // |p|) are one here too: a view tells them apart only zoomed in past about 1e6 (500 px apart at the deepest, s 1e9),
+  // where the key then weighs them as one point
+  const KEY_SAME = 1e-6;
+  function keyClasses(sing, per, keyW) {
+    const out = [];
+    for (const p of sing) {
+      const j = out.findIndex((q) => abs(per ? perReduce(sub(p, q), per) : sub(p, q)) < KEY_SAME * (1 + abs(p)));
+      if (j < 0) out.push(p);
+      else if (keyW(p) > keyW(out[j])) {
+        out[j] = Object.assign(C(out[j].re, out[j].im), { w: keyW(p) }, out[j].fade ? { fade: out[j].fade, ks: out[j].ks } : null);
+      }
+    }
+    return out;
+  }
   // The tests the whole plane's covers through a root share (halfCover, sectorSpec): ROOT_S_TOL, how far a root's power
   // may pass 1/2 and still count as it; alongStep(d, e), whether the directions d and e are parallel, within 1e-9 of
   // |d| |e| (a branch's boundary along a family's step)
@@ -657,7 +685,7 @@ const InvPatterns = (() => {
     return lo > hi ? { op: j, lo: 1, hi: 0 } : { op: j, lo: lo - 1, hi: hi + 1 };
   }
   return { PATTERNS, sqAA, hexRGB, patternColor, powPrefix, POW_EPS, prefixStopLB, prePrefix, preCert, PRE_OMIT, boxDist, rayBoxDist, powStopSet, PER_EPS,
-    addStopSet, addStopLB, mobStopLB, opFeatures, perReduce, keyRamp, KEY_RAMP_H, sectorSpec, sectorRange, sectorShare, sectorMember, SEC_N_MAX, secRange,
+    addStopSet, addStopLB, mobStopLB, opFeatures, perReduce, keyRamp, KEY_RAMP_H, KEY_SAME, keyClasses, frontTake, sectorSpec, sectorRange, sectorShare, sectorMember, SEC_N_MAX, secRange,
     SEC_K_MAX, logSlices, entireOp, halfCover, satKey, SAT_T, layerA, restAcc, setDir };
 })();
 import { CX } from './cx.js';

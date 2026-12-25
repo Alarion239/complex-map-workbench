@@ -851,7 +851,7 @@
   // all of its meshes before it draws any; or after clear is set), each of their CARRY_FS programs in its $src variant (srcVariant:
   // CARRY_SRC_DECL and CARRY_SRC_OUT, the fragment's source point, its depth and the draw's index in place of the
   // colour), in the frame's own order, depth and offsets. After each draw the target is read back into api._srcRead.f (RGBA
-  // floats, row 0 the bottom) and the draw's record pushed to api._srcRead.draws ({i, L, behind, n, key, progs}); miss counts
+  // floats, row 0 the bottom) and the draw's record pushed to api._srcRead.draws ({i, L, behind, n, key, progs, res: the mesh drawn}); miss counts
   // the draws whose variant had not linked yet (program() with exact: the test redraws until a frame has none)
   const srcVars = new Map(), SRC_FRAME_GAP = 30;
   function srcVariant(Q, map) {
@@ -877,7 +877,7 @@
     gl.bindFramebuffer(gl.FRAMEBUFFER, s.fb);
     if (s.clear) { gl.clearColor(0, 0, 0, 0); gl.clearDepth(1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT); s.clear = false; s.draws = []; }
   }
-  function srcPrep(prep, st) {
+  function srcPrep(prep, st, res) {
     const s = api._srcRead;
     srcOn = s && s.on ? 1 : 0;
     if (!srcOn || !prep || typeof prep !== 'object') return prep;
@@ -897,7 +897,7 @@
       }
       out[key] = srcVars.get(Q); names.push(out[key].name);
     }
-    s.draws.push({ i, L: st.L || 4, behind: st.behind || 0, n: 0, key: !!(st.key && st.key.win), progs: names, keyP: st.key || null });
+    s.draws.push({ i, L: st.L || 4, behind: st.behind || 0, n: 0, key: !!(st.key && st.key.win), progs: names, keyP: st.key || null, res });
     return out;
   }
   function srcDone(res) {
@@ -915,7 +915,7 @@
     if (typeof prep === 'boolean') return prep;
     // TEST-HOOK (dropped from the published page by build.py)
     // (the source readback: srcPrep)
-    prep = srcPrep(prep, st);
+    prep = srcPrep(prep, st, res);
     // TEST-HOOK
     const { L, e, P, fill, fp, full, clip, mask } = prep;
     // (the sheet key, st.key {win, R, rs, sing}: the default framebuffer has a depth buffer)
@@ -1300,8 +1300,9 @@
     if (st.dstAlpha) gl.blendFuncSeparate(gl.DST_ALPHA, gl.ZERO, gl.ZERO, gl.ONE);
     else if (fade) { gl.blendColor(0, 0, 0, st.alpha); gl.blendFunc(gl.CONSTANT_ALPHA, gl.ONE_MINUS_CONSTANT_ALPHA); }
     else if (under) gl.blendFunc(gl.ONE_MINUS_DST_ALPHA, gl.ONE);
-    // (st.noValue: its edge pixels premultiplied by their share with no value, source-over what the frame holds)
-    else if (st.noValue) gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    // (otherwise source-over what the frame holds: st.noValue's edge pixels premultiplied by their share with no value and, with
+    // PLOT_ONE_BLEND, the plain plot, whose alpha 1 (every program it is drawn with writes 1) leaves its own colour as blending off does)
+    else if (st.noValue || (PLOT_ONE_BLEND && maskA)) gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     else gl.disable(gl.BLEND);
     gl.bindVertexArray(empty());
     gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -1310,13 +1311,12 @@
     if (st.dstAlpha || fade || under) gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     return true;
   }
-  // the colour plot's blend states a steps view's glide draws its plots in and the plane at rest does not, as the fields
-  // of st that choose colorPass's branch: the plain plot over the whole frame, and the no-value colour. A renderer that
-  // builds a pipeline at the first draw of a program in a blend state (ANGLE's Vulkan and Metal back ends, llvmpipe)
-  // builds one for each; none of the first glides of the perf scenes draws colorPass's other branches (#3531)
-  const PLOT_WARM = [{}, { noValue: true }];
-  // (the texture units warmColorPlot puts back: those a plot's draw binds, the LUT's 0, the Cauchy nodes' 4 and the
-  // palette's 14, and the units between)
+  // the colour plot's blend states a steps view's glide draws its plots in (the fields of st that choose colorPass's branch); a
+  // renderer that builds a pipeline per blend state (ANGLE's Vulkan and Metal back ends, llvmpipe) builds one for each (#3531).
+  // PLOT_ONE_BLEND: the plain plot is drawn in the no-value colour's state, so one is warmed; false (off): it is drawn with blending off, both warmed
+  const PLOT_ONE_BLEND = true;
+  const PLOT_WARM = PLOT_ONE_BLEND ? [{}] : [{}, { noValue: true }];
+  // (the texture units warmColorPlot puts back: the LUT's 0, the Cauchy nodes' 4, the palette's 14 and those between)
   const PLOT_WARM_UNITS = 16;
   // st's colour plot drawn once in each of PLOT_WARM's states into one pixel of the frame (the scissor), every channel
   // written and blending on, as a glide's frame draws it, so that the pipelines are built now, at a quiet moment, not in
@@ -1392,7 +1392,7 @@
   // sphere of plane s (st.mesh {nx, ny}: cells in phi and theta) moved by st.map (from plane s: its base is s), each
   // fragment the colour plane's colour of its point, G = the stages (s, T] (st.s, st.T); triangles whose chord on the
   // sphere is over st.lim are left out. With st.key (the default framebuffer's depth) the sheet key orders the visible
-  // side's sheets; the depth buffer is left cleared.
+  // side's sheets; the depth buffer is left cleared. st.cover: a sheet copy's, the principal sheet's cover (copyCover).
   // st.net and st.gridMajor draw the globe's graticule over the colour (drawSphere's), unless st.graticule is false. False when the program is not ready
   // whether the last carried globe drew the graticule (null before the first)
   let carriedGlobeGraticule = null;
@@ -1414,6 +1414,7 @@
     dcUniforms(P, st, st.dpr || 1);
     const k = st.key && st.key.win && gl.getParameter(gl.FRAMEBUFFER_BINDING) === null ? st.key : null;
     keyUniforms(P, k);
+    coverUniforms(P, st.cover);
     gl.disable(gl.BLEND);
     gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.clearDepth(1); gl.clear(gl.DEPTH_BUFFER_BIT); gl.depthFunc(gl.LEQUAL);
     gl.bindVertexArray(empty());

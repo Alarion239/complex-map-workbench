@@ -34,12 +34,15 @@
   // the gate's ahead part short of done until the last frame is made (svAheadPart); the longest a probe frame's GPU fence is
   // polled (ms); an idle moment's wait at most, and a timer's delay where the browser has no idle callback (ms)
   const AHEAD_PART_MAX = 0.99, AHEAD_FENCE_MAX_MS = 1000, AHEAD_IDLE_TIMEOUT_MS = 2000, AHEAD_IDLE_FALLBACK_MS = 50;
-  // (a test hook's { ms, waitMs, cap }, each in place of AHEAD_MS, AHEAD_WAIT_MAX_MS and aheadBudget's when not null; null
-  // in the app: svAheadTune. Its cost is set once, as the chain's: svAheadCost)
+  // (a test hook's { ms, waitMs, cap, fenceMs, pre }, each of the first four in place of AHEAD_MS, AHEAD_WAIT_MAX_MS,
+  // aheadBudget's and AHEAD_FENCE_MAX_MS when not null, and pre: false has the probe draw the frames of a glide svAheadExact
+  // finds not exact; null in the app: svAheadTune. Its cost is set once, as the chain's: svAheadCost)
   let svAheadTest = null;
   const aheadTest = (k) => (svAheadTest && svAheadTest[k] != null ? svAheadTest[k] : null);
   const aheadMs = () => (aheadTest('ms') != null ? aheadTest('ms') : AHEAD_MS);
   const aheadWaitMs = () => (aheadTest('waitMs') != null ? aheadTest('waitMs') : AHEAD_WAIT_MAX_MS);
+  // (how long the probe waits for a frame's fence: AHEAD_FENCE_MAX_MS, or the test hook's fenceMs)
+  const aheadFenceMs = () => (aheadTest('fenceMs') != null ? aheadTest('fenceMs') : AHEAD_FENCE_MAX_MS);
   // the memory budget of a motion's frames (bytes): 256 MB, 512 MB where the browser reports 8 GB or more
   const aheadBudget = () => (aheadTest('cap') != null ? aheadTest('cap') : (/** @type {any} */ (navigator).deviceMemory >= 8 ? 512 : 256) * 2 ** 20);
   // the frames of the motion the gate waits on or plays: { M (from, to, ms, eased, span), key (svAheadKey), xs (the places),
@@ -216,12 +219,26 @@
   // frame k of R drawn off-screen (svAheadVisit) into R's scratch canvas through a proxy of the left pane, its labels
   // placed at once (on the Stack, the floor's flat picture: a glide frame's draw reads nothing of the Stack) -> { bm: the
   // frame, mf, cm: its moving paths and cuts' marks, rec: its glide record, pre: its pre-mapped meshes' draws
-  // (svCarryPreOff) }, or null when it is not the exact frame at its place (R.reject says why)
-  function svAheadDraw(R, k) {
+  // (svCarryPreOff) }, or null when it is not the exact frame at its place (R.reject says why). A frame drawn only to be
+  // timed (timed: the probe's) is left in the GL drawing buffer, not copied out of it (GLR.blit, which would wait on the
+  // main thread for the GPU to finish it), and has no bm: its time leaves that copy out. GLR.blit is a no-op for the
+  // draw's span, which holds only because the draw (svAheadVisit and the frame in it) is synchronous: nothing else
+  // draws until it returns
+  function svAheadDraw(R, k, timed = false) {
     const pane = paneL, M = R.M, x = R.xs[k];
     if (!R.cv || R.cv.width !== pane.pw || R.cv.height !== pane.ph) R.cv = new OffscreenCanvas(pane.pw, pane.ph);
     const p = svProxy(pane, /** @type {any} */ (R.cv));
     p.labels = null;
+    const blit = GLR.blit;
+    if (timed) GLR.blit = () => {};
+    try {
+      return svAheadFrameAt(R, p, M, k, x, timed);
+    } finally {
+      GLR.blit = blit;
+    }
+  }
+  // svAheadDraw's frame k of R at place x, drawn through proxy p
+  function svAheadFrameAt(R, p, M, k, x, timed) {
     return svAheadVisit(M, k, x, (A) => {
       // (a hold is read as the screen's frame reads it, svDrawPlane on the flat plane: a frame that waits is drawn at the held
       // place and marks the copy held, A.held, so it is not kept)
@@ -234,7 +251,8 @@
       R.reject = A.held ? 'hold' : still ? (!svRestRec || svRestRec.path === 'inverse' ? null : svRestRec.path)
         : !svGlideRec ? 'none' : svGlideRec.path !== 'inverse' ? `${svGlideRec.path}${svGlideRec.reason ? ': ' + svGlideRec.reason : ''}`
           : svGlideRec.b !== bt.b || svGlideRec.u !== bt.u ? 'place' : null;
-      return R.reject ? null : { bm: R.cv.transferToImageBitmap(), mf: mfDrawn, cm: cutMarksL, rec: svGlideRec, pre: svCarryPreOff };
+      return R.reject ? null : { bm: timed ? null : R.cv.transferToImageBitmap(), mf: mfDrawn, cm: cutMarksL, rec: svGlideRec,
+        pre: svCarryPreOff };
     });
   }
   // the motion under way is R's (its schedule, unremapped) -> the frame it shows now, or null
@@ -286,17 +304,22 @@
     return m ? `${text}. ${m}` : text;
   }
   // The chain's frame cost measured after motion svAheadProbeM ended: AHEAD_PROBE of its frames between its ends drawn
-  // off-screen (svAheadDraw), one an idle moment, each timed to the GPU's finish (the fence is polled every few ms, so a
-  // frame near AHEAD_MS reads a little high and is drawn ahead rather than played live), their median kept as the chain's
-  // cost. It draws only once the chain is ready (svReady: its programs linked, its pole tracks and meshes made), so a frame
-  // is not held for them; it waits for that at most AHEAD_PROBE_WAIT_MAX_MS. A frame that is not exact is not timed, and
-  // after AHEAD_TRIES of them it gives up: when none of them was held (a hold passes once the programs link), the frames of a
-  // glide across those steps are not exact, and the key of the chain and the steps (svAheadGlideKey) goes into svAheadInexact,
-  // so no later motion across the same steps is probed (a motion across others still is: whether a frame is exact depends on
-  // the step it crosses, a d/dz step's never is). A hand-over fade (svHandFading) holds it: its next frame waits for the
-  // fade's end, so no frame of the fade waits for one of its frames. A motion, a wait or an edit stops it: the frames it
-  // timed stay its chain's (svAheadTimed), and the next motion's end goes on from them, at the next place of its own motion.
-  // A wait for readiness past its cap measures the chain again after the next motion.
+  // off-screen (svAheadDraw, timed only: no copy out of the GL drawing buffer, which their time leaves out), one an idle
+  // moment, each timed to the GPU's finish (the fence is polled every few ms, so a frame near AHEAD_MS reads a little
+  // high and is drawn ahead rather than played live), their median kept as the chain's cost. One frame that alone takes
+  // longer than a press may wait (aheadWaitMs), or whose fence has not finished in AHEAD_FENCE_MAX_MS, ends it at once:
+  // every motion of the chain plays live ('time'), so the chain's cost kept is that frame's ms, at least just past
+  // aheadWaitMs (a fence not finished is no measurement). It draws only once the chain is ready (svReady: its programs
+  // linked, its pole tracks and meshes made), so a frame is not held for them; it waits for that at most
+  // AHEAD_PROBE_WAIT_MAX_MS. A glide whose places svAheadExact finds without the inverse pass's paths is given up then,
+  // no frame drawn: its frames would not be exact. A frame that is not exact is not timed, and after AHEAD_TRIES of them
+  // it gives up: when none of them was held (a hold passes once the programs link), the frames of a glide across those
+  // steps are not exact, and the key of the chain and the steps (svAheadGlideKey) goes into svAheadInexact, so no later
+  // motion across the same steps is probed (a motion across others still is: whether a frame is exact depends on the step
+  // it crosses, a d/dz step's never is). A hand-over fade (svHandFading) holds it: its next frame waits for the fade's
+  // end, so no frame of the fade waits for one of its frames. A motion, a wait or an edit stops it: the frames it timed
+  // stay its chain's (svAheadTimed), and the next motion's end goes on from them, at the next place of its own motion. A
+  // wait for readiness past its cap measures the chain again after the next motion.
   // svAheadProbeLog says how the last probe went
   const AHEAD_PROBE_WAIT_MAX_MS = 60000, AHEAD_INEXACT_MAX = 64;
   let svAheadProbeM = null, svAheadProbing = false;
@@ -315,19 +338,24 @@
   // { state: 'waiting' (for the chain to be ready), 'drawing', 'done', 'gave up' (AHEAD_TRIES frames not exact, or the wait
   // past its cap: why), 'stopped' (a motion, a wait or an edit); frames: timed, the ones a stopped probe kept included;
   // kept: those it went on from; rejects: each frame not kept's reason (svAheadDraw's R.reject), waited: ms waiting for the
-  // chain, cost: the median kept, inexact: it gave up and marked its glide (svAheadInexact) }, or null before the first
+  // chain, cost: the median kept, inexact: it gave up and marked its glide (svAheadInexact), exact: svAheadExact's answer
+  // once the chain was ready (null before), slow: it ended on one frame past aheadWaitMs ('time') or whose fence had not
+  // finished ('fence') }, or null before the first
   let svAheadProbeLog = null;
   const svAheadIdle = (f) => (window.requestIdleCallback ? window.requestIdleCallback(() => f(), { timeout: AHEAD_IDLE_TIMEOUT_MS }) : setTimeout(f, AHEAD_IDLE_FALLBACK_MS));
   function svAheadProbe() {
     const M = svAheadProbeM;
-    if (!M || svAheadProbing || !svAheadCan(M) || svAheadPlan(M) != null) { svAheadProbeM = null; return; }
+    if (!M || svAheadProbing || aheadTest('probe') === false || !svAheadCan(M) || svAheadPlan(M) != null) { svAheadProbeM = null; return; }
     svAheadProbeM = null; svAheadProbing = true;
     const key = svAheadKey(paneL, null), gkey = svAheadGlideKey(M), xs = HomRange.aheadPlaces(M.from, M.to, M.ms, M.eased, AHEAD_DT, M.warp), N = xs.length - 1;
-    const R = { M, xs, N, cv: null, reject: null }, ks = [N >> 2, N >> 1, (3 * N) >> 2].map((k) => Math.max(1, Math.min(N - 1, k)));
+    // (its middle frame first, then the quarters': a probe that ends on one frame ends on the middle one)
+    const R = { M, xs, N, cv: null, reject: null };
+    const ks = [N >> 1, N >> 2, (3 * N) >> 2].map((k) => Math.max(1, Math.min(N - 1, k)));
     // (the frames a stopped probe of this chain timed: this one goes on from them)
     const costs = svAheadTimed && svAheadTimed.key === key ? svAheadTimed.costs : [];
     svAheadTimed = null;
-    const t0 = performance.now(), log = svAheadProbeLog = { state: 'waiting', frames: costs.length, kept: costs.length, rejects: [], waited: 0, cost: null, why: null, inexact: false };
+    const t0 = performance.now(), log = svAheadProbeLog = { state: 'waiting', frames: costs.length, kept: costs.length,
+      rejects: [], waited: 0, cost: null, why: null, inexact: false, exact: null, slow: null };
     const end = (state, why = null) => { svAheadProbing = false; log.state = state; log.why = why; };
     // (a motion, a wait or a drag under way: the probe stops, its frames timed kept for its chain)
     const busy = () => !!(SV.anim || SV.play || SV.gate || (SV.drag && SV.drag.moved));
@@ -345,9 +373,17 @@
         log.waited = Math.round(performance.now() - t0);
         // (and while a series-reversion table for the view is built: its frames would be timed by Newton's method in its place)
         if (!svReady().ready || glideRevPending()) { if (log.waited > AHEAD_PROBE_WAIT_MAX_MS) end('gave up', 'not ready'); else svAheadIdle(step); return; }
+        // (a glide whose places are not the inverse pass's: given up without a frame, svAheadExact marks it; pre: false,
+        // the test hook's, draws its frames all the same)
+        log.exact = svAheadExact(M);
+        if (!log.exact && aheadTest('pre') !== false) {
+          log.inexact = svAheadInexact.has(gkey);
+          end('gave up', 'not exact');
+          return;
+        }
         log.state = 'drawing';
       }
-      const t1 = performance.now(), f = svAheadDraw(R, ks[costs.length]);
+      const t1 = performance.now(), f = svAheadDraw(R, ks[costs.length], true);
       svAheadProbeDrawn++;
       if (!f) {
         log.rejects.push(R.reject);
@@ -356,11 +392,20 @@
         end('gave up', 'not exact');
         return;
       }
-      f.bm.close();
-      await GLR.gpuDone(AHEAD_FENCE_MAX_MS);
+      const fenced = await GLR.gpuDone(aheadFenceMs());
       // (a motion that started while the GPU finished the frame: its frames are in the time, so this one is not kept)
       if (busy()) { stop(); return; }
-      costs.push(performance.now() - t1);
+      const ms = performance.now() - t1;
+      // (one frame past what a press may wait, or a fence not finished: the chain plays live, whatever its other frames)
+      if (!fenced || ms > aheadWaitMs()) {
+        if (svAheadKey(paneL, null) !== key) { end('stopped'); return; }
+        log.frames = costs.length + 1; log.slow = fenced ? 'time' : 'fence';
+        log.cost = +Math.max(ms, aheadWaitMs() + AHEAD_DT).toFixed(2);
+        svAheadCost.set(key, log.cost);
+        end('done');
+        return;
+      }
+      costs.push(ms);
       log.frames = costs.length;
       if (costs.length < AHEAD_PROBE) { svAheadIdle(step); return; }
       if (svAheadKey(paneL, null) !== key) { end('stopped'); return; }

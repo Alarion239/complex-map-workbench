@@ -152,6 +152,9 @@
     if (on) {
       segPending.set(el, on);
       if (!segRaf) segRaf = requestAnimationFrame(placeSegs);
+    } else {
+      // (nothing chosen, as the View row of a camera turned by hand: no thumb, and none placed later)
+      segPending.delete(el); el.style.removeProperty('--seg-x'); el.style.removeProperty('--seg-w');
     }
   }
   // (opt.cls: more classes; opt.loop: ↑ ↓ move too, as the steps view's scope switch does. The arrows ← → wrap in every row, as a
@@ -174,7 +177,8 @@
       }
       const next = e.key === 'ArrowRight' || (o.loop && e.key === 'ArrowDown');
       if (!next && e.key !== 'ArrowLeft' && !(o.loop && e.key === 'ArrowUp')) return;
-      const i = o.loop ? bs.indexOf(/** @type {HTMLElement} */ (e.target)) : bs.findIndex((b) => b.classList.contains('on'));
+      // (a step from the checked radio; in a row with nothing chosen, as the View row of a camera turned by hand, from the focused one)
+      const on = bs.findIndex((b) => b.classList.contains('on')), i = o.loop || on < 0 ? bs.indexOf(/** @type {HTMLElement} */ (e.target)) : on;
       if (i < 0) return;
       e.preventDefault();
       const j = wrap ? (i + (next ? 1 : bs.length - 1)) % bs.length : i + (next ? 1 : -1);
@@ -258,16 +262,31 @@
   let probeLearnedV = null;
   const probeLearned = () => { if (probeLearnedV == null) { try { probeLearnedV = localStorage.getItem('cmw-probe-learned') === '1'; } catch (e) { probeLearnedV = false; } } return probeLearnedV; };
   // (once a session, for 8 s from the first idle readout of a phone, never a standing part of the
-  // chip: the rule "no always-on hint"; a phone that probed once never sees it again)
-  let probeTeachUntil = 0;
+  // chip: the rule "no always-on hint"; a phone that probed once never sees it again. While a note
+  // stands beside the readout's row, on a pane too short to hold both apart, the hint waits for the
+  // first idle readout after the note has gone; one already up is withdrawn and gets its 8 s then)
+  let probeTeachUntil = 0, probeTeachGen = 0;
+  const probeTeachHeld = () => !!(paneL.noteBox && paneL.noteBox.tight);
+  const probeTeachClear = () => {
+    const lr = $('leftReadout');
+    if (lr && lr.querySelector('.rteach')) lr.innerHTML = idleLeft();
+  };
+  const probeTeachWithdraw = () => {
+    if (probeTeachUntil <= performance.now()) return;
+    probeTeachUntil = 0;
+    probeTeachGen++;
+    try { sessionStorage.removeItem('cmw-probe-taught'); } catch (e) { /* storage refused */ }
+    probeTeachClear();
+  };
   const probeTeach = () => {
-    if (!document.documentElement.classList.contains('ph') || probeLearned()) return '';
+    if (!document.documentElement.classList.contains('ph') || probeLearned() || probeTeachHeld()) return '';
     const now = performance.now();
     if (!probeTeachUntil) {
       let seen = false;
       try { seen = sessionStorage.getItem('cmw-probe-taught') === '1'; sessionStorage.setItem('cmw-probe-taught', '1'); } catch (e) { seen = false; }
       probeTeachUntil = seen ? -1 : now + 8000;
-      if (!seen) setTimeout(() => { const lr = $('leftReadout'); if (lr && lr.querySelector('.rteach')) lr.innerHTML = idleLeft(); }, 8050);
+      const gen = probeTeachGen;
+      if (!seen) setTimeout(() => { if (gen === probeTeachGen) probeTeachClear(); }, 8050);
     }
     return probeTeachUntil > now ? `<span class="rhint rteach">${$t('Hold and slide to read {f}', { f: svMapCall('html') })}</span>` : '';
   };
@@ -479,7 +498,13 @@
     // (the open pop-up follows its controls: built again when its button, the controls it lends or their measure changed, else left
     // as it is, its focus and its place in a screen reader's reading too, and only placed again by its button)
     if (open) {
-      if (!b) closePalette();
+      // (a phone shows no button to hang the pop-up under, the controls being the Display sheet's: the pop-up closes, and a focus that
+      // was in it goes to the phone's Display button once the phone's bar is laid out, on the next frame)
+      if (!b || phone) {
+        const had = ft.pop.contains(document.activeElement);
+        closePalette();
+        if (had) requestAnimationFrame(() => { const d = /** @type {HTMLElement} */ (document.querySelector('.ph-dsp')); if (document.activeElement === document.body && d && d.getClientRects().length) d.focus({ preventScroll: true }); });
+      }
       else if (measured || ft.pop._opener !== b || ft.pop._lent !== rest.map((k) => k.id || k.className).join('|')) openFootPop(b, true);
       else placeFootPop(ft.pop, b);   // (kept: placed again by its button, which a narrower head moved)
     }
@@ -821,6 +846,16 @@
     const near = (a, b) => Math.abs((((a - b) % TAU) + TAU + Math.PI) % TAU - Math.PI) < 1e-3;
     return Object.keys(VIEW_CAMS).find((k) => near(at.yaw, VIEW_CAMS[k].yaw) && near(at.pitch, VIEW_CAMS[k].pitch)) || '';
   }
+  // the kept View row (in the strip, or lent to the closed ⋯ pop-up) put to the camera's preset when that has changed since the row was
+  // last put to it: called by a frame that draws the Landscape, so the row follows a turn to a preset and a camera turned by hand without
+  // a strip build. A camera a hand turns (a drag, or the coast after it) is judged once it rests: Top's pitch is the orbit's limit, so a
+  // drag along it passes Top's yaw, which would light the chip for a moment
+  function viewSegFollow() {
+    const k = keptCtl.get('viewSeg');
+    if (!k || (drag && drag.cam === cam) || Math.abs(cam.vyaw) > SPIN_END || Math.abs(cam.vpitch) > SPIN_END) return;
+    const p = camPreset(cam);
+    if (k.el._cam !== p) { k.el._cam = p; setSeg(k.el, p); }
+  }
   // X's strip's controls, in order: each kept from the last build (keepCtl), its state put in again
   function buildFootL() {
     const out = [];
@@ -954,7 +989,8 @@
       }
       if (ft.parentNode !== head) head.insertBefore(ft, led && led.parentNode === head ? led : null);
     } else if (!ph) {
-      if (leg.parentNode !== head) { head.insertBefore(leg, led && led.parentNode === head ? led : null); leg.classList.remove('collapsed'); moved = true; }
+      // (the key goes before the strip, [key][controls][⋯], whichever of the two came to the head first)
+      if (leg.parentNode !== head) { head.insertBefore(leg, ft.parentNode === head ? ft : led && led.parentNode === head ? led : null); leg.classList.remove('collapsed'); moved = true; }
       if (ft.parentNode !== head) head.insertBefore(ft, led && led.parentNode === head ? led : null);
     } else {
       const ro = $('leftReadout'), vs = plot.querySelector(':scope > .viewstack');

@@ -26,9 +26,9 @@ await openSteps('npgbase', [{ type: 'pown', params: { n: 2 }, on: true }]);
 // each map mode, vertex and fragment stage), is GLChain.OTHER_UNIFORM_VECS; the control counts a source with a known
 // uniform set (mat4 + vec4[3] = 7, a sampler and uChain not counted)
 {
+  const UV = process.mainModule.require(path.join(DIR, '..', 'lib', 'uniform_vectors.js'));
   const ev0 = await ev(`(() => {
-    const COST = { float: 1, int: 1, uint: 1, bool: 1, vec2: 1, vec3: 1, vec4: 1, ivec2: 1, ivec3: 1, ivec4: 1, uvec2: 1, uvec3: 1, uvec4: 1, bvec2: 1, bvec3: 1, bvec4: 1, mat2: 2, mat3: 3, mat4: 4 };
-    const count = (src) => { let n = 0; const re = /uniform\\s+(?:(?:highp|mediump|lowp)\\s+)?(\\w+)\\s+([^;]+);/g; let m; while ((m = re.exec(src))) { const c = COST[m[1]]; if (c == null) continue; for (const d of m[2].split(',')) { if (/\\buChain\\b/.test(d)) continue; const a = /\\[\\s*(\\d+)\\s*\\]/.exec(d); n += c * (a ? +a[1] : 1); } } return n; };
+    const COST = ${JSON.stringify(UV.COST)}, count = (src) => vectorsOf(src).other, vectorsOf = ${UV.vectorsOf};
     const ctl = count('uniform vec4 uChain[9];\\nuniform mat4 b;\\nuniform sampler2D t;\\nuniform vec4 d[3];');
     let worst = { n: 0 }, progs = 0;
     for (const name of Object.keys(GLR._src.DEFS)) {
@@ -66,8 +66,9 @@ await openSteps('npgbase', [{ type: 'pown', params: { n: 2 }, on: true }]);
 // reads the refusal in plain words, and the step is not accepted silently
 {
   const defs = await ev("Funcs.defaults('mobius')");
-  // one step over the live cap: the cap for the page's GPU limit, over the slots one Möbius step takes
-  const nSteps = await ev(`(() => { const st = { type: 'mobius', params: Funcs.defaults('mobius'), on: true }; const per = GLChain.build([st], [Funcs.build(st)]).slots; const vecs = Math.min(GLR.gl.getParameter(GLR.gl.MAX_FRAGMENT_UNIFORM_VECTORS), GLR.gl.getParameter(GLR.gl.MAX_VERTEX_UNIFORM_VECTORS)); return Math.floor(GLChain.maxChainSlots(vecs) / per) + 1; })()`);
+  // one step over the live cap: the cap for the page's GPU limit, over the slots one Möbius step takes (measured with
+  // conj after it, which keeps chainRangeJ's cells off: a chain near the cap goes without them, GLChain)
+  const nSteps = await ev(`(() => { const st = { type: 'mobius', params: Funcs.defaults('mobius'), on: true }; const cj = { type: 'conj', params: {}, on: true }; const per = GLChain.build([st, cj], [Funcs.build(st), Funcs.build(cj)]).slots; const vecs = Math.min(GLR.gl.getParameter(GLR.gl.MAX_FRAGMENT_UNIFORM_VECTORS), GLR.gl.getParameter(GLR.gl.MAX_VERTEX_UNIFORM_VECTORS)); return Math.floor(GLChain.maxChainSlots(vecs) / per) + 1; })()`);
   const ns = 'npgcap' + Date.now();
   await seed(ns, { v3: true, v4: true, v5: true, v6: true, nextId: 50, focus: 0, rightMode: 'image', shapes: [], steps: Array.from({ length: nSteps }, () => ({ type: 'mobius', params: defs, on: true })) });
   await go(`http://localhost:${PORT}/test.html?ns=${ns}&view=steps`);
@@ -82,7 +83,7 @@ await openSteps('npgbase', [{ type: 'pown', params: { n: 2 }, on: true }]);
 // combo) take the chain's slots, so none is built, and a glide frame throws nothing (a frame that built the copies would
 // throw the build's refusal); the pane's GL status reads the refusal, as the parked plane's does
 {
-  const nSteps = await ev(`(() => { const st = { type: 'mobius', params: Funcs.defaults('mobius'), on: true }; const per = GLChain.build([st], [Funcs.build(st)]).slots; const vecs = Math.min(GLR.gl.getParameter(GLR.gl.MAX_FRAGMENT_UNIFORM_VECTORS), GLR.gl.getParameter(GLR.gl.MAX_VERTEX_UNIFORM_VECTORS)); return Math.floor(GLChain.maxChainSlots(vecs) / per) + 1; })()`);
+  const nSteps = await ev(`(() => { const st = { type: 'mobius', params: Funcs.defaults('mobius'), on: true }; const cj = { type: 'conj', params: {}, on: true }; const per = GLChain.build([st, cj], [Funcs.build(st), Funcs.build(cj)]).slots; const vecs = Math.min(GLR.gl.getParameter(GLR.gl.MAX_FRAGMENT_UNIFORM_VECTORS), GLR.gl.getParameter(GLR.gl.MAX_VERTEX_UNIFORM_VECTORS)); return Math.floor(GLChain.maxChainSlots(vecs) / per) + 1; })()`);
   const defs = await ev("Funcs.defaults('mobius')");
   const steps = [...Array.from({ length: nSteps }, () => ({ type: 'mobius', params: defs, on: true })), { type: 'root', params: { n: 2, cut: 180 }, on: true }];
   const ns = 'npgglide' + Date.now();
