@@ -96,18 +96,18 @@ const STEP_EXPR = 'z-(z^3-1)/(3*z^2)';
 const COLOUR_NS = [3, 5];  // the colour rows' repeat counts (the gallery example's ×3, raised to ×5)
 const COLOUR_SAMPLES = 30; // covered pixels of a colour row
 // COLOUR_TOL: RGB distance between the plane's colour at a pixel and the region's colour at the member's z. Form: pixel
-// count, "less is better", 2 L. The largest distance over the 30 samples reads 4.36 at ×3 and 7.87 at ×5, the same in
-// 5 runs (llvmpipe, Vulkan 1.4.318, 2026-12-24, #1472; a deterministic frame, SD 0), so 2 × 7.87 = 15.74, rounded
-// up: 16. With the step's cut sign (#4029) ×5 reads 11 and ×3 5.83 (3 runs, 2026-12-25): the ×5 sample at
-// w = (−2.357, 1.5) has its first covering member at z = (0.043, −0.147), near the step's pole 0, where the source
-// plane's colour (its modulus shading) changes fastest, and the plane and the region differ there in lightness alone,
-// (−7, −6, −6). It is not on a forced cut (arg w 147.5°, 27.5° from the 120° ray) or the region's edge (|z| ≪ 2).
-// Halfway check: with the reptWalk child order made (1, 2, 0), 29 of 30 samples are off, the first listed miss
-// at 22.7, so the bar is under the mutant's reading.
-const COLOUR_TOL = 16;
+// count, "less is better", max(L + 2SD, 2L). The largest distance over the 30 samples reads 5.83 at ×3 and 11 at ×5,
+// the same in 6 runs (llvmpipe, Vulkan 1.4.318, 2026-12-25, #4029; a deterministic frame, SD 0), so L = 11 and
+// 2L = 22. The ×5 sample at w = (−2.357, 1.5) has its first covering member at z = (0.043, −0.147), near the step's
+// pole 0, where the source plane's colour (its modulus shading) changes fastest, and the plane and the region differ
+// there in lightness alone, (−7, −6, −6). It is not on a forced cut (arg w 147.5°, 27.5° from the 120° ray) or the
+// region's edge (|z| ≪ 2). Must-fail and halfway check (by hand, glsl.js's reptWalk): with the child order reversed,
+// (2, 1, 0), all 30 samples are off at ×3 and at ×5, the smallest at 140.2 and 137.0, so the bar is under half the
+// mutant's reading; with the order (1, 2, 0), 17 of 30 are off at ×3 (the smallest 152.3) and none at ×5.
+const COLOUR_TOL = 22;
 // COLOUR_ORDER_MIN: samples (of 30) at which another root order's member has a colour more than 2 COLOUR_TOL from the first
 // covering member's. Form: "more is good", min(L − 2SD, L / 2), SD 0: the smallest reading over the Durand–Kerner and the
-// reversed order, ×3 and ×5, is L = 22 (same runs: 22, 22, 24, 29), so L / 2 = 11.
+// reversed order, ×3 and ×5, is L = 22 (same runs: 23, 22, 28, 30), so L / 2 = 11.
 const COLOUR_ORDER_MIN = 11;
 // the seam rows: px from 0 to the first pair, px between pairs, px from the ray to each pixel of a pair; RGB distance of a
 // seam pair; |w| where the walk stops on the forced cuts' rays
@@ -523,7 +523,7 @@ for (const reps of COLOUR_NS) {
   const far = (name) => other.filter((x) => x === name).length;
   const maxDist = Math.max(...pick.map((k) => dist3(pin[k], cF[k])));
   info[tag] = { win, win2, grid: ws.length, covered: cand.length, coveredAll: first.filter(Boolean).length, samples: pick.length,
-    offColour: nOff, maxDist, orderFar: { dk: far('dk'), rev: far('rev') }, off };
+    offColour: nOff, maxDist, dists: pick.map((k) => +dist3(pin[k], cF[k]).toFixed(2)).sort((a, b) => a - b), orderFar: { dk: far('dk'), rev: far('rev') }, off };
   ok(`${tag}: ${COLOUR_SAMPLES} covered pixels are sampled`, pick.length === COLOUR_SAMPLES, { covered: cand.length, grid: ws.length, win, win2 });
   ok(`${tag}: each pixel has the colour of the region at the twin's first covering member, within ${COLOUR_TOL}`, pick.length > 0 && nOff === 0, { off: nOff, listed: off });
   ok(`control: ${tag}: the Durand–Kerner root order names another member's colour at ${COLOUR_ORDER_MIN} samples or more`, far('dk') >= COLOUR_ORDER_MIN, far('dk'));
