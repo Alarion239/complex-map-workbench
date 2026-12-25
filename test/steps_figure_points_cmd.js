@@ -4,6 +4,8 @@
 // - points (z₀ = 0.4 + 0.3i on z, 1 + 0.5i on w₁): the panel has f₁(z₀) = e^(0.4 + 0.3i) and the w₁ point at 1 + 0.5i, no
 //   other; every point it draws is named, each by its own name: w_{1}(z_{0}) and w_{1,\,1} (a thin space after the comma);
 //   the caption gives z₀'s image rounded, with ≈, and z₀'s value (en, and ru with the decimal comma);
+// - plane 0 (z), the same chain parked on z: the figure draws z₀ and not the w₁ point, names it z_{0}, and its caption gives "The point
+//   $z_{0}=0.4+0.3i$ in the $z$-plane." (en, and ru with the decimal comma);
 // - a labelled point A of z: the panel names its image w_{1}(A), and the caption gives it by that name, with A's value;
 // - control: with both points drawn on z, the panel has both their images, named w_{1}(z_{0}) and w_{1}(z_{1}), and the caption
 //   gives both, with their values;
@@ -42,17 +44,17 @@ const POINTS = [point('p0', Z0), point('p1', W11, 1)];
 // saved state a reload reads (the tour's restore), and is the figure a cold page builds (the same view, points, curves, caption, window
 // and ticks for all 14 scenes of this suite, compared). The ru figures are built first, ahead of their rows, so that the page changes
 // language once.
-const STATE = (shapes) => ({ v3: true, v4: true, v5: true, v6: true, nextId: 50, focus: 0, steps: STEPS, sv: { at: 1, T: 0 }, shapes });
+const STATE = (shapes, at = 1) => ({ v3: true, v4: true, v5: true, v6: true, nextId: 50, focus: 0, steps: STEPS, sv: { at, T: 0 }, shapes });
 const READY = 'window.MathJax && typeof MathJax.tex2svg === "function" && !!window.__cmwFig && typeof __cmwSteps === "function" && __cmwSteps().ready.ready';
 let page = null;   // the language of the page now open
-const buildOn = async (tag, shapes, lang = 'en', forWhat = 'article') => {
+const buildOn = async (tag, shapes, lang = 'en', forWhat = 'article', at = 1) => {
   if (page !== lang) {
     const ns = 'sfp' + tag + Date.now();
     await view(1440, 900, false);
-    await seed(ns, STATE(shapes));
+    await seed(ns, STATE(shapes, at));
     await go(`${base}/test.html?ns=${ns}&lang=${lang}&view=steps`);
     page = lang;
-  } else await ev(`(() => __tourApi.restore({ state: ${JSON.stringify(STATE(shapes))} }, { fromStash: true }))()`);
+  } else await ev(`(() => __tourApi.restore({ state: ${JSON.stringify(STATE(shapes, at))} }, { fromStash: true }))()`);
   await settled({ until: READY, max: 60000 });
   return ev(`await (async () => { try { const f = await __cmwFig.build({ for: '${forWhat}', cols: 2, capInImage: false }); if (!f) return { none: true };
     return { view: f.view, points: f.info && f.info.points, curves: f.info && f.info.curves, chevrons: !!(f.info && f.info.chevrons), cap: String(f.captionTex || ''), box: f.info && f.info.box, ticks: f.info && f.info.ticks }; } catch (e) { return { err: String(e && e.stack || e).slice(0, 600) }; } })()`, 180000);
@@ -77,8 +79,8 @@ const build = async (tag, ...rest) => (AHEAD.has(tag) ? AHEAD.get(tag) : buildOn
 const RU_WORD = [point('pw', W11, 1, 'задний край')], MIXED = [curves(0)[0], point('pw', W11, 1)];
 // (the composer's labels are read off the ru page, where the figure of the points row has just been built)
 let COMPOSER_RU = null, COMPOSER_RU_LABELS = null;
-for (const [tag, shapes] of [['ptsru', POINTS], ['cvru', curves(1)], ['wdru', RU_WORD], ['mixru', MIXED]]) {
-  AHEAD.set(tag, await buildOn(tag, shapes, 'ru'));
+for (const [tag, shapes, at] of [['p0ru', POINTS, 0], ['ptsru', POINTS], ['cvru', curves(1)], ['wdru', RU_WORD], ['mixru', MIXED]]) {
+  AHEAD.set(tag, await buildOn(tag, shapes, 'ru', 'article', at));
   if (tag === 'ptsru') COMPOSER_RU_LABELS = await composerLabels();
   if (tag === 'ptsru') COMPOSER_RU = await ev(`(() => { const XD = __cmwFig.XD, box = { x0: 1.83, x1: 1.93, y0: 1.2, y1: 1.3 }; const p = XD.panel({ x: 0, y: 0, w: 160, h: 160, box, step: XD.niceStep(0.1, 4), art: [], curves: [], points: [], axes: 'box', ylab: 'left', tickPt: 7, labelPt: 8, ink: '#000000', lw: { frame: 0.5, tick: 0.5 } }); return p.labels ? [...p.labels.x, ...p.labels.y] : []; })()`);
 }
@@ -116,6 +118,18 @@ for (const lang of ['en', 'ru']) {
     const c = info['composer ru'] = COMPOSER_RU;
     ok('ru: the composer\'s labels over a box of span 0.1 have the decimal comma, and no point', c.length > 0 && c.some((l) => l.includes('{,}')) && c.every((l) => !/\./.test(l)), c);
   }
+}
+// ---- plane 0 (z): the figure of the chain's first plane draws and names its points, as the later planes' figures do
+for (const lang of ['en', 'ru']) {
+  const f = await build('p0' + lang, POINTS, lang, 'article', 0), L = f.points;
+  info['plane 0 ' + lang] = { points: L, cap: f.cap, err: f.err };
+  ok(`plane 0, ${lang}: the figure is the plane's panel (control)`, !f.err && !f.none && Array.isArray(f.points), f.err || f.view);
+  ok(`plane 0, ${lang}: the panel, the z-plane, has z₀ and not the point of w₁`, has(L, Z0) && !has(L, W11) && (L || []).length === 1, L);
+  ok(`plane 0, ${lang}: every point the panel draws is named, each by its own name`, named(L), L);
+  ok(`plane 0, ${lang}: the panel names z₀ z_{0}`, (near(L, Z0)[0] || {}).label === 'z_{0}', L);
+  ok(`plane 0, ${lang}: the caption says nothing of the whole map (control)`, !/is the whole map|всё отображение/.test(f.cap || ''), f.cap);
+  const cap0 = lang === 'ru' ? /Точка \$z_\{0\}=0\{,\}4\+0\{,\}3i\$ в~плоскости~\$z\$/ : /The point \$z_\{0\}=0\.4\+0\.3i\$ in the \$z\$-plane\./;
+  ok(`plane 0, ${lang}: the caption gives the point of z, in the z-plane`, cap0.test(f.cap || ''), f.cap);
 }
 // ---- control: both points on z, so both are carried by e^z and named as images
 {

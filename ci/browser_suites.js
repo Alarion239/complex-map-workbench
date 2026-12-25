@@ -32,6 +32,7 @@ const EXCLUDED = {
   'i18n_shots_cmd.js': 'a screenshot writer: the Russian interface, no verdict',
   'ux165_merge_shots_cmd.js': 'a screenshot writer: v16.5 wave 1 merge, before and after (its "before" page was built for the pictures and deleted), no verdict',
   'ux165_plane_shots_cmd.js': 'a screenshot writer: v16.5 wave 1 plane, before (a build of a local snapshot) and after, no verdict',
+  'steps_sphere_carried_mac_cmd.js': 'the Mac row of the carried mesh\'s sheet copies on the Sphere (#3561): frame ms with the copies, without, and in a 1 px scissor, no verdict',
   // run elsewhere
   'sound_still_probe_cmd.js': 'runs inside sound_cmd.js (its failures prefixed "still probe: ")',
   'glsl_inverse_cmd.js': 'the GLSL jobs run this page (ci/glsl.js --only inverse), paired against the reference on each platform',
@@ -79,6 +80,9 @@ const SUITES = {
   // (the far leaves' early return at the device pixel ratio 1 and at 2, the kit's CMW_DPR: a 2 x 2 quad of device pixels
   // straddles the far leaves' border at each)
   'steps_far_early_cmd.js': { runs: [{ label: 'dpr1' }, { label: 'dpr2', env: { CMW_DPR: '2' } }] },
+  // (the Sphere's carried copies under the principal sheet's cover at the device pixel ratio 1 and at the Mac screen's 2, the
+  // kit's CMW_DPR: the cover's erosion is judged against the canvas's samples at each, and its cost per ratio)
+  'steps_sphere_copies_mask_cmd.js': { runs: [{ label: 'dpr1' }, { label: 'dpr2', env: { CMW_DPR: '2' } }] },
   // (a pan's peel at the device pixel ratio 1 and at the Mac screen's 2, the kit's CMW_DPR, and on the phone's 2.6: R1's
   // bar is per ratio; at 2.6 the suite runs the phone's pan rows)
   'steps_pan_peel_cmd.js': { runs: [{ label: 'dpr1' }, { label: 'dpr2', env: { CMW_DPR: '2' } }, { label: 'phone', env: { CMW_DPR: '2.6' } }] },
@@ -175,6 +179,7 @@ const TIMING = {
   'steps_glide_negpow_cmd.js': [t(/^timing: /)],
   'steps_glide_closed_cmd.js': [t(/^timing: /)],
   'steps_glide_warm_cmd.js': [t(/waits at most/)],
+  'steps_sphere_copies_mask_cmd.js': [t(/^timing: first visit/)],
   'sound_cmd.js': [t(/^frames: Hear F keeps the hover sweep/), t(/^tracker cost:/)],
   'seasong_cmd.js': [t(/60 fps while it plays \(p95 under 20 ms\)$/)],
   'tour_perf_cmd.js': [t(/: 60 fps while /)],
