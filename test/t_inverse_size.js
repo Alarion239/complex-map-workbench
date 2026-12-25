@@ -21,13 +21,11 @@ const crypto = require('crypto');
 const { inline, expanded } = require('../ci/glsl_inline.js');
 const { source } = require('./src_text');
 const ctx = require('./lib/gl_vm').loadGL();
-const { Funcs, Inverse, GLChain, GLR } = ctx;
+const { Funcs, GLR } = ctx;
 vm.runInContext(source('seasong.js', path.join(__dirname, '..', 'src'), { esm: 'strip' }) + '\n;globalThis.SEASONG = SEASONG;', ctx, { filename: 'seasong.js' });
 let fails = 0;
 const ok = (name, pass, detail) => { if (!pass) { fails++; console.log('FAIL ' + name, detail === undefined ? '' : JSON.stringify(detail)); } };
-// (the uniform vectors of Chrome on Direct3D 11, whose programs these are: the Mountain King's chain needs more than
-// WebGL2's guaranteed minimum)
-const UNIFORM_VECS = 1024;
+const { glideBuild } = require('./lib/glide_build');
 const St = (type, params = {}) => ({ type, params: Object.assign(Funcs.defaults(type), params), on: true });
 // the carried colour's program (the steps view's exact frames) of a glide into plane k at time t: step k standing for
 // its homotopy at t (GLChain.buildInverse), drawn opaque, on the plane or on the globe; under Inside regions (the shapes'
@@ -39,11 +37,8 @@ const { INV_CARRY: CARRY, INV_CARRY_WHOLE: CARRY_WHOLE } = GLR._src, lazy = (ext
 // kinds is asked for it (GLR.leanExtra, from the plan's range kinds and the shape's record)
 const leanOf = (extra) => GLR.leanProbe.extra({ prep: { rspec: [] } }, { ok: true, kind: 7, stage: 0 }, extra, 1, false);
 function glideProgram(steps, k, t, globe, whole) {
-  const built = steps.map(Funcs.build), info = GLChain.build(steps, built, UNIFORM_VECS);
-  const hom = Inverse.homOps(built[k - 1], t), bh = built.slice();
-  bh[k - 1] = Inverse.homBuilt(built[k - 1], hom);
-  const inverse = GLChain.buildInverse(steps, bh);
-  const full = Object.assign({}, info, { inverse }), src = (extra) => GLR._src.invSources(GLR.inverseB(1), globe, [], extra, full)[1];
+  const { inverse, full } = glideBuild(ctx, steps, k, t);
+  const src = (extra) => GLR._src.invSources(GLR.inverseB(1), globe, [], extra, full)[1];
   const carried = whole ? lazy(CARRY_WHOLE) : CARRY;
   return { ops: inverse.ops.map((o) => o.kind).join(','), fs: src(carried), lean: src(leanOf(carried)), plain: src(undefined) };
 }
