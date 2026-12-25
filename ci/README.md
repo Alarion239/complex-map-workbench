@@ -109,7 +109,7 @@ node ci/gate.js --tier                             # all of it, here (ci/gate.js
 **A train's floor and the report before a wave's gate (#3557).**
 - **The floor:** a train's check runs every browser suite its diff reaches, as a floor beneath the suites picked for
   it. `node ci/impact.js --ref <train base> --head <train head> --suites` prints them, one a line: the suites of the
-  plan's shards, smoke's included. The steps view's suites are in the views area's shards (`views-1` to `-3`,
+  plan's shards, smoke's included. The steps view's suites are in the views area's shards (`views-1` to `-4`,
   `formulas`, `misc-1`, `misc-2`, and `new`, which holds every suite no shard lists). `test/t_impact.js` checks that
   every shard with suites is in an area, and that each of the five changes behind #3557's unrun reds reaches its suite.
 - **Named suites:** a row can name suites beside its shards (`named`), when a file's own suites sit in a shard too
@@ -220,6 +220,12 @@ run with *machines* `windows` or `both` is that cost first, not a regression.
 PR's head (`node ci/gate.js`, [The gate on this machine](#the-gate-on-this-machine)) and puts its summary table in the
 wave PR; the wave merges into `main` when the gate is green, and Alexander then pushes the tag (CLAUDE.md, section 4). A GPU gate run (every chain with *force*; *machines*
 `both` for a Windows result) is by hand, when Alexander asks for one.
+
+**The release table of program-text hashes** (`ci/program_hashes.json`, #4047): the hashes of the prestart and first-glide program texts, built offline
+by `tools/prog_hashes.js`, which returning visitors' shader caches are keyed by. `test/t_program_hashes.js` fails when the table's `head` differs from the
+source; an edit that is meant to change those texts runs `node tools/prog_hashes.js --write` and commits the table. When the wave is merged, before the tag,
+`node tools/prog_hashes.js --release TAG` records the head under the release, with the rows that changed since the release before; the test
+prints when `GLChain.LIB` or the inverse program's shared text changed since the last recorded release.
 
 `ci/glsl.js --tier core|deep|all` runs one tier locally. A page whose browser uses no CPU for `CMW_GLSL_STALL_MIN`
 minutes (the GPU gate: 20) is stuck (a lost GPU, a hung driver): it fails as *stalled* then, not at the job's
@@ -334,8 +340,8 @@ artifact.
     "Failed to fetch" warnings are in the log); and whether the cache had a copy for the release. Without
     lavapipe Chrome has no Vulkan driver and no WebGL2. Each part's time is in the step's log.
 - **The image:** the browser jobs run on `ubuntu-26.04`, by name, not `ubuntu-latest`. The layout gate takes the
-  baseline entry of the renderer it runs on (26.04's lavapipe: `ANGLE (Mesa, Vulkan 1.4.335 (llvmpipe (LLVM 21.1.8 256 bits) …`),
-  so a job on another image, with another Mesa or LLVM, fails the layout shards until that renderer has an entry
+  baseline entry of the renderer it runs on, and the baseline holds no entry for 26.04's lavapipe (`Vulkan 1.4.335`,
+  LLVM 21.1.8), so a job on this image fails the layout shards until that renderer has an entry
   ([Layout invariants](#layout-invariants-and-visual-inspection-470)); and while `ubuntu-latest` moves from one
   image to the next, the jobs of one run land on either. The other Linux jobs draw nothing with lavapipe and run on
   `ubuntu-latest` (Quality's Linux row and the Linux GLSL jobs draw with SwiftShader, and pair both sides on one
@@ -386,9 +392,11 @@ its first point (`shots/`, kept in the job's artifact although the suite passes:
 - **The gate** (on, `mode: 'gate'` in `ci/browser_suites.js`): `ci/layout_baseline.json` holds, per run, one entry per
   renderer (`test/lib/layout_baseline.js`), and a run is gated against the entry of the renderer it runs on. A row
   whose key that entry lacks fails the job, and so does a state that opened for the entry and doesn't now. The
-  entries: CI's lavapipe (`ubuntu-26.04`: Vulkan 1.4.335, LLVM 21.1.8), made from CI's own runs, and our machines'
-  lavapipe (Ubuntu 24.04's `mesa-vulkan-drivers` 25.2.8: Vulkan 1.4.318, LLVM 20.1.2), made locally. Another matrix,
-  a renderer with no entry (a machine's new Mesa or LLVM), or one that could not be read (no WebGL2) fails too.
+  entry: our machines' lavapipe (Ubuntu 24.04's `mesa-vulkan-drivers` 25.2.8: Vulkan 1.4.318, LLVM 20.1.2), made
+  locally. Another matrix, a renderer with no entry (a machine's new Mesa or LLVM, or GitHub's `ubuntu-26.04` image),
+  or one that could not be read (no WebGL2) fails too. A run by hand on GitHub's image needs
+  `node ci/layout_ratchet.js update --init` on its results first, and the Gate workflow must first be enabled in the
+  repository settings.
 - **Which lavapipe the local gate uses:** Ubuntu 24.04's `mesa-vulkan-drivers` 25.2.8, through its ICD file. The
   first line of `ci/browser.js`'s output names what drew; it must read `Vulkan 1.4.318 (llvmpipe (LLVM 20.1.2 256 bits)`.
   Any other lavapipe has no entry and fails, by design. For example, a container whose `VK_ICD_FILENAMES` points at

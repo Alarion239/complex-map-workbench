@@ -51,7 +51,7 @@ ruff check
 
 ## Code
 
-- **One subject per file, and keep files small.** Aim for under about 1,500 lines (ESLint's `max-lines` warns above
+- **One subject per file, and keep files small.** Aim for under about 1,500 lines (ESLint's `max-lines` is an error above
   that; a file over it may not grow past its `SIZE_BUDGET` limit, below). A new feature gets its own file with an explicit API, like `Tour.init(api)` or `Inspector.create(...)`,
   rather than another section in `app.js` (whose ordered parts are `src/app/NN-subject.js`, joined by `build.py`).
 - **An area's wiring lives in its area's part.** `init()` (`src/app/20-init.js`) is the start-up, and a change to it
@@ -108,8 +108,9 @@ ruff check
 - `notes/` holds the Markdown specs and decisions, and nothing else that is large: no screenshots, PDFs, built pages or
   other large binaries in git. Attach evidence to the PR or issue instead, and link it from the spec if a decision
   rests on it. `test/` holds only what CI runs (above), never evidence or one-off scripts.
-- The size budget is in `eslint.config.js`. `max-lines` is 1500 per file, a warning (the aim). Each file over it has
-  its own limit in `SIZE_BUDGET`, and growing it past that limit is an **error**: the lint ratchet fails the change
+- The size budget is in `eslint.config.js`. `max-lines` is 1500 per file, an **error**: the lint ratchet fails a change that takes
+  a file past it, so such a change moves code out in the same PR. Each file already over 1500 has
+  its own limit in `SIZE_BUDGET`, and growing it past that limit is an **error** as well: the lint ratchet fails the change
   (ESLint errors are held at zero), so a PR that needs to add to such a file moves something out of it in the same
   PR (#2230). When a file shrinks, lower its number; never raise one (`test/t_size_budget.js` fails a raise against the
   PR's base); once the file is under 1500, drop it from the table. The one exception is the budget's reset to the

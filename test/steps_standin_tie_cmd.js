@@ -19,8 +19,11 @@
 //   boundary (far) and past 16 px (far16), and at scale 360 the pixels the linked frame changes by over POP_D in a
 //   channel at link (pop). The linked frame settles one of several ways on the same stand-in, by its timing (#3843), so
 //   each settled outcome, known by the linked frame's hash, has its own ratchets; a hash not among them is judged by
-//   their envelope (each value's largest over them) and listed in info.outcomes, as is any case on a renderer whose
-//   name does not say llvmpipe (the hashes are llvmpipe's), judged by the envelope alone;
+//   test/lib/standin_outcome.js's judge and listed in info.outcomes (with the rule that judged it, `by`): in a case of
+//   one mode by the envelope of the outcomes (each value's largest); in a bimodal case (an outcome whose far is under
+//   half the envelope's) by the outcome whose `off` the frame matches (off: the pixels of the stand-in before the pass
+//   that differ from the linked frame, a feature of the linked frame alone), else by the lower mode's values. A case on
+//   a renderer whose name does not say llvmpipe (the hashes are llvmpipe's) is judged by the envelope alone;
 // - the pass's work (its refinement's evaluations; the publication's after it are its pubWork) is within its budget
 //   (__cmwSmPaneWork): the pass reads it before each leaf with L_MAX to spare, the most one leaf's evaluations take (its
 //   3 corners, and 1 for its refinement, its leafMax: 1 in every case); and on desk at scale 90 with a budget that binds,
@@ -70,14 +73,15 @@ const wait = (await BUSY.guardWait({ maxWaitMs: QUIET_MS, pollMs: 1000, sleep: (
 // 16 px, #3888's; 0 where it is not given). From 6 runs at dpr 1 and 2 of the integration head 060dbb1ef, with #3861's
 // pass, and 14 of its suites' runs with #3912's rows beside them, every frame read once the pane drew it (#3886;
 // llvmpipe, 4 cores): each outcome's values the same in every run it settled (SD 0); the counts beside a case with
-// several are its outcomes' runs of the 6. An outcome these runs did not settle on is judged by the envelope of those
-// they did, and listed in info.outcomes)
+// several are its outcomes' runs of the 6; off: the pixels of the stand-in before the pass that differ from the linked frame,
+// the same in every run of an outcome, which a bimodal case's outcomes must all give. An outcome these runs did not settle
+// on is judged by standin_outcome.js's judge (below) and listed in info.outcomes)
 const OUTCOMES = {
-  desk: { 90: { 1: { 1197028941: { far: 3, far16: 0 }, 1209849487: { far: 0, far16: 0 } },   // 6 runs, 0 (1209849487: 1 of the 14)
-    2: { 2142939052: { far: 5, far16: 0 }, 334025908: { far: 362, far16: 0 } } },   // 3 runs, 3
+  desk: { 90: { 1: { 1197028941: { far: 3, far16: 0, off: 697 }, 1209849487: { far: 0, far16: 0, off: 197 } },   // 6 runs, 0 (1209849487: 1 of the 14)
+    2: { 2142939052: { far: 5, far16: 0, off: 3597 }, 334025908: { far: 362, far16: 0, off: 5281 } } },   // 3 runs, 3; 334025908's off 5281: one run of 11 at this head, the first, with no other load
     360: { 1: { 3126803920: { far: 43, far16: 0, pop: 1643 } }, 2: { 4036127408: { far: 1206, far16: 0, pop: 6522 }, 271415666: { far: 1500, far16: 0, pop: 6865 } } } },   // 4 runs, 2
-  phone: { 90: { 1: { 2890777883: { far: 25, far16: 3 }, 2793629328: { far: 1, far16: 0 } },   // 5 runs, 1
-    2: { 3943590806: { far: 185, far16: 1, away16: 1 }, 3406624137: { far: 7, far16: 0 } } },   // 5 runs, 1; 3943590806's far16 1 and away16 1: the pixel the pass sends past 16 px (#3888), in all its runs
+  phone: { 90: { 1: { 2890777883: { far: 25, far16: 3, off: 439 }, 2793629328: { far: 1, far16: 0, off: 159 } },   // 5 runs, 1
+    2: { 3943590806: { far: 185, far16: 1, away16: 1, off: 2785 }, 3406624137: { far: 7, far16: 0, off: 1777 } } },   // 5 runs, 1; 3943590806's far16 1 and away16 1: the pixel the pass sends past 16 px (#3888), in all its runs
     360: { 1: { 3650704107: { far: 0, far16: 0, pop: 266 } }, 2: { 1239099687: { far: 0, far16: 0, pop: 604 } } } },
 };
 // (the sheets against the exact key, by size, scale and dpr (below 2 takes 1's), every frame read once the pane drew it
@@ -111,9 +115,10 @@ const LINKED = {
 // device px, inclusive; its pixels the raster shows on another sheet than the exact front, at most bar)
 const BOX = { px: [893, 920, 562, 576], size: 'desk', s: 90, d: 2, bar: 0 };
 const noCheck = [];
-// (the envelope of a case's outcomes: each value's largest over them)
-const envelope = (T) => { const e = {}; for (const o of Object.values(T)) for (const [k, v] of Object.entries(o)) e[k] = Math.max(e[k] ?? -Infinity, v); return e; };
-// (the cases judged by an envelope: a hash not among their outcomes, or a renderer whose hashes are not llvmpipe's)
+// (the outcome picker: which ratchets judge a frame, test/lib/standin_outcome.js; the envelope of a case's outcomes: each value's largest)
+const OUT = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'standin_outcome.js'), 'utf8'));
+const envelope = (T) => OUT.envelope(T);
+// (the cases not judged by their own outcome: a hash not among their outcomes, judged by the envelope, the mode its off matches or the lower mode, or a renderer whose hashes are not llvmpipe's, judged by the envelope)
 info.outcomes = { unknown: 0, list: [] };
 info.linkedModes = [];
 const drawn = `(() => { const g = __cmwPaneStatus('L'); return !!g && !g.pending && !g.compiling; })()`;
@@ -247,12 +252,12 @@ for (const [size, w, h, mobile] of [['desk', 1200, 800, false], ['phone', 390, 8
   ok(`${name}: the finer frame before the pass is the one with no pass, pixel for pixel`, on.M.hash0 === off.M.hash0, [on.M.hash0, off.M.hash0]);
   ok(`${name}: after the pass no paper and no grey fill outside ${TIP_R} px of w = 1`, A.paper === 0 && A.grey === 0, A);
   ok(`${name}: no pop at link: the linked frame changes no more pixels from the stand-in after the pass than before it`, A.off <= P.off, { before: P.off, after: A.off });
-  // (#3843's ratchets: the settled outcome's, known by the linked frame's hash, or the envelope of the case's outcomes)
-  const T = OUTCOMES[size][s][d], env = envelope(T), hashed = !DRAWN_BY.v || /llvmpipe/i.test(DRAWN_BY.v);
-  const got = { far: A.b[4] + A.b[5] + A.b[6], far16: A.b[6], pop: A.pop }, known = hashed ? T[on.M.hashL] : undefined, R = known || env;
-  const by = { linked: on.M.hashL, by: known ? 'its outcome' : 'the envelope', got, ratchet: R };
+  // (#3843's ratchets: the settled outcome's, known by the linked frame's hash, or the rule of test/lib/standin_outcome.js's judge for a hash not among them)
+  const T = OUTCOMES[size][s][d], hashed = !DRAWN_BY.v || /llvmpipe/i.test(DRAWN_BY.v);
+  const got = { far: A.b[4] + A.b[5] + A.b[6], far16: A.b[6], pop: A.pop }, J = OUT.judge(T, on.M.hashL, P.off, hashed), R = J.R;
+  const by = { linked: on.M.hashL, off: P.off, by: J.by, got, ratchet: R };
   I.outcome = by;
-  if (!known) { info.outcomes.unknown++; info.outcomes.list.push({ case: name, dpr, linked: on.M.hashL, ...got, renderer: hashed ? undefined : DRAWN_BY.v }); }
+  if (J.by !== 'its outcome') { info.outcomes.unknown++; info.outcomes.list.push({ case: name, dpr, linked: on.M.hashL, off: P.off, by: J.by, ...got, renderer: hashed ? undefined : DRAWN_BY.v }); }
   ok(`${name}: at most ${R.far} pixels lie farther than 4 px from the linked frame's boundary (#3843's ratchet, by the linked frame's outcome)`, got.far <= R.far, by);
   ok(`${name}: at most ${R.far16} pixels lie farther than 16 px from the linked frame's boundary (#3843's ratchet, by the linked frame's outcome)`, got.far16 <= R.far16, by);
   if (R.pop !== undefined) ok(`${name}: the linked frame changes at most ${R.pop} pixels by over ${POP_D} in a channel at link (#3843's ratchet, by the linked frame's outcome)`, got.pop <= R.pop, by);

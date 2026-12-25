@@ -1588,9 +1588,26 @@
     // st.carried: the steps view's carried colour over the globe (drawCarriedGlobe's st), in the same mask; then
     // the globe's depth again, which the passes below are tested against. st.carriedCopies, before it: [{carried,
     // around(draw)}], the other sheets' carried colour, each drawn inside its around (the chain on that copy's sheets,
-    // svOnSheets), a later one over an earlier one and st.carried over them all (each draw clears the depth)
+    // svOnSheets), a later one over an earlier one and st.carried over them all (each draw clears the depth). A copy
+    // leaves out the pixels st.carried covers (copyCover, 06-carry-globe-mask.js)
     const cm = st.carried ? cmNow : null;
-    for (const cp of P && st.carried ? st.carriedCopies || [] : []) cp.around(() => drawCarriedGlobe(Object.assign({ dpr, net: st.net, gridMajor }, cp.carried), sph));
+    let copies = P && st.carried ? st.carriedCopies || [] : [], cut = null;
+    // TEST-HOOK (dropped from the published page by build.py)
+    // (test/steps_sphere_carried_mac_cmd.js) api._carriedCopies = {off, scissor, drawn: 0}: off leaves the copies out;
+    // scissor draws them in a 1 px scissor, so their vertex stage runs and almost no fragment does; drawn counts the
+    // copies the frames drew
+    if (api._carriedCopies) {
+      if (api._carriedCopies.off) copies = [];
+      if (api._carriedCopies.scissor && copies.length) cut = { on: gl.isEnabled(gl.SCISSOR_TEST), box: scissorBox().slice() };
+      api._carriedCopies.drawn += copies.length;
+    }
+    if (cut) { gl.enable(gl.SCISSOR_TEST); setScissor(0, 0, 1, 1); }
+    // TEST-HOOK
+    const cover = copies.length ? copyCover(st.carried, sph) : null;
+    for (const cp of copies) cp.around(() => drawCarriedGlobe(Object.assign({ dpr, net: st.net, gridMajor, cover }, cp.carried), sph));
+    // TEST-HOOK (dropped from the published page by build.py)
+    if (cut) { setScissor(...cut.box); if (!cut.on) gl.disable(gl.SCISSOR_TEST); }
+    // TEST-HOOK
     const carried = !!(P && st.carried && drawCarriedGlobe(Object.assign({ dpr, net: st.net, gridMajor }, st.carried), sph));
     // (the globe's depth again by its depth-only program, sphereDepth: the same vertex stage as P and no colour; P with
     // its colour writes off while that program links, which a frame does not wait for)
@@ -1747,8 +1764,8 @@
     if (holesWhy) return false;
     const H = program('sphereHole'), D = getProg('sphereDepth', cur, true);
     if (!H || !D) { holesWhy = 'programs'; return false; }
-    const held = holeState(), T = holeTarget(fw, fh, held.fb);
-    if (!T) { holeBack(held); holesWhy = 'target'; return false; }
+    const prior = holeState(), T = holeTarget(fw, fh, prior.fb);
+    if (!T) { holeBack(prior); holesWhy = 'target'; return false; }
     const r0 = own[0], x0 = vpX, y0 = vpY, g = sphere();
     gl.bindFramebuffer(gl.FRAMEBUFFER, T.fbo); gl.viewport(0, 0, fw, fh); gl.disable(gl.SCISSOR_TEST);
     vpX = 0; vpY = 0;
@@ -1761,7 +1778,7 @@
     gl.depthMask(false); gl.disable(gl.BLEND);
     const res = sphereInv(r0, sph, MVP, eye);
     vpX = x0; vpY = y0;
-    holeBack(held);
+    holeBack(prior);
     if (res !== 'drawn') { holesWhy = 'pending'; return false; }
     // (the mask: the globe's triangles over the pane, tested against the globe's depth as drawInverse's globe pass is)
     gl.clearStencil(0); gl.stencilMask(0xff); gl.clear(gl.STENCIL_BUFFER_BIT);
@@ -1776,17 +1793,17 @@
     if (api._holes) {
       if (api._holes.all) erode = -1; else if (api._holes.erode != null) erode = api._holes.erode;
       api._holes.a2c = gl.isEnabled(gl.SAMPLE_ALPHA_TO_COVERAGE) || gl.isEnabled(gl.SAMPLE_COVERAGE);
-      if (api._holes.count) api._holes.marked = holeMarked(T, erode, held.fb);
+      if (api._holes.count) api._holes.marked = holeMarked(T, erode, prior.fb);
     }
     // TEST-HOOK
-    use(H); uM4(H, 'uMVP', MVP); u2f(H, 'uHoleOff', held.view[0], held.view[1]); u1i(H, 'uHoleErode', erode);
+    use(H); uM4(H, 'uMVP', MVP); u2f(H, 'uHoleOff', prior.view[0], prior.view[1]); u1i(H, 'uHoleErode', erode);
     gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D, T.tex); u1i(H, 'uHole', 7);
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
     gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(-1, -2);
     gl.bindVertexArray(g.vao); gl.drawElements(gl.TRIANGLES, g.count, gl.UNSIGNED_INT, 0); gl.bindVertexArray(null);
     gl.disable(gl.POLYGON_OFFSET_FILL);
     colorMask(true, true, true, true);
-    holeBack(held);
+    holeBack(prior);
     for (const r of list) {
       if (r === r0) continue;
       gl.enable(gl.STENCIL_TEST); gl.stencilFunc(gl.NOTEQUAL, 1, 0xff); gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
