@@ -99,29 +99,40 @@ for (const v of ['in', 'all']) {
   await press('undoBtn', was);
 }
 
-// a step removed, duplicated, or added as several (the palette's Add as n steps) from the thread is an edit of the chain shown: the
-// scope and the surface stay, in each scope; Undo and Redo keep the scope
+// a step removed or duplicated from its ⋯ menu on the thread, and steps added as several from the palette (its Add as n steps), are
+// edits of the chain shown: the scope and the surface stay, in each scope; Undo and Redo keep the scope
 const palAddAsSteps = async (q) => {
   await clickSel('#cmdBtn');
   await settled({ until: `!!document.getElementById('palInput')`, only: true });
   await ev(`(() => { const i = document.getElementById('palInput'); i.value = ${JSON.stringify(q)}; i.dispatchEvent(new Event('input')); return 1; })()`);
-  await settled({ until: `[...document.querySelectorAll('#palList .pal-item .pal-label')].some((e) => /^Add as \\d+ steps$/.test(e.textContent))`, only: true });
-  const n = await ev(`[...document.querySelectorAll('#palList .pal-item .pal-label')].findIndex((e) => /^Add as \\d+ steps$/.test(e.textContent))`);
+  const offerAt = `[...document.querySelectorAll('#palList .pal-item .pal-label')].findIndex((e) => /^Add as \\d+ steps$/.test(e.textContent))`;
+  const w = await settled({ until: `${offerAt} >= 0`, only: true });
+  ok('the palette offers Add as n steps for the formula', w.ok, w);
+  const n = await ev(offerAt);
+  if (n < 0) return false;
   for (let i = 0; i < n; i++) await key('ArrowDown');
   await key('Enter');
+  return true;
 };
 const edits = [
-  ['removed', async (was) => { const c = was.split(',').filter((_, i) => i !== 1).join(','); await menuEdit(2, '/^Remove$/', 'Remove', c); return c; }],
-  ['duplicated', async (was) => { const a = was.split(','), c = [...a.slice(0, 2), a[1], ...a.slice(2)].join(','); await menuEdit(2, '/^Duplicate$/', 'Duplicate', c); return c; }],
+  ['removed', async (was) => {
+    const c = was.split(',').filter((_, i) => i !== 1).join(',');
+    await menuEdit(2, '/^Remove$/', 'Remove', c);
+    return c;
+  }],
+  ['duplicated', async (was) => {
+    const a = was.split(','), c = [...a.slice(0, 2), a[1], ...a.slice(2)].join(',');
+    await menuEdit(2, '/^Duplicate$/', 'Duplicate', c);
+    return c;
+  }],
   ['added as several', async (was) => {
-    await palAddAsSteps('\\sin(z^2+1)');
-    await rest('steps added as several', `__cmwP().steps.length > ${was.split(',').length}`);
+    // (\sin(z^2+1) is 3 steps: z^2, +1, sin)
+    if (await palAddAsSteps('\\sin(z^2+1)')) await rest('steps added as several', `__cmwP().steps.length === ${was.split(',').length + 3}`);
     return chain();
   }],
 ];
 for (const [what, edit] of edits) {
   for (const v of ['in', 'all']) {
-    if (what === 'added as several' && v === 'all') continue;
     await hand(v);
     const was = await chain(), p0 = await place();
     const now = await edit(was);
