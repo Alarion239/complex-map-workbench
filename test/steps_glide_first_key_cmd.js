@@ -2,13 +2,13 @@
 // part of #3558): a renderer that builds a pipeline at its first draw of a program in a state (ANGLE's Vulkan and Metal back
 // ends, llvmpipe) would build it inside the glide's first frame, whose copy to the pane waits for it. The steps view's warm
 // draw at rest (svWarmPlots, GLR.warmColorPlot) draws the plots of the rest plane and the two next to it in the states a
-// glide draws them in (GLR's PLOT_WARM: plain over the whole frame, and the no-value colour).
+// glide draws them in (GLR's PLOT_WARM: the plain plot over the whole frame, in the no-value colour's blend state).
 // Each draw's pipeline key (test/lib/first_keys.js: the program, the target's formats, the blend, mask and depth state,
 // the vertex formats) is recorded with the phase it was first drawn in. For each scene, at rest on plane z until its jobs
 // are done and the colour plots' warm draw is made (__cmwSvWarmPlots().done, control):
 // - the first glide (Douady–Hubbard: the thread held at u = 1/2, as steps_glide_warm's; the perf scenes pull, Γ and ζ,
 //   tools/glide_perf.js's: plane z to plane w1, run to its end) draws the colour plot (colorPass) in no key the load and the
-//   rest did not (red on a build without the warm draw: the no-value colour's blend, ONE, ONE_MINUS_SRC_ALPHA);
+//   rest did not (red on a build without the warm draw: the plots of the planes next to the rest plane);
 // - Douady–Hubbard, CONTROLS presses more after a pan of a pixel and a rest each: they draw no key the first did not
 //   (control: the key does not change from press to press).
 // The first glide's other new keys (any program's) and each press's copy wait (test/lib/gpu_probe.js's blocking calls)

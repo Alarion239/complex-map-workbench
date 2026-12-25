@@ -37,9 +37,9 @@ const AREAS = {
   constructions: ['perp', 'constructions', 'ux165-1'],
   i18n: ['i18n', 'i18n-desktop', 'i18n-phone', 'raw-tex'],   // (raw-tex: #465, a string's TeX never on screen)
   // (views: the steps view's suites, the page's one view; misc-1 and misc-2 hold more of them, and new every suite no shard
-  // lists yet, so a change to the view reaches them as it reaches views-1 to -3)
-  views: ['views-1', 'views-2', 'views-2b', 'views-3', 'formulas', 'misc-1', 'misc-2', 'new', 'outline-stray', 'far-marks'],
-  desktop: ['views-1', 'views-2', 'views-2b', 'views-3', 'formulas', 'misc-1', 'misc-2', 'new', 'outline-stray', 'far-marks', 'ux165-1', 'ux165-2', 'tour-audit-desktop', 'i18n-desktop'],
+  // lists yet, so a change to the view reaches them as it reaches views-1 to -4)
+  views: ['views-1', 'views-2', 'views-2b', 'views-3', 'views-4', 'formulas', 'misc-1', 'misc-2', 'new', 'outline-stray', 'far-marks'],
+  desktop: ['views-1', 'views-2', 'views-2b', 'views-3', 'views-4', 'formulas', 'misc-1', 'misc-2', 'new', 'outline-stray', 'far-marks', 'ux165-1', 'ux165-2', 'tour-audit-desktop', 'i18n-desktop'],
   core: ['images', 'exact-1', 'exact-2', 'deform', 'formulas'],
   // the layout gate (#470): a change that can move layout runs every language (#611: Russian and Italian have the longest
   // words, where text spills first); the languages' tables alone run Russian and Italian
@@ -188,7 +188,7 @@ const MAP = [
   // the inverse pass's files add its suite, the series reversion's its, #3577)
   ['src/{inverse,invops,invpatterns,glslroots}.js', { core: true, named: [...MATHS_SENTINELS, 'steps_glide_inverse_cmd.js'] }],
   ['src/{reversion,revworker,glslrev}.js', { core: true, named: [...MATHS_SENTINELS, 'steps_glide_rev_cmd.js'] }],
-  ['src/{cx,symbolic,parse,funcs,natpaths,sheets,formulasteps,derivs,newtray,zoompane,critical,pieces,recognize,calc,regionlines,region,curves,sphere,glsl,glslchainj}.js', { core: true, named: MATHS_SENTINELS }],
+  ['src/{cx,symbolic,parse,funcs,natpaths,sheets,formulasteps,derivs,newtray,zoompane,critical,pieces,recognize,calc,regionlines,region,curves,sphere,glsl,glslchainj,glsllogs}.js', { core: true, named: MATHS_SENTINELS }],
   ['src/{palette,homrange}.ts', { core: true }],
   // the generators of the tables in src/ and their inputs
   ['tools/{it_table,ru_extra}.json', ui('i18n')],
