@@ -237,7 +237,7 @@ const runQueue = () => {
 async function passMeasure() {
   const rq0 = runQueue(), t0 = Date.now();
   await ev('__cmwSmPassGl(true), 1');
-  const end = await trace(['toplevel', 'disabled-by-default-devtools.timeline', 'blink.user_timing']);
+  const end = await browserTrace(['toplevel', 'disabled-by-default-devtools.timeline', 'blink.user_timing']);
   return async () => {
     const evs = await end(), rq1 = runQueue(), wallMs = Date.now() - t0, gl = await ev('__cmwSmPassGl(false)');
     const marks = evs.filter((e) => /^cmwPassSlice /.test(e.name)), tasks = evs.filter((e) => e.name === 'RunTask' && e.ph === 'X');

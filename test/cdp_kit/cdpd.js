@@ -27,7 +27,7 @@ const wr = ch.stdio[3], rd = ch.stdio[4];
 let id = 0, buf = '';
 const pend = new Map();
 const LOG = [];
-// (the listeners every message from the browser is also given to: H.trace's)
+// (the listeners every message from the browser is also given to: H.browserTrace's)
 const TAPS = new Set();
 // What last ended or replaced the page, for the error a call gets when the page goes under it ("Inspected target navigated
 // or closed", "Cannot find context with specified id"): the main frame navigating or starting to load, or the page
@@ -112,9 +112,9 @@ H.holdCdn = async (on) => {
   if (!on) for (const [p, sid] of HOLD.paused.splice(0)) answerNow(p, sid);
 };
 H.send = (m, p) => send(m, p, S);
-// H.trace(categories): starts a trace of the browser (Tracing.start, its events reported over the connection) and answers
+// H.browserTrace(categories): starts a trace of the browser (Tracing.start, its events reported over the connection) and answers
 // stop(), which ends it and answers its events
-H.trace = async (categories) => {
+H.browserTrace = async (categories) => {
   const evs = [];
   let done;
   const fin = new Promise((r) => { done = r; });
