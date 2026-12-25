@@ -917,8 +917,8 @@ const InvOps = (() => {
   // the coefficients of p_v = P - v Q (high-first)
   const reptCoef = (P, Q, v) => P.map((pk, k) => sub(pk, mul(v, Q[k])));
   // the roots of the cubic a (high-first, a[0] != 0) in the solver's order: the depressed cubic t^3 + p t + q, scaled by
-  // s = max(|p|^(1/2), |q|^(1/3)) (no overflow of q^2, p^3), Cardano's root with the sign of the larger |A|, its turns by
-  // the cube roots of unity, then REPT_POL Newton steps on a. The GLSL (glsl.js invOpFns REPT) does the same steps.
+  // s = max(|p|^(1/2), |q|^(1/3)) (no overflow of q^2, p^3), Cardano's root of the larger |A| as -cbrt(-A) (its cut on A > 0,
+  // off Newton's A < 0, #4029), its turns by the cube roots of unity, then REPT_POL Newton steps on a; glsl.js's REPT too.
   function reptSolve(a) {
     const b = div(a[1], a[0]), c = div(a[2], a[0]), d = div(a[3], a[0]), b3 = scale(b, 1 / 3);
     const p = sub(c, mul(b, b3)), q = add(sub(scale(mul(mul(b, b), b), 2 / 27), mul(b3, c)), d);
@@ -929,7 +929,7 @@ const InvOps = (() => {
       const ps = scale(p, 1 / (s * s)), qs = scale(q, 1 / (s * s * s));
       const h = scale(qs, -0.5), sq = CX.sqrt(add(mul(h, h), scale(mul(mul(ps, ps), ps), 1 / 27)));
       const A1 = add(h, sq), A2 = sub(h, sq), A = abs(A1) >= abs(A2) ? A1 : A2;
-      const m = Math.cbrt(abs(A)), th = Math.atan2(A.im, A.re) / 3, C0 = C(m * Math.cos(th), m * Math.sin(th));
+      const m = -Math.cbrt(abs(A)), th = Math.atan2(-A.im, -A.re) / 3, C0 = C(m * Math.cos(th), m * Math.sin(th));
       for (const om of OMEGA) {
         const Ck = mul(C0, om);
         const t = isZero(Ck) ? ZERO : sub(Ck, div(ps, scale(Ck, 3)));

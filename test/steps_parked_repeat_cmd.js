@@ -21,6 +21,13 @@
 //   the CPU twin (__cmwRept({ ws }).first: the first leaf that covers in full), at Repeat ×3 and ×5, each within COLOUR_TOL; controls: the same chains searched in the test's own Durand–Kerner
 //   root order, and in its reverse, name another member at the samples, and the colour there differs by more than
 //   2 COLOUR_TOL at least COLOUR_ORDER_MIN of them, so a plane that took any other order than the solver's fails.
+// - no seam of the root order through 0 (#4029): on the same T 0 planes, along each ray from 0 at 0, 60, …, 300°, from
+//   SEAM_START px out at SEAM_STEP px steps to the sample margin, the pixels SEAM_SIDE px each side of the ray: a pair
+//   farther than SEAM_RGB apart is a seam pixel, at most SEAM_MAX of them on the six rays. The cuts the map forces, out
+//   from 1, ω and ω² along 0, 120 and 240°, are not counted: on those rays the walk stops at |w| = SEAM_RMAX. A root
+//   order whose cube root takes its cut where Newton's cubic puts A for real w³ < 1 (the principal cube root) seams them
+//   all. Control: the rays at 30, 90, …, 330°, which no cut follows, read the same way and within the same bar (the bar
+//   is the plane's own edges' crossings, which any ray meets); each ray holds samples.
 // A sample is coloured when its pixel lies nearer the same plane drawn Everywhere (scope 'all') than the paper (the plane
 // with no region); one within AMBIG_TOL of both (the colour plane's own light rings, near the paper) is ambiguous, not
 // scored, counted, and at most FAINT_MAX_SHARE of a row. Every plane is read with the shapes' strokes hidden: the fill
@@ -79,6 +86,16 @@ const COLOUR_TOL = 16;
 // covering member's. Form: "more is good", min(L − 2SD, L / 2), SD 0: the smallest reading over the Durand–Kerner and the
 // reversed order, ×3 and ×5, is L = 22 (same runs: 22, 22, 24, 29), so L / 2 = 11.
 const COLOUR_ORDER_MIN = 11;
+// the seam rows: px from 0 to the first pair, px between pairs, px from the ray to each pixel of a pair; RGB distance of a
+// seam pair; |w| where the walk stops on the forced cuts' rays
+const SEAM_START = 12, SEAM_STEP = 3, SEAM_SIDE = 2, SEAM_RGB = 40, SEAM_RMAX = 0.9;
+const SEAM_RAYS = [0, 60, 120, 180, 240, 300], SEAM_CONTROL = [30, 90, 150, 210, 270, 330];
+// SEAM_MAX: seam pairs on six rays, the cut rays' and the control's alike (the curved edges of the first covering member
+// cross any ray a few times). Form: pixel count, max(L + 2SD, 2L), rounded up. The six rays at multiples of 60° read 1 at
+// ×3 and 1 at ×5, the rays at 30 + 60k° 4 and 2, the same in 6 runs (llvmpipe, Vulkan 1.4.318, 2026-12-25, #4029; a
+// deterministic frame, SD 0), so L = 4 and 2L = 8. Must-fail: with the principal cube root (#4029's base f4754564a) the
+// rays at multiples of 60° read 266 at ×3 and 388 at ×5, so the bar is under half the smaller reading.
+const SEAM_MAX = 8;
 const CUT_DEG = 180;       // the formula step's cut direction
 const BITE_N = 2;          // the bite scene's repeat count: its image is a bounded set the grid resolves
 const BITE = { a: [0.6, -0.5], b: [1.6, 0.5] };
@@ -395,6 +412,26 @@ const firstZ = (w, R, n, rev) => {
   const f = search(w, R, -1, n, DK_ITER, rev);
   return f.r === 1 ? f.z : null;
 };
+// the seam pairs along each ray from 0 (deg), on the parked plane at window win: { rays: { a: { s, n } }, control }
+const seams = (win) => ev(`(() => {
+  const cs = [...document.querySelectorAll('#plotL canvas')].sort((p, q) => q.width * q.height - p.width * p.height), c = cs[0], x = c.getContext('2d'), r = c.getBoundingClientRect();
+  const k = c.width / r.width, o = __cmwW2S('L', 0, 0), ox = (o[0] - r.left) * k, oy = (o[1] - r.top) * k, unit = ${win[2]} * k;
+  const m = Math.round(Math.min(c.width, c.height) * ${MARGIN}), d = x.getImageData(0, 0, c.width, c.height).data;
+  const at = (X, Y) => { const i = 4 * (Math.round(Y) * c.width + Math.round(X)); return [d[i], d[i + 1], d[i + 2]]; };
+  const walk = (a) => {
+    const t = a * Math.PI / 180, dx = Math.cos(t), dy = -Math.sin(t), rmax = a % 120 === 0 ? ${SEAM_RMAX} * unit : Infinity;
+    let s = 0, n = 0;
+    for (let R = ${SEAM_START} * k; R <= rmax; R += ${SEAM_STEP} * k) {
+      const X = ox + R * dx, Y = oy + R * dy, e = ${SEAM_SIDE} * k;
+      if (X < m || Y < m || X >= c.width - m || Y >= c.height - m) break;
+      const p = at(X - e * dy, Y + e * dx), q = at(X + e * dy, Y - e * dx);
+      n++; if (Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) > ${SEAM_RGB}) s++;
+    }
+    return { s, n };
+  };
+  const all = (as) => Object.fromEntries(as.map((a) => [a, walk(a)]));
+  return { rays: all(${JSON.stringify(SEAM_RAYS)}), control: all(${JSON.stringify(SEAM_CONTROL)}) };
+})()`);
 const dist3 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 for (const reps of COLOUR_NS) {
   const tag = `colour, ×${reps}`;
@@ -402,6 +439,12 @@ for (const reps of COLOUR_NS) {
   await ev('__cmwSteps({ T: 0 }); 1'); await settleParked(PARKED_SETTLE);
   const win = await ev('__cmwSteps().win'), paint = await ev('__cmwSteps().paint');
   ok(`${tag}: the plane is coloured from the source plane (a pushforward of its colour)`, paint === 'push', paint);
+  const seam = await seams(win);
+  const seamSum = (o) => Object.values(o).reduce((t, r) => t + r.s, 0), seamOn = seamSum(seam.rays);
+  info[`${tag}, seams`] = seam;
+  ok(`${tag}: at most ${SEAM_MAX} seam pairs on the rays through 0 at multiples of 60°`, seamOn <= SEAM_MAX, { seams: seamOn, rays: seam.rays });
+  ok(`control: ${tag}: the rays at 30 + 60k° read at most ${SEAM_MAX} seam pairs too, and each ray holds samples`,
+    seamSum(seam.control) <= SEAM_MAX && Object.values(seam.rays).concat(Object.values(seam.control)).every((r) => r.n > 0), seam);
   const ws = grid(win), twin = await ev(`__cmwRept({ ws: ${JSON.stringify(ws)} })`), pin = await sample(ws);
   const first = twin && twin[0] ? twin[0].first : [];
   const dk = ws.map((w) => firstZ(w, SQUARE, reps, false)), rv = ws.map((w) => firstZ(w, SQUARE, reps, true));

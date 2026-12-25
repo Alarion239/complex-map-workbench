@@ -3088,8 +3088,8 @@ bool ${P}_node(vec2 v, float dv, int l) {
     vec2 ps = p / (s * s), qs = q / (s * s * s);
     vec2 h = -0.5 * qs, sq = csqrtp(cmul(h, h) + cmul(cmul(ps, ps), ps) / 27.0);
     vec2 A1 = h + sq, A2 = h - sq, A = cx_abs(A1) >= cx_abs(A2) ? A1 : A2;
-    float am = cx_abs(A), th = carg(A) / 3.0;
-    vec2 c0 = (am > 0.0 ? exp2(log2(am) / 3.0) : 0.0) * vec2(cos(th), sin(th));
+    float am = cx_abs(A), th = carg(-A) / 3.0;
+    vec2 c0 = (am > 0.0 ? -exp2(log2(am) / 3.0) : 0.0) * vec2(cos(th), sin(th));
     z0 = ${P}_cardT(c0, ps) * s - b3;
     z1 = ${P}_cardT(cmul(c0, vec2(-0.5, ${R(Math.sqrt(3) / 2)})), ps) * s - b3;
     z2 = ${P}_cardT(cmul(c0, vec2(-0.5, ${R(-Math.sqrt(3) / 2)})), ps) * s - b3;
