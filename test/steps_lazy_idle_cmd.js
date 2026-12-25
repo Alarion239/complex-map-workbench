@@ -76,6 +76,7 @@ const openScene = async (scope) => {
     const tick = () => {
       const s = __cmwSteps();
       const row = [Math.round(performance.now()), !!s.ready.ready, !!s.moving, s.stage, GLR.lazyDraws, GLR.lazyOn ?? null];
+      if (s.moving) R.mv = (R.mv || 0) + 1;
       const last = R.f[R.f.length - 1];
       if (!last || row.slice(1).some((v, i) => v !== last[i + 1])) R.f.push(row);
       requestAnimationFrame(tick);
@@ -115,8 +116,10 @@ for (const scope of ['in', 'all']) {
       !!up && !!ready1 && up[0] > ready1[0] && up[1] && !up[2], up);
   } else ok(`${scope}: Inside regions draws eagerly: no key draws lazily once the warm-ups are done`, !up, up);
   const d0 = await ev('GLR.lazyDraws');
+  info[scope + ' diagPress'] = await ev(`(() => { const r = { set: GLR.lzSet(), t: Math.round(performance.now()) }; window.__lzLog = []; window.__lzAsk = []; __lz.mv = 0; return r; })()`);
   await ev(`document.querySelector('#svStrip .sv-plane[data-i="0"]').click(); 1`);
   await settled({ max: READY_MS, until: rested(0) });
+  info[scope + ' diagBack'] = await ev(`(() => { const L = window.__lzLog || [], m = {}, a = {}; for (const r of L) { const k = r.slice(0, 4).join('|'); m[k] = (m[k] || 0) + 1; } for (const r of window.__lzAsk || []) { const k = r.slice(1).join('|'); a[k] = (a[k] || 0) + 1; } window.__lzAsk = null; return { draws: m, asks: a, set: GLR.lzSet(), mv: __lz.mv, t: L.map((r) => r[4]), fr: __lz.f.slice(-10) }; })()`);
   const back = info[scope + ' back'] = { before: d0, after: await ev('GLR.lazyDraws'), scope: await ev('__cmwSteps().scope') };
   if (scope === 'all') {
     ok(`${scope}: the glide back to z draws with the lazy programs`, back.after > d0 && back.scope === scope, back);
@@ -180,4 +183,5 @@ ok('no key draws lazily before that glide has arrived', !!arr && fr.on.length ==
 await settled({ max: IDLE_MS, until: 'GLR.lazyOn > 0' }).catch(() => null);
 info.again = await ev('GLR.lazyOn');
 ok('at rest again, a key draws lazily', info.again > 0, info.again);
+try { fs.mkdirSync(path.join(process.cwd(), 'lz-diag'), { recursive: true }); fs.writeFileSync(path.join(DIR, '..', '..', 'lz-diag', 'lz-' + Date.now() + '.json'), JSON.stringify({ fails, info }, null, 1)); } catch (e) { /* diagnostics only */ }
 return { pass: fails.length === 0, fails, info };

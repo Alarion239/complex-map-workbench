@@ -936,6 +936,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
       if (alt) { pr = { state: 'ready', P: alt.P }; B = alt.B; invAltUsed = true; }
       else if (pr.state === 'ready') pr = { state: 'pending', cold: true };
     }
+    if (extra && extra.carry && window.__lzAsk) window.__lzAsk.push([Math.round(performance.now()), carryBase(extra), B, args.B, lazyOf(extra), pr.state, !!pr.cold, !!st.motion, !!extra.staged, !!extra.whole]);
     if (pr.state === 'pending') { framePending = true; standIn(pr.id); return 'pending'; }
     if (pr.state !== 'ready') return 'error';
     const P = pr.P, inv = st.inv || cur.info.inverse;
@@ -1201,6 +1202,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     try { gl.drawArrays(gl.TRIANGLES, 0, 3); } finally { if (sat) gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); if (fromDist) distDone(); }
     invDraws++;
     if (extra && extra.carry && lazyOf(extra)) lazyDraws++;
+    if (extra && extra.carry && window.__lzLog) window.__lzLog.push([carryBase(extra), lazyOf(extra), !!extra.whole, !!extra.staged, Math.round(performance.now())]);
     if (cmake) coarseDone(fw, fh, hw, hh, scOn, prevSc); else if (half) invHalfDraws++;   // the batch stays open: flushHalf upsamples it
     else if (sc) {
       if (scOn) setScissor(...prevSc); else gl.disable(gl.SCISSOR_TEST);
@@ -2003,6 +2005,8 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     // (steps_lazy_idle) how many carried keys draw lazily; the lazy variants dropped, each carried key drawing eagerly
     // again until the next warmLazy
     get lazyOn() { return lazyOn.size; },
+    lzSet: () => [...lazyOn],
+    lzName: (p) => { for (const e of progs.values()) if (e.p === p) return String(e.id).slice(0, 60) + '|' + e.name + (e.lz && e.lz.lazy ? '|LAZY' : '') + '|' + e.state + '|off' + !!e.offView; return p ? 'unknown' : null; },
     dropLazy: () => {
       lazyOn.clear();
       for (const e of [...progs.values()]) if (e.lz && e.lz.lazy) { if (e.p) gl.deleteProgram(e.p); progs.delete(e.id); }
