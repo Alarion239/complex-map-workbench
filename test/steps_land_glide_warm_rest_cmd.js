@@ -10,6 +10,8 @@
 // - it draws its frame there (GLR.drawLandWarm, wrapped: a frame drawn, carried);
 // - that frame leaves the refinement as it was: the carried grids' refinement bytes (GLR.carryRfBytes), the rest grids'
 //   held bytes (GLR.landHeld) and the carried levels passes (carryRfStats.passes) the same before and after it;
+// - and the map cache's entries (GLR.mapCacheKeys): the floor's outlines are evaluated outside it, so no entry a glide
+//   reuses is evicted (a few a line resource, the oldest out first: #3384);
 // - after CARRY_STILL_MS and a settle, the pane is the rest frame from before the warm-up, no pixel more than 2 levels
 //   apart, and no carried levels pass has been made since.
 // A command file for a CDP daemon (test/cdp_kit README); prints {pass, fails, info}.
@@ -22,7 +24,7 @@ const { grab, compare } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held
 const rAF2 = 'new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))';
 // (the warm frames drawn, each with the refinement's records just before and just after it; while __warmOpen is false none
 // is drawn, so the warm-up waits and tries again, as while its programs link)
-const WRAP = `(() => { const w0 = GLR.drawLandWarm, rec = () => ({ rf: GLR.carryRfBytes(), held: JSON.stringify(GLR.landHeld()), passes: GLR.carryRfStats.passes });
+const WRAP = `(() => { const w0 = GLR.drawLandWarm, rec = () => ({ rf: GLR.carryRfBytes(), held: JSON.stringify(GLR.landHeld()), passes: GLR.carryRfStats.passes, cache: GLR.mapCacheKeys() });
   window.__warmRec = []; window.__warmOpen = false;
   GLR.drawLandWarm = (st) => { if (!__warmOpen) return null; const before = rec(), r = w0(st); __warmRec.push({ drew: !!r, carried: !!st.carry, before, after: rec() }); return r; }; return 1; })()`;
 async function scene(name, state, setup, until) {
@@ -52,6 +54,7 @@ async function scene(name, state, setup, until) {
   const drawn = recs.filter((r) => r.drew);
   ok(`${name}: the warm-up draws its glide frame at this place (GLR.drawLandWarm, carried)`, !!warm.ok && drawn.length > 0 && drawn.every((r) => r.carried), info[name]);
   ok(`${name}: the warm frame leaves the refinement as it was (carryRfBytes, landHeld, carryRfStats.passes)`, recs.every((r) => r.before.rf === r.after.rf && r.before.held === r.after.held && r.before.passes === r.after.passes), recs);
+  ok(`${name}: the warm frame leaves the map cache's entries as they were, in their order (GLR.mapCacheKeys, least recently used first: the floor's outlines, among them, evaluated outside it)`, recs.length > 0 && recs.every((r) => JSON.stringify(r.before.cache) === JSON.stringify(r.after.cache)), recs.map((r) => ({ drew: r.drew, before: r.before.cache, after: r.after.cache })));
   ok(`${name}: after the warm-up the pane is the rest frame from before it (no pixel more than 2 levels apart)`, !!same && same.max <= 2, same);
   ok(`${name}: no carried levels pass made after the warm-up (carryRfStats.passes)`, passes1 === passes0, [passes0, passes1]);
 }

@@ -104,7 +104,8 @@ const SC = {
   // (#3514's scene, steps_glide_sector_alone's third: ∛z then exp, a disc of plane 2, its glides Inside regions as cbexpin)
   cbexp: { shapes: [{ id: 's2', kind: 'disc', c: [1, 0.5], r: 0.4, stage: 2 }], steps: [{ type: 'root', params: { n: 3, cut: 180, k: 0 }, on: true }, { type: 'exp', params: {}, on: true }], srcView: { cx: 0, cy: 0, s: 240 } },
   // (steps_glide_sector_alone's fourth and second: √z then exp, the disc of cbexp, and ∛z then sin, a disc at
-  // 0.5 + 0.3i; their glides Inside regions as sqexpin and cbsinin)
+  // 0.5 + 0.3i; their glides Inside regions as sqexpin and cbsinin, and the latter's Everywhere as cbsinall, the glide
+  // ratchet's: its first frames walk sin's far members, #3952)
   sqexp: { shapes: [{ id: 's2', kind: 'disc', c: [1, 0.5], r: 0.4, stage: 2 }], steps: [{ type: 'root', params: { n: 2, cut: 180, k: 0 }, on: true }, { type: 'exp', params: {}, on: true }], srcView: { cx: 0, cy: 0, s: 240 } },
   cbsin: { shapes: [{ id: 's2', kind: 'disc', c: [0.5, 0.3], r: 0.4, stage: 2 }], steps: [{ type: 'root', params: { n: 3, cut: 180, k: 0 }, on: true }, { type: 'sin', params: {}, on: true }], srcView: { cx: 0, cy: 0, s: 240 } },
   spanlog: { shapes: [], steps: [{ type: 'root', params: { n: 2, cut: 180 }, on: true }, { type: 'log', params: { cut: 180, k: 0 }, on: true }], srcView: { cx: 0, cy: 0, s: 75 } },
@@ -112,6 +113,8 @@ const SC = {
   // InvOps.NEWT_RAT_MAX, over steps_glide_look's disc at 270 px a unit; their glides Everywhere as rat12 and rat16)
   rat12: { shapes: [{ id: 's1', kind: 'disc', c: [0.5, 0.3], r: 0.6 }], steps: [{ type: 'custom', params: { expr: '\\frac{z^{12}+z}{z^2+2}', cut: 180 }, on: true }], srcView: { cx: 0, cy: 0, s: 270 } },
   rat16: { shapes: [{ id: 's1', kind: 'disc', c: [0.5, 0.3], r: 0.6 }], steps: [{ type: 'custom', params: { expr: '\\frac{z^{16}+z}{z^2+2}', cut: 180 }, on: true }], srcView: { cx: 0, cy: 0, s: 270 } },
+  // (#4044's row: the Mountain King's chain at its example's view, its glides Everywhere as king)
+  king: { shapes: [], steps: require(path.join(ROOT, 'src', 'seasong.js')).SEASONG.steps.map((st) => ({ type: st.type, params: Object.assign({}, st.params), on: true })), srcView: { cx: 0, cy: 0, s: 380 } },
 };
 const PERF_SCENE = { def: 'default', pull: 'stages3' };
 // a run: [the saved page, the surface ('plane' or 'land'), the scope]
@@ -119,8 +122,8 @@ const RUNS = {
   poly: ['poly', 'plane', 'all'], rat: ['rat', 'plane', 'all'], def: ['def', 'plane', 'all'], pull: ['pull', 'plane', 'all'],
   defin: ['def', 'plane', 'in'], land: ['def', 'land', 'all'], polyland: ['poly', 'land', 'all'],
   gamma: ['gamma', 'plane', 'all'], gammad: ['gammad', 'plane', 'in'], zeta: ['zeta', 'plane', 'all'], zeta4: ['zeta4', 'plane', 'all'], dh: ['dh', 'plane', 'all'],
-  rat12: ['rat12', 'plane', 'all'], rat16: ['rat16', 'plane', 'all'],
-  cbexpin: ['cbexp', 'plane', 'in'], sqexpin: ['sqexp', 'plane', 'in'], cbsinin: ['cbsin', 'plane', 'in'], spanland: ['span', 'land', 'all'], spanlogland: ['spanlog', 'land', 'all'],
+  rat12: ['rat12', 'plane', 'all'], rat16: ['rat16', 'plane', 'all'], king: ['king', 'plane', 'all'],
+  cbexpin: ['cbexp', 'plane', 'in'], sqexpin: ['sqexp', 'plane', 'in'], cbsinin: ['cbsin', 'plane', 'in'], cbsinall: ['cbsin', 'plane', 'all'], spanland: ['span', 'land', 'all'], spanlogland: ['spanlog', 'land', 'all'],
 };
 const stateOf = (run) => { const k = RUNS[run][0]; return PERF_SCENE[k] ? sceneState(PERF_SCENE[k]) : Object.assign({}, BASE, SC[k]); };
 

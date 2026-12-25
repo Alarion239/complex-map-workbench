@@ -193,7 +193,8 @@
   // (o.base: the mesh's base resolution, overriding the drawing's: the steps view's whole-plane carry mesh, which has
   // no edge to draw; each fragment's colour is its own point's exactly, the mesh only places it; o.win: the window its
   // mesh is cut to, overriding winOf(s): the steps view's outer ring of carried points, past clipWin; o.lines false: no
-  // strokes, for a mesh only the carried colour draws: that ring)
+  // strokes, for a mesh only the carried colour draws: that ring; o.warm: a warm-up's shape, never shown, whose new
+  // mesh schedules no fix-up pass: 19-steps-warm.js's svWarmLines)
   function shapeGPU(s, o) {
     if (!goodWin(clipWin)) { clipWin = viewBox(S.srcView); if (!goodWin(clipWin)) clipWin = { x0: -4, x1: 4, y0: -4, y1: 4 }; setOpt('clipWin', clipWin); }
     const win = (o && o.win) || winOf(s);
@@ -221,7 +222,7 @@
         r.skey = sk;
         r.fadeBox = null;
         r.meshRes = mesh && mesh.tri.length && GLR.ok ? GLR.createMesh(Region.meshInstances(mesh)) : null;
-        scheduleFix();
+        if (!(o && o.warm)) scheduleFix();
       }
       // a hold of another geometry is shown only while the shape's live fix-up runs
       if (r.hold && r.hold.skey !== sk && !liveOn(s, r)) dropHold(r);
