@@ -540,7 +540,7 @@ const NatPaths = (() => {
       hom: ends(f, H), nat: { kind: 'gzoom' }, natData: Object.assign({ p, fp, ll, t0 }, gzNear(f, p, fp, d.lam, real) || { N: null, rN: 0 }),
       homTex: (v = 'z', o) => {
         const { f: F, p: q } = nmOf(o);
-        return { tex: $t("the zoom homotopy $H_t(%{v})=(1-t)%{q}+t%{F}(%{q})+%{F}'(%{q})^{t-1}\\bigl(%{F}(%{q}+t(%{v}-%{q}))-%{F}(%{q})\\bigr)/t$ about $%{q}=%{p}$ (principal power; below $t=%{t0}$, linear in $t$): the singularities and cuts of $%{F}$ fly in from infinity along the rays from $%{q}$", { v, q, F, p: CX.tex(p, 3), t0: CX.texNum(t0, 2) }) };
+        return { tex: $t("the zoom homotopy $H_t(%{v})=(1-t)%{q}+t%{F}(%{q})+%{F}'(%{q})^{t-1}\\bigl(%{F}(%{q}+t(%{v}-%{q}))-%{F}(%{q})\\bigr)/t$ about $%{q}=%{p}$ (principal power; below $t=%{t0}$, linear in $t$): the singularities and cuts of $%{F}$ fly in from infinity along the rays from $%{q}$", { v, q, F, p: CX.tex(p, 3), t0: CX.texNum(t0, 4) }) };
       },
     };
   }
