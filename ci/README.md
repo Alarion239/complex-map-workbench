@@ -484,8 +484,14 @@ machines (`ci/perf_shard.js` without `--advisory`; GitHub's machines are never i
    BUSY, `compare_perf.py` and the shard exit **3**, "invalid: machine busy": no verdict either way; run again on a
    quiet machine.
 
-`test/t_perf_busy.js` (the wait, with a fake load source) and `test/regress/test_compare.py` (BUSY, the two clean
-passes, exit 3) test it.
+The browser suites that time a section (`standin_clock_cmd.js`, `steps_fix_cap_cmd.js`, `steps_hue_fade_cmd.js` and the
+other suites that call `quietWait`) judge it on the load the same way: `quietWait` waits for a quiet start and begins the section's
+watch, which reads the 1-minute load every second, and the suite reads `sectionLoad()` at its end: the largest load read
+since the start, so a lint run between two quiet readings makes the section loaded (#3970). The load is still the 1-minute
+average, which lags a burst of seconds; a machine's instantaneous CPU use is not read.
+
+`test/t_perf_busy.js` (the wait and the section's watch, with a fake load source and timer, and the mutant that reads the
+two ends only) and `test/regress/test_compare.py` (BUSY, the two clean passes, exit 3) test it.
 
 ### The glide-work ratchet (#2785)
 
@@ -555,7 +561,7 @@ bar fails:
   twelve pooled). Both medians print beside the last pair posted on #2558, and rat16's over 4475 ms is reported there.
   The press verdict prints "provisional" until the spread of rat16's cold first wait is explained;
 - the anchor, rat12's GPU p50 over `rat`'s, warm: the median at most 6.80;
-- the governor's misses (#3966): more than 8 in six rounds (16 pooled). Each miss is printed with its reason, and so is
+- the governor's misses (#3966): any. The count prints as "governor misses: n of N runs", each miss with its reason, and
   each counted run with more than 2 full-size frames.
 
 A bar on the median of n rounds is the median + 3 × the median's spread (1.2533 × SD / √n), rounded up to 0.01; the
