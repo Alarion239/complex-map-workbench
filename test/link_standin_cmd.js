@@ -489,10 +489,14 @@ for (const [T, inf, tie, inside] of [[0, false, false], [1, false, false], [1, t
   // idle slices come as the machine gives them)
   const grids = inf ? await settled({ only: true, max: GRID_MAX_MS, until: '(() => { const c = __cmwCarried(); return __cmwSteps().pre.res > 0 && __cmwSphere().entries.length >= 2 && !!c && c.ready >= 2; })()' }) : { ok: true };
   ok(`the glide frame at x = 1.5, colour plane ${what}, its programs held: a preimage grid and its SphereMesh are built to be dropped`, shortG || grids.ok, grids);
+  const probeHand = inf ? await settled({ only: true, max: 60000, until: '(() => { const e = __cmwSphere().entries; return e.length > new Set(e.map((x) => x.slot)).size; })()' }) : null;
+  info[tag + 'Hand'] = probeHand;
   // (what the frame has, to be back: the built grids (pre.res), the SphereMesh entries and those whose points are done)
   const have = await ev('(() => { const c = __cmwCarried(); return { res: __cmwSteps().pre.res, entries: __cmwSphere().entries.length, ready: c ? c.ready : 0 }; })()');
   const dropped = await ev('(() => { const h = window.__lsHold; h.f0 = h.frames; h.blank = 0; h.blankAt = []; __cmwSteps({ preDrop: true }); return { res: __cmwSteps().pre.res, entries: __cmwSphere().entries.length }; })()');
-  const back = have.res > 0 ? await settled({ only: true, max: SWAP_MAX_MS, until: `(() => { const c = __cmwCarried(); return __cmwSteps().pre.res >= ${have.res} && __cmwSphere().entries.length >= ${have.entries} && !!c && c.ready >= ${have.ready}; })()` }) : { ok: true };
+  const back = have.res > 0 ? await (async () => { const st = await settled({ only: true, max: SWAP_MAX_MS, until: `(() => { const c = __cmwCarried(), e = __cmwSphere().entries; return __cmwSteps().pre.res >= ${have.res} && e.length >= 2 && new Set(e.map((x) => x.slot)).size === e.length && !!c && c.ready === e.length; })()` });
+    const now = await ev(`(() => { const c = __cmwCarried(); return __cmwSteps().pre.res >= ${have.res} && __cmwSphere().entries.length >= ${have.entries} && !!c && c.ready >= ${have.ready}; })()`);
+    return Object.assign(st, { ok: st.ok && now, probe: { steadyOk: st.ok, condNow: now } }); })() : { ok: true };
   const f1 = await ev('window.__lsHold.frames');
   await settled({ only: true, max: 10000, until: `window.__lsHold.frames >= ${f1 + SWAP_AFTER_FRAMES}` });
   const swapped = Object.assign(await ev('(() => { const h = window.__lsHold; h.stop = true; return { blank: h.blank, frames: h.frames - h.f0, blankAt: h.blankAt }; })()'), { have, dropped, back });
