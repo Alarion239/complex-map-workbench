@@ -88,7 +88,7 @@ const rules = {
 // budget's one reset, RESET), and drop it once the file is under 1,500, where the aim above applies again.
 // Moving code out into a new file is how a number goes down.
 const SIZE_BUDGET = {
-  'src/glsl.js': 2839,
+  'src/glsl.js': 2667,
   'src/app/19-steps-view.js': 2576,
   'src/inverse.js': 1730,
   'test/t_inverse.js': 1536,

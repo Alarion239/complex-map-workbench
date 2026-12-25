@@ -1,5 +1,5 @@
 'use strict';
-// The GPU's Lanczos kernel (src/glsl.js, GAMMA_LIB: CX_LANCZOS, cx_lanczos) against its generator's fixture
+// The GPU's Lanczos kernel (src/glslspecial.js, GAMMA_LIB: CX_LANCZOS, cx_lanczos) against its generator's fixture
 // (test/fixtures/lanczos6.json, written by tools/lanczos_coeffs.py; issue #4038):
 // - its literals: each of CX_LANCZOS, the shift g - 1/2, g and sqrt(2 pi) is the float32 of the fixture's value
 //   (Math.fround), and g and the shift are exact in float32;
@@ -15,7 +15,7 @@ const path = require('path');
 global.CX = require('../src/cx.js');
 
 const FX = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'lanczos6.json'), 'utf8'));
-const SRC = fs.readFileSync(path.join(__dirname, '..', 'src', 'glsl.js'), 'utf8');
+const SRC = fs.readFileSync(path.join(__dirname, '..', 'src', 'glslspecial.js'), 'utf8');
 let bad = 0, n = 0;
 const check = (name, ok, info = '') => { n++; if (!ok) { bad++; console.log('FAIL', name, info); } };
 const f32 = (s) => Math.fround(Number(s));
