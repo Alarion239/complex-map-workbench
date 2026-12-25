@@ -1300,8 +1300,10 @@
     if (st.dstAlpha) gl.blendFuncSeparate(gl.DST_ALPHA, gl.ZERO, gl.ZERO, gl.ONE);
     else if (fade) { gl.blendColor(0, 0, 0, st.alpha); gl.blendFunc(gl.CONSTANT_ALPHA, gl.ONE_MINUS_CONSTANT_ALPHA); }
     else if (under) gl.blendFunc(gl.ONE_MINUS_DST_ALPHA, gl.ONE);
-    // (st.noValue: its edge pixels premultiplied by their share with no value, source-over what the frame holds)
-    else if (st.noValue) gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    // (otherwise source-over what the frame holds, one blend state for both: st.noValue's edge pixels premultiplied by their
+    // share with no value, and the plain plot, whose alpha 1 (every program it is drawn with writes 1) leaves its own colour,
+    // exactly as with blending off. With the alpha not written (the regions' mask held in it), the plain plot's blending off)
+    else if (st.noValue || maskA) gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     else gl.disable(gl.BLEND);
     gl.bindVertexArray(empty());
     gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -1310,24 +1312,25 @@
     if (st.dstAlpha || fade || under) gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     return true;
   }
-  // the colour plot's blend states a steps view's glide draws its plots in and the plane at rest does not, as the fields
-  // of st that choose colorPass's branch: the plain plot over the whole frame, and the no-value colour. A renderer that
-  // builds a pipeline at the first draw of a program in a blend state (ANGLE's Vulkan and Metal back ends, llvmpipe)
-  // builds one for each; none of the first glides of the perf scenes draws colorPass's other branches (#3531)
-  const PLOT_WARM = [{}, { noValue: true }];
+  // the colour plot's blend states a steps view's glide draws its plots in, as the fields of st that choose colorPass's
+  // branch: one, the plain plot over the whole frame, whose blend state the no-value colour shares. A renderer that builds
+  // a pipeline at the first draw of a program in a blend state (ANGLE's Vulkan and Metal back ends, llvmpipe) builds one
+  // for each; none of the first glides of the perf scenes draws colorPass's other branches (#3531)
+  const PLOT_WARM = [{}];
   // (the texture units warmColorPlot puts back: those a plot's draw binds, the LUT's 0, the Cauchy nodes' 4 and the
   // palette's 14, and the units between)
   const PLOT_WARM_UNITS = 16;
   // st's colour plot drawn once in each of PLOT_WARM's states into one pixel of the frame (the scissor), every channel
   // written and blending on, as a glide's frame draws it, so that the pipelines are built now, at a quiet moment, not in
-  // the first frame that draws them; the next begin() clears the pixel. The program, the vertex array, the blending, the
+  // the first frame that draws them; a false: its colour alone written, as a glide's frame over the regions' mask draws
+  // it (Inside regions, svMask's paint). The next begin() clears the pixel. The program, the vertex array, the blending, the
   // write mask, the scissor and the textures bound are put back, and the blend function is the frames' own (ONE,
   // ONE_MINUS_SRC_ALPHA, as colorPass leaves it) -> whether every state drew (false while the plot's program links)
-  function warmColorPlot(st) {
+  function warmColorPlot(st, a = true) {
     if (!ok) return false;
     const prog = gl.getParameter(gl.CURRENT_PROGRAM), vao = gl.getParameter(gl.VERTEX_ARRAY_BINDING);
     const blend = gl.isEnabled(gl.BLEND);
-    const cm = cmNow.slice(), was = writeMask(true, true), scOn = gl.isEnabled(gl.SCISSOR_TEST), box = scissorBox();
+    const cm = cmNow.slice(), was = writeMask(true, a), scOn = gl.isEnabled(gl.SCISSOR_TEST), box = scissorBox();
     const active = gl.getParameter(gl.ACTIVE_TEXTURE), tex = [];
     for (let u = 0; u < PLOT_WARM_UNITS; u++) {
       gl.activeTexture(gl.TEXTURE0 + u);
@@ -1364,11 +1367,13 @@
     return was;
   }
   function alphaOnly(on) { writeMask(!on, true); }
-  // the frame's colour set to rgb (0-1), its alpha as it is: the paper under a colour layer drawn over a mask
+  // the frame's colour set to rgb (0-1), its alpha as it is: the paper under a colour layer drawn over a mask; rgb null:
+  // its alpha set to 0, its colour as it is (a colour layer drawn before the mask, which the mask's pass then writes into
+  // an empty alpha)
   function clearRGB(rgb) {
     if (!ok) return;
-    colorMask(true, true, true, false);
-    gl.clearColor(rgb[0], rgb[1], rgb[2], 0);
+    colorMask(!!rgb, !!rgb, !!rgb, !rgb);
+    gl.clearColor(rgb ? rgb[0] : 0, rgb ? rgb[1] : 0, rgb ? rgb[2] : 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
     gl.clearColor(0, 0, 0, 0);
     colorMask(maskRGB, maskRGB, maskRGB, maskA);

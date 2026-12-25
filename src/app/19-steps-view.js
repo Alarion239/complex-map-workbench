@@ -2290,8 +2290,11 @@
   // - on the GPU, in one frame and one copy to the page: the regions' fills (drawScene's fills) write the
   //   frame's alpha alone, between planes with o.fix (a frame at rest) each with the steps view's fix-up under map
   //   where the carried meshes have one (svFix, carryFix), so the mask keeps the colour the fixed meshes carry;
-  //   o.paint() draws the colour over it, its colour alone (into the open frame); the colour is kept where the alpha is
-  //   (keepInAlpha); then o.after() (the grid, the outlines) and drawScene's one blit to the pane. True when it is on
+  //   o.paint() draws the colour over it, its colour alone (into the open frame); or o.under() draws it before the fills,
+  //   every channel written, in the frames' own blend state (a plot at rest: the state a pane Everywhere draws it in), and
+  //   the alpha is cleared after it (clearRGB(null)), so the fills write the mask into an empty alpha as before; the
+  //   colour is kept where the alpha is (keepInAlpha); then o.after() (the grid, the outlines) and drawScene's one blit to
+  //   the pane. True when it is on
   //   the page; false (nothing on the page) without the GL calls, while keepInAlpha's program links, or when the frame
   //   failed before o.after;
   // - o.cc (the 2D path): the picture already in the 2D context o.cc is cut to the regions (drawn opaque into a canvas
@@ -2323,12 +2326,12 @@
     mp.begin = () => {};
     try {
       withSolidRegions(() => drawScene(mp, map, 'L', Object.assign(opt, {
-        under: () => GLR.writeMask(false, true),
+        under: () => { if (o.under) { o.under(); GLR.clearRGB(null); } GLR.writeMask(false, true); },
         over: () => {
           if (k != null) stagePullbacks(mp, k, true);
           else svStagedMask(mp, o.exact);
           GLR.writeMask(true, false);
-          o.paint();
+          if (o.paint) o.paint();
           GLR.writeMask(true, true);
           GLR.keepInAlpha();
           reptHatch(pane, map);
@@ -2589,11 +2592,13 @@
   }
   // Inside regions on the plane at rest (renderColor): the colour plot cst kept inside the plane's regions (its own, the
   // earlier planes' images and the later planes' pulled back), svMask: on the GPU in its frame, over the paper (what the
-  // plot leaves undrawn, while its program links, reads as the paper), else the plot drawn, copied to a 2D canvas, cut
-  // to the regions there and copied to the page. A new GL frame is open after it, with the colour frame's status
+  // plot leaves undrawn, while its program links, reads as the paper), drawn under the fills (svMask's o.under) in the
+  // blend state a pane Everywhere draws it in, so the page builds no pipeline of the plot for the mask's colour-only
+  // write; else the plot drawn, copied to a 2D canvas, cut to the regions there and copied to the page. A new GL frame is
+  // open after it, with the colour frame's status
   function svColourIn(pane, cst) {
     const k = svStage(), map = stageMap(k);
-    if (!svMask(pane, map, k, { paint: () => { GLR.clearRGB(TH.planeRGB); GLR.drawColorPlot(cst); } })) {
+    if (!svMask(pane, map, k, { under: () => { GLR.clearRGB(TH.planeRGB); GLR.drawColorPlot(cst); } })) {
       GLR.drawColorPlot(cst);
       svColCv = svCanvas(svColCv, pane);
       const cc = svColCv.getContext('2d');

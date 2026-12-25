@@ -746,15 +746,25 @@
   const svPlotSt = (pane, m, more) => Object.assign({ map: m, view: pane.view, dpr: pane.dpr, style: S.dc, sectors: S.sectors || 12,
     grid: dcGridStep(), plane: TH.planeRGB, ink: TH.inkRGB, dark: TH.dark, cauchy: null, alpha: 1, exact: true }, more);
   // The colour plots of the planes a glide from the rest plane draws (the plane and the two next to it, those coloured),
-  // drawn once in the states a glide draws them in and the plane at rest does not (GLR.warmColorPlot: into one pixel of the
-  // GL canvas, which no pane shows until a frame copies it), in an idle moment as svWarmCarry's: a renderer that builds a
-  // pipeline at its first draw in a state builds it then, not in the glide's first frame, whose copy would wait for it
-  // (#3531). Not while the view moves, nor while a program links: the links ready waits for go first, as the one idle
-  // queue of #3065 has them. Made once GLR.gpuDone's fence has passed; once a chain, place, colour plane, look and pane
-  // (svWarmPlotsSig)
+  // drawn once in the state a glide draws them in, the state the plane at rest draws its own plot in, and, where such a
+  // glide draws over the regions' mask (svGlideMasked), once more with the colour alone written, the state its plots take
+  // there (GLR.warmColorPlot: into one pixel of the GL canvas, which no pane shows until a frame copies it), in an idle moment as
+  // svWarmCarry's: a renderer that builds a pipeline at its first draw in a state builds it then, not in the glide's first
+  // frame, whose copy would wait for it (#3531). Not while the view moves, nor while a program links: the links ready waits
+  // for go first, as the one idle queue of #3065 has them. Made once GLR.gpuDone's fence has passed; once a chain, place,
+  // colour plane, look and pane (svWarmPlotsSig)
   let svWarmPlotsSig = null;
   const svWarmPlotsKey = () => JSON.stringify([chainSig[nSteps()], SV.g.x, svT(), S.dc, S.sectors, dcGridStep(), TH.dark,
-    paneL ? [paneL.pw, paneL.ph, paneL.dpr] : 0]);
+    paneL ? [paneL.pw, paneL.ph, paneL.dpr] : 0, svScope(), visibleAreas().some((x) => shapeStage(x) > 0)]);
+  // whether a glide from the plane shown into the plane either side of it can draw its frames over the regions' mask
+  // (svRenderMoving's mask): Inside regions, where the glide's step is a d/dz step or has no inverse paths (its frames
+  // carried by the meshes), or a visible region of a later plane is drawn by the mask's pass (svStagedMask)
+  function svGlideMasked() {
+    if (!svMaskOn()) return false;
+    if (visibleAreas().some((x) => shapeStage(x) > 0)) return true;
+    const P = svPlanes(), j = svPlaneShown(P);
+    return [P[j], P[j + 1]].some((b) => b > 0 && (isDeriv(b) || svGlideParts(b).first.some((u) => !svInvPaths(b, u, 'flat', { r: null }))));
+  }
   function svWarmPlots(n, t0) {
     if (SV.surf !== 'plane' || svWarmPlotsSig === svWarmPlotsKey() || n > SV_WARM_TRIES || !GLR.ok || !GLR.warmColorPlot) return;
     svWarmWhenIdle(svWarmPlots, n, t0, () => {
@@ -763,7 +773,8 @@
       const ks = [P[x - 1], P[x], P[x + 1]].filter((k) => k !== undefined && svColoured(k));
       if (ks.length) {
         GLR.begin(paneL.pw, paneL.ph);
-        if (!ks.map((k) => GLR.warmColorPlot(svPlotSt(paneL, svColourMap(k)))).every(Boolean)) return false;
+        const as = svGlideMasked() ? [true, false] : [true];
+        if (!ks.flatMap((k) => as.map((a) => GLR.warmColorPlot(svPlotSt(paneL, svColourMap(k)), a))).every(Boolean)) return false;
       }
       const made = () => { if (svWarmPlotsKey() === key) svWarmPlotsSig = key; };
       if (ks.length && GLR.gpuDone) GLR.gpuDone().then(made); else made();
