@@ -8,7 +8,8 @@
     // (a REV op's series-reversion table, GLSLRev: its cells and its index, 07-inverse-api.js's revBind)
     uRevCells: 18, uRevIdx: 19,
     // (the carried copies' cull, 06-carry-cull.js: its flags, which LAND_CARRY_VS reads, and the tiles the flags' pass reads)
-    uCull: 20, uCullT: 21 };
+    // (uCover: the principal sheet's cover that the Sphere's carried sheet copies read, 06-carry-globe-mask.js)
+    uCull: 20, uCullT: 21, uCover: 22 };
   // ZETA_LIB's table uLogK of ln k (k = 0 .. 131, four to a uniform row; entry 0 is 1, the mark that it is filled). The GPU draws it once,
   // with the log the zeta loops call: a vertex shader's transform feedback, read back, so each entry is what log(float(k))
   // gives there. If that pass cannot run, the host's float32 logs stand in

@@ -98,6 +98,8 @@
   function renderLeft() {
     const pane = paneL;
     mfDrawn = null; mfGlobeDrawn = null;
+    // (the steps view's arrival of a glide or a Play, read before the frame at rest is drawn: svHalfRest)
+    svHalfRest(pane);
     // (each full draw timed, its blit included, for the refinement gate: refineDrawn)
     svHandOver(pane, () => {
       const t0 = performance.now();
@@ -1285,9 +1287,9 @@
       regions: imageMode ? regions : o.carryRegions || [], maskRegions: o.maskRegions ? regions : null, maskPre: o.maskRegions ? stagePreList(o.stage) : null, maskOver: o.maskRegions && !hideStrokes ? stagePreList(o.stage, true) : null, lines, plane: !!o.plane, probe: o.plane && o.probeW ? { w: o.probeW } : null, pre: o.pre || null,
       post: (o.post || []).filter(Boolean), net: o.net || 'plain', carried: o.carried || null, carriedCopies: o.carried && o.carriedCopies ? o.carriedCopies : null,
     });
-    // a program that waits for its first draw is warmed at a quiet moment (as drawScene); a deferred preparation draws
-    // inverse on the next frame
-    if (recs && live && GLR.inverseColdWaiting) scheduleWarm(interacting() ? 100 : 0);
+    // a program that waits for its first draw is warmed at a quiet moment (as drawScene), the carried copies' cover's
+    // too (GLR.warmInverse); a deferred preparation draws inverse on the next frame
+    if ((recs || o.carriedCopies) && live && GLR.inverseColdWaiting) scheduleWarm(interacting() ? 100 : 0);
     if (recs && live && prepDeferred) { prepDeferred = false; requestRender(role); }
     GLR.blit(pane.ctx);
     pane.ctx.setTransform(pane.dpr, 0, 0, pane.dpr, 0, 0);

@@ -6,7 +6,7 @@
 // - one step of the Opacity slider (#alphaRange's input, 0.85 to 0.84): the first fine frame comes within BAR ms of the
 //   input. The bar is from at least 6 runs: the largest + 75 ms, rounded down to 5 ms, on llvmpipe; it is judged
 //   only while the 1-min load average is under LOAD_MAX (ci/perf_busy.js's defaultLoadMax) at the input (after
-//   waiting up to QUIET_MS for it, quietWait) and at the fine frame, and on llvmpipe or a renderer whose name cannot
+//   waiting up to QUIET_MS for it, quietWait) and at every sample up to the fine frame, and on llvmpipe or a renderer whose name cannot
 //   be read (DRAWN_BY); else it made no check, returned in noCheck with its time and why. Then the recheck is
 //   ended (a bounded wait, END_MS), it asked exactly one frame, and in REST_MS (over ten of its SV_STRIP_RECHECK_MS polls)
 //   no frame is asked but by a program landing (GLR.onReady: the ring's own draw tags, 'draw' and 'draw moving', left out);
@@ -62,7 +62,7 @@ await settle();
   const r0 = await ev(RECHECK);
   need(await ev(`(__cmwAskRing(true), ${SAMPLER}, ${slide(0.84)})`), 'the slider');
   await settled({ max: CAP_MS + 5000, until: `window.__rk.fine !== null || performance.now() - window.__rk.t0 > ${CAP_MS}`, only: true });
-  const W = await ev('window.__rk'), load1 = os.loadavg()[0], r1 = await ev(RECHECK);
+  const W = await ev('window.__rk'), load1 = BUSY.sectionLoad(), r1 = await ev(RECHECK);
   ok(`one Opacity step: the recheck has ended within ${END_MS} ms of the fine frame`, await ended(), await ev(RECHECK));
   await ev('(__cmwAskRing(true), 1)');
   await sleep(REST_MS);
