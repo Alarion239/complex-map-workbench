@@ -524,7 +524,7 @@
       // with the thread at rest on a plane (svInvRequeue); a thread parked between planes is looked at again by its first
       // frame at rest on a plane. The queue's next step is an idle callback (svIdle), never this one, so the new key is
       // looked at in a later idle moment)
-      const failed = svReady(null, true).failed;
+      const R0 = svReady(null, true), failed = R0.failed;
       if (failed) { svInvJobs = []; requestRender('L'); return; }
       if (key !== svInvKey()) { svInvJobs = []; svReady(null); svInvRequeue(); return; }
       if (interacting() || svGliding() || typingHold() > 0) { setTimeout(again, SV_INV_WARM_AGAIN_MS); return; }
@@ -541,6 +541,10 @@
       if (!svReady().rest) { setTimeout(again, SV_INV_WARM_AGAIN_MS); return; }
       const wait = SV.gate ? 0 : Math.max(svInvQueuedAt, lastInputT) + SV_WARM_IDLE_MS - now;
       if (wait > 0) { setTimeout(again, Math.max(wait, SV_INV_WARM_AGAIN_MS)); return; }
+      // (once the gauge reads ready, the outline's warm draw (svWarmLines) ahead of the jobs left, none of which the gauge
+      // counts: their draws on the GPU, the scope not shown's builds of 2 s on lavapipe among them, would come before the
+      // outline's fence and the first glide frame's copy; not while a press waits behind the gate)
+      if (!SV.gate && R0.ready && svWarmLinesDue()) { setTimeout(again, SV_INV_WARM_AGAIN_MS); return; }
       // (the first job a press waiting behind the gate does not put off, svInvPutOff, ahead of those it does)
       const at = svInvJobs.findIndex((j) => !svInvPutOff(j) && !(j.half && svInvLinking()));
       if (at < 0) { setTimeout(again, SV_INV_WARM_AGAIN_MS); return; }
@@ -794,13 +798,15 @@
   // alone, unlike svWarmLazy's links), and once the gauge reads ready; else in an idle moment, as the other warm draws.
   // Into svWarmPane's small frame. Made once GLR.gpuDone's fence has passed, once a chain (svWarmLinesSig, at
   // svWarmLinesAt). svReady does not count it, and it waits for ready: neither holds the other back, so a press in the
-  // first moment after ready may still find the outline's build running (#3932). Past
+  // first moment after ready may still find the outline's build running (#3932). The warm-up's jobs left at ready wait
+  // for it while it is asked for the chain shown (svWarmLinesDue, svInvWarmNext). Past
   // SV_WARM_TRIES tries it is left out and counted made. svWarmLinesOff (a test hook's, its warmLines: false) leaves it
   // out
   // (svWarmLinesFlushing: the chain whose outline waits for its fence, drawn no second time; svWarmLinesKick: the step
-  // svWarmCarry's fence starts)
-  let svWarmLinesSig = null, svWarmLinesAt = 0, svWarmLinesOff = false, svWarmLinesFlushing = null, svWarmLinesKick = null;
+  // svWarmCarry's fence starts; svWarmLinesAsked: the chain whose tries are under way)
+  let svWarmLinesSig = null, svWarmLinesAt = 0, svWarmLinesOff = false, svWarmLinesFlushing = null, svWarmLinesKick = null, svWarmLinesAsked = null;
   const svWarmLinesDone = () => svWarmLinesOff || svWarmLinesSig === chainSig[nSteps()];
+  const svWarmLinesDue = () => !svWarmLinesDone() && svWarmLinesAsked === chainSig[nSteps()];
   // TEST-HOOK (dropped from the published page by build.py)
   // (test/steps_press_points_cmd.js) the step's draw throwing (__cmwSteps({ warmLinesThrow: true })), and the throws made;
   // the draw held back svWarmLinesDelay ms past the first ready its step saw (__cmwSteps({ warmLinesDelay: ms }))
@@ -814,6 +820,7 @@
     if (svWarmLinesDone() || svWarmLinesFlushing === sig) return;
     if (!GLR.ok || !GLR.drawLines || nSteps() < 1 || derivIn(0, 1)) return;
     if (n > SV_WARM_TRIES) { svWarmLinesSig = sig; svWarmLinesAt = performance.now(); return; }
+    svWarmLinesAsked = sig;
     // (the carried colour's warm draw first: its fence starts this step, svWarmCarryMade)
     if (svWarmSig !== sig) { svWarmLinesKick = () => svWarmLines(n, t0, true); return; }
     const step = () => {
@@ -916,7 +923,7 @@
   // the warm draws made again, a restored context's (svContextRestored): svWarmCarry's and its outline's, the landing's
   // mask and the glide's upsample
   function svWarmReset() {
-    svWarmSig = svWarmLinesSig = svWarmLinesFlushing = svWarmMaskSig = svWarmMaskAsked = svWarmUpAsked = null;
+    svWarmSig = svWarmLinesSig = svWarmLinesFlushing = svWarmLinesAsked = svWarmMaskSig = svWarmMaskAsked = svWarmUpAsked = null;
     svWarmUpMade = false;
   }
   const SV_WARM_MASK_FENCE_MS = 60000;
