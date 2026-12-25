@@ -36,12 +36,8 @@
 // pieces the GPU drops as jumps are as many at every u (no cut crossing appears or vanishes), and no piece of the
 // frame's own curve strays more than GLIDE_KING_CSS css px; every dropped piece is a jump; every held frame drew the
 // lines the pass by the cuts left it, keyed on what it found: where it split the glide's polylines, those, else the
-// rest lines (#3728; control: the pass ran). The formula part plays the straight line, not the zoom (Funcs, #3898): the
-// glide held at u 0, just past 1/3, 1/2, 2/3, 0.9 and 1, its outlines hidden, is the same pixel for pixel as on a page
-// whose part keeps the zoom (?partzoom, a TEST-HOOK), and at KING_EVENT it differs (the control); the frames at
-// KING_EYES are saved, both ways. On that page the pass splits the glide's polylines: #3728's rows, every held frame
-// drew the glide's polylines and the pass splits them, are judged there, and so is the keyed row, whose must-fail
-// (the glide's polylines turned off, __cmwGlideLines({ off })) reads red.
+// rest lines (#3728; control: the pass ran). The glide held against a page whose formula part keeps the zoom, and #3728's strict
+// rows on that page: steps_glide_partzoom_cmd.js.
 // A command file for a CDP daemon (test/cdp_kit README). Prints {pass, fails, info}.
 const fails = [], info = {};
 const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }); };
@@ -61,10 +57,6 @@ const GLIDE_KING_CSS = 2, KING_US = [0.3, 0.32, 0.325, 0.3275, 0.33], KING_CLEAN
 // (#3651's transient: KING_EVENT, where under the zoom a pair of the cut's crossings had just vanished, and KING_SWEEP +
 // 1 u evenly over KING_SPAN; KING_FIRST + 1 u evenly over the first sub-step, (0, 1/3], and KING_EARLIEST)
 const KING_EVENT = 0.3325, KING_SWEEP = 40, KING_SPAN = [0.3, 0.335], KING_FIRST = 10, KING_EARLIEST = 0.005;
-// (the held frames compared with the zoom's page: the glide's start, the first sub-step's end just past it (the sum
-// x - 1 + 1/3 can round below it), 1/2, 2/3, 0.9 and its end; and the frames saved for eyes, both ways)
-const KING_SAME = [0, 1 / 3 + 2 ** -30, 0.5, 2 / 3, 0.9, 1];
-const KING_EYES = [0.3, 0.32, 0.325, 0.3275, 0.33, 0.3325, 0.335];
 // (css px: example 15's outline at rest, the pieces drawn, 0.65 px within its curve's cap; a segment bent at one end
 // that the staged judge's parabola test passed unwalked would stray 1.11 px)
 const KING_CSS = 0.8;
@@ -348,66 +340,7 @@ for (const d of DEVICES) {
     + 'polylines where it split them, else the rest lines (#3728)', keyed(kg, frames, kl), { splits: splitsOf(kg), made, rest: kl.map((l) => l.segs) });
   ok(`control: example 15, ${d.name}: the pass by the cuts ran on its glide's polylines`,
     kg.length > 0 && kg.every((e) => e.bend.cutMaps > 0), kg.map((e) => e.bend));
-  // (the held frames, outlines hidden, against a page whose formula part keeps the zoom (?partzoom, Funcs' TEST-HOOK);
-  // the frames at KING_EYES saved both ways, outlines shown. On that page the pass by the cuts splits the glide's
-  // polylines, so #3728's rows are judged there)
-  const kbox = await ev(PANE), same = {}, eyes = (tag, read) => async (u) => {
-    const rows = read ? await hold(u) : await place(u);
-    await chrome(false); await shot(`ex15-${d.name}-u${u}-${tag}`, kbox); await chrome(true);
-    return rows;
-  };
-  for (const u of KING_EYES) await eyes('line', false)(u);
-  const frame = async (u) => {
-    await place(u);
-    await ev('__cmwHideStrokes(true), 1');
-    await settled({ max: 30000, until: DRAWN });
-    await chrome(false);
-    const im = await img(kbox);
-    await chrome(true);
-    await ev('__cmwHideStrokes(false), 1');
-    return im;
-  };
-  const lineIm = {};
-  for (const u of [...KING_SAME, KING_EVENT]) lineIm[u] = await frame(u);
-  lap('line frames');
-  const kscope = await ev('__cmwSteps().scope');
-  await go(`http://localhost:8793/test.html?ns=ostrayz${Date.now()}&lang=en&view=steps&partzoom`);
-  await settled({ max: 60000, until: 'typeof __cmwSteps === "function" && !!window.GLR' });
-  await ev(`__cmwExample(15), __cmwSteps({ scope: '${kscope}' }), 1`);
-  await settled({ max: 60000, until: DRAWN });
-  await ev('__cmwSteps({ go: 99, now: true }), 1');
-  await settled({ max: 120000, until: `!__cmwSteps().anim && ${REFINED} && ${DRAWN}` });
-  const zrest = await ev(LINES);
-  await settled({ max: 180000, until: '!__cmwGlideLines().job && !__cmwGlideLines().left' });
-  lap('zoom page');
-  const zoomed = await ev('__cmwSteps().x');
-  for (const u of KING_SAME) same[u] = differ(lineIm[u], await frame(u));
-  const event = differ(lineIm[KING_EVENT], await frame(KING_EVENT));
-  const zheld = {};
-  for (const u of KING_EYES) zheld[u] = await eyes('zoom', true)(u);
-  info[`${d.name} example 15, against the zoom`] = { same, event, x: [kx, zoomed] };
-  ok(`example 15, ${d.name}: its last glide held at u ${KING_SAME.map((u) => +u.toFixed(4)).join(', ')}, outlines hidden, is the `
-    + 'same pixel for pixel as with its formula part on the zoom', zoomed === kx && KING_SAME.every((u) => same[u].n === 0), { same, x: [kx, zoomed] });
-  ok(`control: example 15, ${d.name}: held at u ${KING_EVENT}, outlines hidden, it differs from the zoom's frame`, event.n > 0, event);
-  // (#3728, on the page whose formula part keeps the zoom: its glide held at KING_EYES)
-  const zg = await cutPass(), zmade = madeOf(zg), zframes = Object.values(zheld);
-  info[`${d.name} example 15 on the zoom, the cut pass`] = { pass: zg.map((e) => ({ pts: e.pts, base: e.base, bend: e.bend })), held: zheld };
-  ok(`example 15, ${d.name}: every frame held in its last glide drew the glide's polylines, not the rest lines (#3728)`,
-    zmade.length > 0 && zframes.every(glidesOf(zmade)), { made: zmade, segs: zframes.map((r) => r.map((x) => x.segs)) });
-  ok(`example 15, ${d.name}: the pass by the cuts splits its glide's polylines`, zg.length > 0
-    && zg.some((e) => e.bend.added > 0 && e.pts > e.base), zg.map((e) => e.bend));
-  ok(`example 15, ${d.name}, its formula part on the zoom: every frame held in its last glide drew the lines the pass by `
-    + "the cuts left it: the glide's polylines where it split them, else the rest lines (#3728)", splitsOf(zg) > 0 && keyed(zg, zframes, zrest),
-  { splits: splitsOf(zg), made: zmade });
-  // (the keyed row's must-fail: the glide's polylines turned off where the pass split them, every frame on the rest lines)
-  await ev('__cmwGlideLines({ off: true }), 1');
-  const offRows = [];
-  for (const u of [0.3275, 0.33]) offRows.push(await hold(u));
-  await ev('__cmwGlideLines({ off: false }), 1');
-  lap('zoom frames');
   info[`${d.name} example 15, ms`] = ms;
-  ok(`control: example 15, ${d.name}, its formula part on the zoom, the glide's polylines turned off: the row keyed on the `
-    + 'pass by the cuts reads red', !keyed(zg, offRows, zrest), offRows.map((r) => r.map((x) => x.segs)));
   await open(DEFAULT(52), 2);
   const c = await rest();
   info[`${d.name} default example rest`] = c;
