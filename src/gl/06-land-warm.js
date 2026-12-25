@@ -35,3 +35,7 @@
       cullDrop();
     }
   }
+  // TEST-HOOK (dropped from the published page by build.py)
+  // GLR.mapCacheKeys(): the map cache's entries' keys (tfEntry's and the stand-ins'), least recently used first
+  function mapCacheKeys() { return [...cacheAll.keys()].map((e) => e.key); }
+  // TEST-HOOK
