@@ -67,6 +67,7 @@ const VIEWS = {
   'steps_glide_track_hop_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
   'steps_polar_behind_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
   'steps_fix_cap_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
+  'steps_glide_far_marks_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
   'steps_glide_cut_entry_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
   'steps_rim_inverse_cmd.js': steps(),
   'steps_fill_points_cmd.js': steps(),
@@ -252,6 +253,7 @@ const VIEWS = {
   'steps_all_newt_cmd.js': steps(),
   'steps_seed_window_cmd.js': steps(),
   'steps_press_route_cmd.js': steps(),
+  'steps_press_points_cmd.js': steps(),
   'steps_glide_labels_cmd.js': steps(),
   'steps_all_regions_cmd.js': steps(),
   'steps_all_globe_cmd.js': steps(),
@@ -267,6 +269,7 @@ const VIEWS = {
   'steps_long_549_cmd.js': steps(),
   'steps_names_cmd.js': steps(),
   'steps_point_names_cmd.js': steps(),
+  'steps_pre_retry_cmd.js': steps(),
   'figure_point_names_cmd.js': steps(),
   'steps_pull_off_cmd.js': steps(),
   'steps_pull_wash_cmd.js': steps(),
@@ -369,6 +372,7 @@ const VIEWS = {
   'steps_glide_sector_band_cmd.js': steps(),
   'steps_staged_skip_cmd.js': steps(),
   'steps_member_union_cmd.js': steps({ pin: true }),
+  'steps_mk_logs_cmd.js': steps(),
   'steps_rest_reach_cmd.js': steps(),
   'steps_glide_front_stop_cmd.js': steps(),
   'steps_glide_period_stop_cmd.js': steps(),
@@ -465,6 +469,7 @@ const VIEWS = {
   'steps_stage_handles_cmd.js': steps(),
   'steps_sphere_glide_cmd.js': steps(),
   'steps_sphere_holes_cmd.js': steps(),
+  'steps_sphere_copies_mask_cmd.js': steps({ pin: true }),
   'steps_sphere_depth_cmd.js': steps(),
   'steps_globe_paths_still_cmd.js': steps(),
   'steps_paths_pan_keep_cmd.js': steps(),
@@ -484,6 +489,7 @@ const VIEWS = {
   'sv_construct_plane_cmd.js': steps(),
   'sv_all_sheets_cmd.js': steps(),
   'sv_state_cmd.js': steps(),
+  'steps_undo_scope_cmd.js': steps(),
   'steps_statekeys_cmd.js': steps(),
   'steps_keys_frame_cmd.js': steps({ pin: true }),
   'steps_dcgrid_cmd.js': steps(),

@@ -27,10 +27,8 @@
  " Here the chain is built step by step from %{w0}: %{defs}.": " Qui la catena si costruisce passo per passo a partire da %{w0}: %{defs}.",
  " On its natural domain %{D} (with %{wk} the value after step %{k}), ": " Sul suo dominio naturale %{D} (dove %{wk} è il valore dopo il passo %{k}), ",
  " On its natural domain %{D}, ": " Sul suo dominio naturale %{D}, ",
- " Poles (open circles) at %{list}.": " Poli (cerchietti) in %{list}.",
  " Try {x}.": " Prova {x}.",
  " Where the formula is defined, ": " Dove la formula è definita, ",
- " Zeros (dots) at %{list}.": " Zeri (punti) in %{list}.",
  " and ": " e ",
  " and of ": " e di ",
  " and the color shows $\\arg %{f}$": " e il colore indica $\\arg %{f}$",
@@ -69,14 +67,6 @@
  " to run": " per eseguire",
  " under ": " tramite ",
  " with ": " con ",
- " {n} poles (open circles).\u0004 {n} poles (open circles).": {
-  "one": " {n} polo (cerchietto).",
-  "other": " {n} poli (cerchietti)."
- },
- " {n} zeros (dots).\u0004 {n} zeros (dots).": {
-  "one": " {n} zero (punto).",
-  "other": " {n} zeri (punti)."
- },
  " · labels {x}/{x2} pt, as in {tsz} pt text · {choice} · {choice2}": "\u00a0· etichette {x}/{x2}\u00a0pt, come in un testo\u00a0a\u00a0{tsz}\u00a0pt\u00a0· {choice}\u00a0· {choice2}",
  " · settings not saved here": " · impostazioni non salvate qui",
  " · {ms} ms": " · {ms} ms",

@@ -284,7 +284,7 @@ ok(`the product's colours near its roots do not step in blocks: at most ${STEPS_
     // cost: a glide frame of the product in arbPhase (x 0.2 to 0.6), five frames timed with the palette prefiltered and five with it
     // point-sampled, PAIRS pairs back to back: the median of the paired differences is at most PAIR_MS ms (a trilinear fetch of the 3-D
     // texture reads 8 texels against 4; on llvmpipe the six differences were -3.8 to +1.2 ms, median -0.2);
-    // judged with the machine's load under LOAD_MAX at the start and the end, else no check
+    // judged with the machine's load under LOAD_MAX at the start (a quiet wait first) and at every sample up to the end, else no check
     {
       const l0 = await quietLoad();
       await frame(PROD_EXPR, S_PROD, 'phase', 0, 'arbPhase');
@@ -292,7 +292,7 @@ ok(`the product's colours near its roots do not step in blocks: at most ${STEPS_
       const run = async (point) => { await ev(`GLR._palPoint = ${point}, __cmwPalette('wheel'), __cmwPalette('arbPhase'), 1`); await settled({ max: 30000 }); await ev('__cmwSteps({ x: 0.1 }), 1'); await settled({ max: 30000 }); const ms = await ev(T); return med(ms); };
       const diffs = [];
       for (let k = 0; k < PAIRS; k++) { const a = await run(false), b = await run(true); diffs.push(a - b); }
-      const l1 = +os.loadavg()[0].toFixed(2), md = med(diffs);
+      const l1 = +BUSY.sectionLoad().toFixed(2), md = med(diffs);
       info.pairs = { diffs: diffs.map((v) => +v.toFixed(1)), median: +md.toFixed(1), load0: l0, load1: l1 };
       if (l0 < LOAD_MAX && l1 < LOAD_MAX) ok(`a glide frame of the product in arbPhase: the prefiltered palette costs at most ${PAIR_MS} ms over the point-sampled one (median of ${PAIRS} paired differences)`, md <= PAIR_MS, info.pairs);
       else noCheck.push(`prefilter cost pairs: load ${l0} to ${l1} is not under ${LOAD_MAX}`);

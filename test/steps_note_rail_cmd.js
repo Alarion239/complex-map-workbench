@@ -57,15 +57,30 @@ for (const [w, h] of [[360, 640], [320, 568], [568, 320], [640, 360]]) {
         ok(`${tag}: the GPU note is clear of the pane's buttons and the message (${g.n} on screen)`, g.hit.length === 0 && g.n >= 4, g);
       }
       // and the readout showing its teaching hint (the phone's first idle readout of a session, for 8 s, as the page builds it), which is wider than the readout
-      const taught = await ev(`__cmwTeach()`);
+      const taught = await ev(`__cmwTeach('gone')`);
       ok(`${tag}: the readout shows the teaching hint`, taught, taught);
       const hint = await measure(`__cmwPaneNote('Preparing the GPU… (first time only; shaders left: {n})', { n: 19 })`);
       info[tag + ' hint'] = hint;
-      // (568 x 320 can have no room left between the wide readout, the colour key and the message, TODO(#2244): there the note stands in the pane and
-      // meets at most those three, which depends on the width the hint takes in the language and the fonts)
+      // (568 x 320 has no room left between the wide readout, the colour key and the message: the note there stands in the room between those chips,
+      // and the hint, which would meet it, waits until the note has gone)
+      ok(`${tag}: with the teaching hint in the readout, the GPU note is clear of the pane's buttons, the readout, the colour key and the message`, !!hint.note && hint.hit.length === 0 && hint.inPane, hint);
       if (w === 568) {
-        ok(`${tag}: with the teaching hint in the readout, the GPU note stands in the pane and meets only the readout, the colour key and the message`, !!hint.note && hint.inPane && hint.hit.every((x) => /^(leftReadout|leftLegend|toast) /.test(x)), hint);
-      } else ok(`${tag}: with the teaching hint in the readout, the GPU note is clear of the pane's buttons, the readout, the colour key and the message`, !!hint.note && hint.hit.length === 0 && hint.inPane, hint);
+        const up = await ev(`!!document.querySelector('#leftReadout .rteach')`);
+        ok(`${tag}: a note that stands beside the readout withdraws the hint`, !up, up);
+        for (const wide of [false, true]) {
+          const t2 = tag + (wide ? ' wider font' : '');
+          if (wide) await ev(`(() => { const st = document.createElement('style'); st.id = 'wideHint'; st.textContent = '#leftReadout { letter-spacing: 0.12em; }'; document.head.append(st); return 1; })()`);
+          const w2 = await measure(`__cmwPaneNote('Preparing the GPU… (first time only; shaders left: {n})', { n: 19 })`);
+          info[t2 + ' held'] = w2;
+          ok(`${t2}: the note stands clear of the buttons, the readout, the colour key and the message while the hint waits`, !!w2.note && w2.hit.length === 0 && w2.inPane, w2);
+          await ev(`__cmwTeach('fresh')`);
+          const held = await ev(`({ hint: !!document.querySelector('#leftReadout .rteach'), taught: sessionStorage.getItem('cmw-probe-taught') })`);
+          ok(`${t2}: the hint does not start while the note stands (no timer, not marked taught)`, !held.hint && held.taught == null, held);
+          const after = await ev(`({ shown: __cmwTeach('gone'), taught: sessionStorage.getItem('cmw-probe-taught') })`);
+          ok(`${t2}: the hint shows once the note has gone`, after.shown && after.taught === '1', after);
+          if (wide) await ev(`(document.getElementById('wideHint').remove(), 1)`);
+        }
+      }
     }
   }
 }
