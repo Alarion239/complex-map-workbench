@@ -1,0 +1,522 @@
+{
+ "file": "steps_sphere_copies_mask_cmd.js",
+ "run": "dpr1",
+ "ms": 262935,
+ "out": {
+  "pass": false,
+  "fails": [
+   {
+    "name": "√, far, u 0.05: identity, the pane with the cover is byte for byte the pane without it",
+    "got": {
+     "whyOff": "off",
+     "whyOn": null,
+     "apart": 381150,
+     "max": 2,
+     "copiesApart": 6
+    }
+   },
+   {
+    "name": "√, tilted, u 0.25: identity, the pane with the cover is byte for byte the pane without it",
+    "got": {
+     "whyOff": "off",
+     "whyOn": null,
+     "apart": 224528,
+     "max": 3,
+     "copiesApart": 1298
+    }
+   },
+   {
+    "name": "∛, far, u 0.05: identity, the pane with the cover is byte for byte the pane without it",
+    "got": {
+     "whyOff": "off",
+     "whyOn": null,
+     "apart": 381141,
+     "max": 2,
+     "copiesApart": 12
+    }
+   },
+   {
+    "name": "∛, tilted, u 0.25: identity, the pane with the cover is byte for byte the pane without it",
+    "got": {
+     "whyOff": "off",
+     "whyOn": null,
+     "apart": 224513,
+     "max": 3,
+     "copiesApart": 3055
+    }
+   },
+   {
+    "name": "cold: a frame before the cover's program has linked draws without the cover, byte for byte the pane without it",
+    "got": {
+     "ready": true,
+     "whyOff": "off",
+     "whyOn": "cold",
+     "apart": 221401,
+     "press": [
+      "cold"
+     ],
+     "ended": true,
+     "drawn": 0,
+     "pending": 1
+    }
+   }
+  ],
+  "noCheck": [
+   "√, dpr 1: the cover saves frame time, the median of 10 pairs (on − off) below 0: 12.7 ms (drawn by ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version))",
+   "∛, dpr 1: the cover saves frame time, the median of 6 pairs (on − off) below 0: -0.3 ms (drawn by ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version))",
+   "timing: first visit: the steps view's ready on the Sphere with the cover is at most 350 ms later than without it (the median of 5 pairs; reported, not gated): 2 ms (drawn by ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version))"
+  ],
+  "info": {
+   "dpr": 1,
+   "host": {
+    "parallel": true,
+    "slow": false
+   },
+   "drawnBy": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)",
+   "√: first glide": {
+    "asked": [
+     1,
+     1
+    ],
+    "linking": [],
+    "tasks": [],
+    "max": 0,
+    "buildMs": 500,
+    "issue": 3982
+   },
+   "√: warm": {
+    "settled": true,
+    "asked": 2,
+    "why": null,
+    "drawn": 1
+   },
+   "√: glide": {
+    "path": "mesh",
+    "sheets": 2
+   },
+   "√, u 0.25": {
+    "whyOff": "off",
+    "whyOn": null,
+    "apart": 0,
+    "max": 0,
+    "copiesApart": 493
+   },
+   "√, u 0.5": {
+    "whyOff": "off",
+    "whyOn": null,
+    "apart": 0,
+    "max": 0,
+    "copiesApart": 4486
+   },
+   "√, u 0.75": {
+    "whyOff": "off",
+    "whyOn": null,
+    "apart": 0,
+    "max": 0,
+    "copiesApart": 22474
+   },
+   "√, u 0.05 (thin)": {
+    "whyOff": "off",
+    "whyOn": null,
+    "apart": 0,
+    "max": 0,
+    "copiesApart": 47
+   },
+   "√, u 0.95 (thin)": {
+    "whyOff": "off",
+    "whyOn": null,
+    "apart": 0,
+    "max": 0,
+    "copiesApart": 52564
+   },
+   "√, far, u 0.05": {
+    "whyOff": "off",
+    "whyOn": null,
+    "apart": 381150,
+    "max": 2,
+    "copiesApart": 6
+   },
+   "√, far, u 0.5": {
+    "whyOff": "off",
+    "whyOn": null,
+    "apart": 0,
+    "max": 0,
+    "copiesApart": 630
+   },
+   "√, far, u 0.95": {
+    "whyOff": "off",
+    "whyOn": null,
+    "apart": 0,
+    "max": 0,
+    "copiesApart": 3891
+   },
+   "√, tilted, u 0.25": {
+    "whyOff": "off",
+    "whyOn": null,
+    "apart": 224528,
+    "max": 3,
+    "copiesApart": 1298
+   },
+   "√, tilted, u 0.5": {
+    "whyOff": "off",
+    "whyOn": null,
+    "apart": 0,
+    "max": 0,
+    "copiesApart": 9123
+   },
+   "√, tilted, u 0.75": {
+    "whyOff": "off",
+    "whyOn": null,
+    "apart": 0,
+    "max": 0,
+    "copiesApart": 26795
+   },
+   "√: cost": {
+    "pairs": [
+     {
+      "on": 39.8,
+      "off": 7.5,
+      "d": 32.3
+     },
+     {
+      "on": 23.3,
+      "off": 57.6,
+      "d": -34.3
+     },
+     {
+      "on": 25.6,
+      "off": 52.2,
+      "d": -26.6
+     },
+     {
+      "on": 32.2,
+      "off": 19.5,
+      "d": 12.7
+     },
+     {
+      "on": 22.4,
+      "off": 72.6,
+      "d": -50.2
+     },
+     {
+      "on": 30.7,
+      "off": 86,
+      "d": -55.3
+     },
+     {
+      "on": 41.9,
+      "off": 59.9,
+      "d": -18
+     },
+     {
+      "on": 64.9,
+      "off": 40.6,
+      "d": 24.3
+     },
+     {
+      "on": 56.7,
+      "off": 11.8,
+      "d": 44.9
+     },
+     {
+      "on": 39.7,
+      "off": 14,
+      "d": 25.7
+     }
+    ],
+    "med": 12.7,
+    "passMs": 0.1,
+    "copies": 1,
+    "loads": [
+     8.92,
+     8.37
+    ],
+    "timed": false
+   },
+   "∛: first glide": {
+    "asked": [
+     1,
+     1
+    ],
+    "linking": [],
+    "tasks": [],
+    "max": 0,
+    "buildMs": 500,
+    "issue": 3982
+   },
+   "∛: warm": {
+    "settled": true,
+    "asked": 2,
+    "why": null,
+    "drawn": 1
+   },
+   "∛: glide": {
+    "path": "mesh",
+    "sheets": 3
+   },
+   "∛, u 0.25": {
+    "whyOff": "off",
+    "whyOn": null,
+    "apart": 0,
+    "max": 0,
+    "copiesApart": 1140
+   },
+   "∛, u 0.5": {
+    "whyOff": "off",
+    "whyOn": null,
+    "apart": 0,
+    "max": 0,
+    "copiesApart": 15095
+   },
+   "∛, u 0.75": {
+    "whyOff": "off",
+    "whyOn": null,
+    "apart": 0,
+    "max": 0,
+    "copiesApart": 62159
+   },
+   "∛, u 0.05 (thin)": {
+    "whyOff": "off",
+    "whyOn": null,
+    "apart": 0,
+    "max": 0,
+    "copiesApart": 162
+   },
+   "∛, u 0.95 (thin)": {
+    "whyOff": "off",
+    "whyOn": null,
+    "apart": 0,
+    "max": 0,
+    "copiesApart": 124320
+   },
+   "∛, far, u 0.05": {
+    "whyOff": "off",
+    "whyOn": null,
+    "apart": 381141,
+    "max": 2,
+    "copiesApart": 12
+   },
+   "∛, far, u 0.5": {
+    "whyOff": "off",
+    "whyOn": null,
+    "apart": 0,
+    "max": 0,
+    "copiesApart": 1518
+   },
+   "∛, far, u 0.95": {
+    "whyOff": "off",
+    "whyOn": null,
+    "apart": 0,
+    "max": 0,
+    "copiesApart": 7741
+   },
+   "∛, tilted, u 0.25": {
+    "whyOff": "off",
+    "whyOn": null,
+    "apart": 224513,
+    "max": 3,
+    "copiesApart": 3055
+   },
+   "∛, tilted, u 0.5": {
+    "whyOff": "off",
+    "whyOn": null,
+    "apart": 0,
+    "max": 0,
+    "copiesApart": 19503
+   },
+   "∛, tilted, u 0.75": {
+    "whyOff": "off",
+    "whyOn": null,
+    "apart": 0,
+    "max": 0,
+    "copiesApart": 57369
+   },
+   "∛: cost": {
+    "pairs": [
+     {
+      "on": 6.2,
+      "off": 8,
+      "d": -1.8
+     },
+     {
+      "on": 6.4,
+      "off": 9,
+      "d": -2.6
+     },
+     {
+      "on": 5.8,
+      "off": 6.1,
+      "d": -0.3
+     },
+     {
+      "on": 9.6,
+      "off": 5.7,
+      "d": 3.9
+     },
+     {
+      "on": 7.8,
+      "off": 6.3,
+      "d": 1.5
+     },
+     {
+      "on": 5.9,
+      "off": 6.2,
+      "d": -0.3
+     }
+    ],
+    "med": -0.3,
+    "passMs": 0,
+    "copies": 2,
+    "loads": [
+     6.87,
+     6.87
+    ],
+    "timed": false
+   },
+   "firstVisit": {
+    "pairs": [
+     {
+      "on": 1707,
+      "off": 1706,
+      "d": 2
+     },
+     {
+      "on": 1707,
+      "off": 1712,
+      "d": -5
+     },
+     {
+      "on": 1690,
+      "off": 1724,
+      "d": -34
+     },
+     {
+      "on": 1701,
+      "off": 1623,
+      "d": 78
+     },
+     {
+      "on": 1723,
+      "off": 1653,
+      "d": 70
+     }
+    ],
+    "med": 2,
+    "loads": [
+     5.59,
+     6.96
+    ]
+   },
+   "cold": {
+    "ready": true,
+    "whyOff": "off",
+    "whyOn": "cold",
+    "apart": 221401,
+    "press": [
+     "cold"
+    ],
+    "ended": true,
+    "drawn": 0,
+    "pending": 1
+   },
+   "hosts": {
+    "sync": {
+     "ready": true,
+     "asked": 0,
+     "askedWithin": false,
+     "why": "cold",
+     "linking": []
+    },
+    "slow": {
+     "ready": true,
+     "asked": 0,
+     "askedWithin": false,
+     "why": "cold",
+     "linking": []
+    }
+   },
+   "firstReady": [
+    {
+     "scene": "√",
+     "held": false,
+     "at": 1746,
+     "copiesAt": 250,
+     "asked": 0,
+     "drawn": 0,
+     "why": "cold",
+     "linking": []
+    },
+    {
+     "scene": "∛",
+     "held": false,
+     "at": 1610,
+     "copiesAt": 110,
+     "asked": 0,
+     "drawn": 0,
+     "why": "cold",
+     "linking": []
+    },
+    {
+     "scene": "√",
+     "held": false,
+     "at": 1678,
+     "copiesAt": 45,
+     "asked": 0,
+     "drawn": 0,
+     "why": "cold",
+     "linking": []
+    },
+    {
+     "scene": "√",
+     "held": false,
+     "at": 1662,
+     "copiesAt": 44,
+     "asked": 0,
+     "drawn": 0,
+     "why": "cold",
+     "linking": []
+    },
+    {
+     "scene": "√",
+     "held": false,
+     "at": 1663,
+     "copiesAt": 47,
+     "asked": 0,
+     "drawn": 0,
+     "why": "cold",
+     "linking": []
+    },
+    {
+     "scene": "√",
+     "held": false,
+     "at": 1672,
+     "copiesAt": 39,
+     "asked": 0,
+     "drawn": 0,
+     "why": "cold",
+     "linking": []
+    },
+    {
+     "scene": "√",
+     "held": false,
+     "at": 1643,
+     "copiesAt": 47,
+     "asked": 0,
+     "drawn": 0,
+     "why": "cold",
+     "linking": []
+    },
+    {
+     "scene": "√",
+     "held": true,
+     "at": 1661,
+     "copiesAt": 46,
+     "asked": 0,
+     "drawn": 0,
+     "why": "cold",
+     "linking": []
+    }
+   ]
+  }
+ }
+}

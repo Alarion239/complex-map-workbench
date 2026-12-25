@@ -1,0 +1,26 @@
+WAITING 2026-12-24 16:43:08 for the laptop to be free (no input for 900 s, user Chrome closed, on AC, lid open)
+  PAUSE before BEGIN 16:43:08: laptop in use (idle 22 s, user chrome 1, AC Power, 100%; charged, lid closed No)
+  FREE 02:20:58: idle 926 s, going on with BEGIN
+BEGIN 2026-12-25 02:20:58 spotlight cpu 0 [AC Power, 100%; charged]
+== batch 1: the rows that gate wave 32 or a landing
+START 01 AW 02:20:58 [AC Power, 100%; charged; runner idle; user chrome 0; free 36Gi]
+  WARN user input during AW: idle fell to 0 s (the row may need a rerun)
+END 01 AW rc=0 02:21:56 [AC Power, 100%; charged; runner idle; user chrome 0]
+START 02 BK 02:21:56 [AC Power, 100%; charged; runner idle; user chrome 0; free 36Gi]
+  WARN user input during BK: idle fell to 0 s (the row may need a rerun)
+END 02 BK rc=0 02:23:27 [AC Power, 100%; charged; runner idle; user chrome 0]
+START 03 BR 02:23:28 [AC Power, 100%; charged; runner idle; user chrome 0; free 35Gi]
+  ERR BR: [first_visit] B against A: median paired difference 146.5 ms, B wins 4 of 6 pairs (the gate: at least 500 ms and 5 of 6): FAIL
+  WARN user input during BR: idle fell to 0 s (the row may need a rerun)
+END 03 BR rc=0 02:41:43 [AC Power, 100%; charged; runner idle; user chrome 0]
+START 04 BQ 02:41:43 [AC Power, 100%; charged; runner idle; user chrome 0; free 36Gi]
+  WARN user input during BQ: idle fell to 0 s (the row may need a rerun)
+END 04 BQ rc=0 02:53:41 [AC Power, 100%; charged; runner idle; user chrome 0]
+START 05 BFp 02:53:41 [AC Power, 100%; charged; runner idle; user chrome 0; free 36Gi]
+  WARN user input during BFp: idle fell to 0 s (the row may need a rerun)
+END 05 BFp rc=0 03:01:36 [AC Power, 100%; charged; runner idle; user chrome 0]
+START 06 BJ 03:01:36 [AC Power, 100%; charged; runner idle; user chrome 0; free 36Gi]
+  WARN user input during BJ: idle fell to 0 s (the row may need a rerun)
+END 06 BJ rc=0 03:03:00 [AC Power, 100%; charged; runner idle; user chrome 0]
+CHECKPOINT 03:03:00: waiting for /private/tmp/claude-502/s/713439757937/scratchpad/q5/go
+HELD 03:25:11: runner stopped at CHECKPOINT by the agent; the 24 Dec queue decision (8046651552) drops most of batch 2

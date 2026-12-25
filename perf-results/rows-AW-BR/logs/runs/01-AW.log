@@ -1,0 +1,38 @@
+$ cd ~/Code/complex-map-workbench
+$ git fetch origin claude/glideperf-3420-macrow
+$ git worktree add --detach ../g-aw ae3da5d5c29dda02d22407f8b12ec3dc44a00b1d
+$ cd ../g-aw && npm ci && python3 build.py
+$ caffeinate -d -i bash perf/3420/row_3420.sh . ../aw-out > ../aw-out.log 2>&1
+$ cd -
+# start 2026-12-25 02:20:58 [AC Power, 100%; charged]
+From https://github.com/Alarion239/complex-map-workbench
+ * branch                claude/glideperf-3420-macrow -> FETCH_HEAD
+Preparing worktree (detached HEAD ae3da5d5c)
+HEAD is now at ae3da5d5c Merge claude/lazy-carry-shade-3420 (40f9cf7f6) into claude/glideperf-3420-macrow
+npm warn deprecated eslint@9.39.5: This version is no longer supported. Please see https://eslint.org/version-support for other options.
+
+> prepare
+> node tools/join_src.js
+
+
+added 92 packages, and audited 93 packages in 1s
+
+24 packages are looking for funding
+  run `npm fund` for details
+
+1 critical severity vulnerability
+
+To address all issues, run:
+  npm audit fix
+
+Run `npm audit` for details.
+npm warn install-scripts 1 package has install scripts not yet covered by allowScripts:
+npm warn install-scripts   esbuild@0.28.2 (postinstall: node install.js)
+npm warn install-scripts
+npm warn install-scripts Run `npm install-scripts ls` to review, or `npm install-scripts approve <pkg>` to allow.
+bundle test: 4768384 bytes -> dist/bundle-test.js
+bundle pub: 4643071 bytes -> dist/bundle-pub.js
+built 5778213 bytes; Russian and Italian data blocks 775265 bytes
+published page 4386739 bytes; offline page 7162861 bytes (MathJax, the PDF library and 520619 bytes of faces inline)
+~/Code/complex-map-workbench
+# end 2026-12-25 02:21:56 rc 0 [AC Power, 100%; charged]

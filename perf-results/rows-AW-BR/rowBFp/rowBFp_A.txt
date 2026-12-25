@@ -1,0 +1,84 @@
+$ python3 build.py
+bundle test: 4982406 bytes -> dist/bundle-test.js
+bundle pub: 4810563 bytes -> dist/bundle-pub.js
+built 5996095 bytes; Russian and Italian data blocks 775265 bytes
+published page 4506497 bytes; offline page 7282619 bytes (MathJax, the PDF library and 520619 bytes of faces inline)
+dist/ at http://127.0.0.1:56365/; 2 run(s)
+renderer: ANGLE metal, chosen by the platform; drawn by: ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)
+{
+ "software": false,
+ "machine": "darwin arm64 · Apple M4 · 10 cores",
+ "webgl2": true,
+ "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)",
+ "vendor": "Google Inc. (Apple)",
+ "parallelCompile": true,
+ "floatTargets": true,
+ "maxTexture": 16384,
+ "flags": "--use-angle=metal"
+}
+
+**WebGL2:** ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version) · parallel compile yes  
+darwin arm64 · Apple M4 · 10 cores · `--use-angle=metal`
+
+== FAIL steps_sphere_copies_mask_cmd.js (dpr1) (263 s), 3 no check
+  FAIL √, far, u 0.05: identity, the pane with the cover is byte for byte the pane without it: {"whyOff":"off","whyOn":null,"apart":381150,"max":2,"copiesApart":6}
+  FAIL √, tilted, u 0.25: identity, the pane with the cover is byte for byte the pane without it: {"whyOff":"off","whyOn":null,"apart":224528,"max":3,"copiesApart":1298}
+  FAIL ∛, far, u 0.05: identity, the pane with the cover is byte for byte the pane without it: {"whyOff":"off","whyOn":null,"apart":381141,"max":2,"copiesApart":12}
+  FAIL ∛, tilted, u 0.25: identity, the pane with the cover is byte for byte the pane without it: {"whyOff":"off","whyOn":null,"apart":224513,"max":3,"copiesApart":3055}
+  FAIL cold: a frame before the cover's program has linked draws without the cover, byte for byte the pane without it: {"ready":true,"whyOff":"off","whyOn":"cold","apart":221401,"press":["cold"],"ended":true,"drawn":0,"pending":1}
+  no check (the runner was late for it, not a failure) √, dpr 1: the cover saves frame time, the median of 10 pairs (on − off) below 0: 12.7 ms (drawn by ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version))
+  no check (the runner was late for it, not a failure) ∛, dpr 1: the cover saves frame time, the median of 6 pairs (on − off) below 0: -0.3 ms (drawn by ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version))
+  no check (the runner was late for it, not a failure) timing: first visit: the steps view's ready on the Sphere with the cover is at most 350 ms later than without it (the median of 5 pairs; reported, not gated): 2 ms (drawn by ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version))
+== FAIL steps_sphere_copies_mask_cmd.js (dpr2) (141 s), 1 no check
+  FAIL √, far, u 0.05: identity, the pane with the cover is byte for byte the pane without it: {"whyOff":"off","whyOn":null,"apart":1529557,"max":2,"copiesApart":16}
+  FAIL √, tilted, u 0.25: identity, the pane with the cover is byte for byte the pane without it: {"whyOff":"off","whyOn":null,"apart":900532,"max":3,"copiesApart":4842}
+  FAIL ∛: the cover arrives after ready: its links asked for at a quiet moment, and a frame draws it: {"settled":false,"asked":1,"why":"cold","drawn":0}
+  FAIL cold: a frame before the cover's program has linked draws without the cover, byte for byte the pane without it: {"ready":true,"whyOff":"off","whyOn":"cold","apart":887954,"press":["cold"],"ended":true,"drawn":0,"pending":1}
+  no check (the runner was late for it, not a failure) √, dpr 2: the cover saves frame time, the median of 6 pairs (on − off) below 0: 0.2 ms (drawn by ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version))
+
+### Browser suites: 0 of 2 passed, 405 s
+
+darwin. Timing checks are reported, not gated (speed is gated on the GPU machines).
+
+| | suite | time | result | timing | software | known |
+|---|---|---|---|---|---|---|
+| ❌ | `steps_sphere_copies_mask_cmd.js (dpr1)` | 263 s | √, far, u 0.05: identity, the pane with the cover is byte for byte the pane without it; √, tilted, u 0.25: identity, the pane with the cover is byte for byte the pane without it; ∛, far, u 0.05: identity, the pane with the cover is byte for… |  |  |  |
+| ❌ | `steps_sphere_copies_mask_cmd.js (dpr2)` | 141 s | √, far, u 0.05: identity, the pane with the cover is byte for byte the pane without it; √, tilted, u 0.25: identity, the pane with the cover is byte for byte the pane without it; ∛: the cover arrives after ready: its links asked for at a qu… |  |  |  |
+
+<details><summary>Rows that made no check in this run (the runner was too late for them: not failures)</summary>
+
+| suite | row |
+|---|---|
+| `steps_sphere_copies_mask_cmd.js (dpr1)` | √, dpr 1: the cover saves frame time, the median of 10 pairs (on − off) below 0: 12.7 ms (drawn by ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)) |
+| `steps_sphere_copies_mask_cmd.js (dpr1)` | ∛, dpr 1: the cover saves frame time, the median of 6 pairs (on − off) below 0: -0.3 ms (drawn by ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)) |
+| `steps_sphere_copies_mask_cmd.js (dpr1)` | timing: first visit: the steps view's ready on the Sphere with the cover is at most 350 ms later than without it (the median of 5 pairs; reported, not gated): 2 ms (drawn by ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)… |
+| `steps_sphere_copies_mask_cmd.js (dpr2)` | √, dpr 2: the cover saves frame time, the median of 6 pairs (on − off) below 0: 0.2 ms (drawn by ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)) |
+
+</details>
+
+<details><summary>Not run here (20 files: ci/browser_suites.js EXCLUDED)</summary>
+
+- `glsl_inverse_cmd.js`: the GLSL jobs run this page (ci/glsl.js --only inverse), paired against the reference on each platform
+- `i18n_shots_cmd.js`: a screenshot writer: the Russian interface, no verdict
+- `inv_bench_cmd.js`: a benchmark of the inverse renderer: writes test/inv_bench_results/, no verdict
+- `landscape_walls_cmd.js`: needs a GPU: the Landscape mesh read back from float textures against a CPU oracle, speckles and contours counted in pixels, meshes up to 1920 (about 25 min on a Mac GPU), and r1/ and base/ builds served beside it
+- `rel161_smoke_cmd.js`: the release smoke of v16.1; rel1641_smoke_cmd.js carries its sections forward on the current page
+- `rel162_smoke_cmd.js`: the release smoke of v16.2; rel1641_smoke_cmd.js carries its sections forward on the current page
+- `rel1631_smoke_cmd.js`: the release smoke of v16.3.1; rel1641_smoke_cmd.js carries its sections forward (its section 14, the tour card on a landscape phone, went with the card in v16.4)
+- `rel163_smoke_cmd.js`: the release smoke of v16.3; rel1641_smoke_cmd.js carries its sections forward on the current page
+- `rel1641_smoke_cmd.js`: the release smoke of v16.4.1: it checks that release's strings by design (v16.5 changed the readout, the first-run card, the shapes' names); a release smoke is written for each release
+- `rel164_smoke_cmd.js`: the release smoke of v16.4; rel1641_smoke_cmd.js is it with v16.3.1's fixed items
+- `rel16_smoke_cmd.js`: the release smoke of v16; rel1641_smoke_cmd.js carries its sections forward on the current page
+- `seasong_rec_cmd.js`: a recorder: the Mountain King as audio (then test/seasong_wav.js and macOS afconvert), no verdict
+- `sound_clicks_cmd.js`: a recorder: real-time audio for test/sound_clicks.py, which gives the verdict (an underrun on a shared machine would be a click)
+- `sound_still_probe_cmd.js`: runs inside sound_cmd.js (its failures prefixed "still probe: ")
+- `steps_sphere_carried_mac_cmd.js`: the Mac row of the carried mesh's sheet copies on the Sphere (#3561): frame ms with the copies, without, and in a 1 px scissor, no verdict
+- `steps_sphere_holes_mac_cmd.js`: the Mac row of the Sphere's hole mask (#3501): painter's order against the mask, frame ms by copies, no verdict
+- `suite_reach_load_cmd.js`: the plain load ci/suite_reach.js subtracts: run by its builder (prep), with coverage on
+- `ubfix_cmd.js`: superseded in part by the merged-views suite; it presses the old Phase key 4 and #phaseBtn, which are gone
+- `ux165_merge_shots_cmd.js`: a screenshot writer: v16.5 wave 1 merge, before and after (its "before" page was built for the pictures and deleted), no verdict
+- `ux165_plane_shots_cmd.js`: a screenshot writer: v16.5 wave 1 plane, before (a build of a local snapshot) and after, no verdict
+
+</details>
+
+A exit 1

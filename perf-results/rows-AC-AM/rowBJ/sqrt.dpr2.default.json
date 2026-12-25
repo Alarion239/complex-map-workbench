@@ -1,0 +1,60 @@
+{
+ "rend": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)",
+ "gl": {
+  "samples": 4,
+  "antialias": true,
+  "stencil": true,
+  "premultipliedAlpha": true
+ },
+ "carry": {
+  "keyed": true,
+  "copies": 3,
+  "copyAlpha": 0.5,
+  "copyDepth": "landCarryZ",
+  "clipCover": true
+ },
+ "blend": {
+  "n": 218623,
+  "off2": 27,
+  "off24": 0,
+  "max": 2.5,
+  "inner": 209970,
+  "innerOff2": 15,
+  "innerOff24": 0,
+  "innerMax": 2.5,
+  "at": [
+   [
+    657,
+    747,
+    2.5
+   ],
+   [
+    627,
+    755,
+    2.5
+   ],
+   [
+    853,
+    757,
+    2.5
+   ],
+   [
+    714,
+    793,
+    2.5
+   ],
+   [
+    1219,
+    849,
+    2.5
+   ],
+   [
+    1219,
+    855,
+    2.5
+   ]
+  ]
+ },
+ "ms": 16.9,
+ "flat": null
+}

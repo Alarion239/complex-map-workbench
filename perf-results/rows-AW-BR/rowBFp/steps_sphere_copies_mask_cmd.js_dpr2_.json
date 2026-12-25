@@ -1,0 +1,286 @@
+{
+ "file": "steps_sphere_copies_mask_cmd.js",
+ "run": "dpr2",
+ "ms": 141249,
+ "out": {
+  "pass": false,
+  "fails": [
+   {
+    "name": "√, far, u 0.05: identity, the pane with the cover is byte for byte the pane without it",
+    "got": {
+     "whyOff": "off",
+     "whyOn": null,
+     "apart": 1529557,
+     "max": 2,
+     "copiesApart": 16
+    }
+   },
+   {
+    "name": "√, tilted, u 0.25: identity, the pane with the cover is byte for byte the pane without it",
+    "got": {
+     "whyOff": "off",
+     "whyOn": null,
+     "apart": 900532,
+     "max": 3,
+     "copiesApart": 4842
+    }
+   },
+   {
+    "name": "∛: the cover arrives after ready: its links asked for at a quiet moment, and a frame draws it",
+    "got": {
+     "settled": false,
+     "asked": 1,
+     "why": "cold",
+     "drawn": 0
+    }
+   },
+   {
+    "name": "cold: a frame before the cover's program has linked draws without the cover, byte for byte the pane without it",
+    "got": {
+     "ready": true,
+     "whyOff": "off",
+     "whyOn": "cold",
+     "apart": 887954,
+     "press": [
+      "cold"
+     ],
+     "ended": true,
+     "drawn": 0,
+     "pending": 1
+    }
+   }
+  ],
+  "noCheck": [
+   "√, dpr 2: the cover saves frame time, the median of 6 pairs (on − off) below 0: 0.2 ms (drawn by ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version))"
+  ],
+  "info": {
+   "dpr": 2,
+   "host": {
+    "parallel": true,
+    "slow": false
+   },
+   "drawnBy": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)",
+   "√: first glide": {
+    "asked": [
+     1,
+     1
+    ],
+    "linking": [],
+    "tasks": [],
+    "max": 0,
+    "buildMs": 500,
+    "issue": 3982
+   },
+   "√: warm": {
+    "settled": true,
+    "asked": 2,
+    "why": null,
+    "drawn": 1
+   },
+   "√: glide": {
+    "path": "mesh",
+    "sheets": 2
+   },
+   "√, u 0.25": {
+    "whyOff": "off",
+    "whyOn": null,
+    "apart": 0,
+    "max": 0,
+    "copiesApart": 1692
+   },
+   "√, u 0.5": {
+    "whyOff": "off",
+    "whyOn": null,
+    "apart": 0,
+    "max": 0,
+    "copiesApart": 17202
+   },
+   "√, u 0.75": {
+    "whyOff": "off",
+    "whyOn": null,
+    "apart": 0,
+    "max": 0,
+    "copiesApart": 88907
+   },
+   "√, u 0.05 (thin)": {
+    "whyOff": "off",
+    "whyOn": null,
+    "apart": 0,
+    "max": 0,
+    "copiesApart": 136
+   },
+   "√, u 0.95 (thin)": {
+    "whyOff": "off",
+    "whyOn": null,
+    "apart": 0,
+    "max": 0,
+    "copiesApart": 208993
+   },
+   "√, far, u 0.05": {
+    "whyOff": "off",
+    "whyOn": null,
+    "apart": 1529557,
+    "max": 2,
+    "copiesApart": 16
+   },
+   "√, far, u 0.5": {
+    "whyOff": "off",
+    "whyOn": null,
+    "apart": 0,
+    "max": 0,
+    "copiesApart": 2312
+   },
+   "√, far, u 0.95": {
+    "whyOff": "off",
+    "whyOn": null,
+    "apart": 0,
+    "max": 0,
+    "copiesApart": 15293
+   },
+   "√, tilted, u 0.25": {
+    "whyOff": "off",
+    "whyOn": null,
+    "apart": 900532,
+    "max": 3,
+    "copiesApart": 4842
+   },
+   "√, tilted, u 0.5": {
+    "whyOff": "off",
+    "whyOn": null,
+    "apart": 0,
+    "max": 0,
+    "copiesApart": 35815
+   },
+   "√, tilted, u 0.75": {
+    "whyOff": "off",
+    "whyOn": null,
+    "apart": 0,
+    "max": 0,
+    "copiesApart": 106120
+   },
+   "√: cost": {
+    "pairs": [
+     {
+      "on": 18.4,
+      "off": 18.2,
+      "d": 0.2
+     },
+     {
+      "on": 18.4,
+      "off": 18,
+      "d": 0.4
+     },
+     {
+      "on": 18,
+      "off": 17.8,
+      "d": 0.2
+     },
+     {
+      "on": 19.4,
+      "off": 18.3,
+      "d": 1.1
+     },
+     {
+      "on": 18.3,
+      "off": 18.3,
+      "d": 0
+     },
+     {
+      "on": 18.4,
+      "off": 18.8,
+      "d": -0.4
+     }
+    ],
+    "med": 0.2,
+    "passMs": 0,
+    "copies": 1,
+    "loads": [
+     7.09,
+     7.24
+    ],
+    "timed": false
+   },
+   "∛: first glide": {
+    "asked": [
+     0,
+     0
+    ],
+    "linking": [],
+    "tasks": [],
+    "max": 0,
+    "buildMs": 500,
+    "issue": 3982
+   },
+   "∛: warm": {
+    "settled": false,
+    "asked": 1,
+    "why": "cold",
+    "drawn": 0
+   },
+   "∛: glide": {
+    "path": "mesh",
+    "sheets": 3
+   },
+   "cold": {
+    "ready": true,
+    "whyOff": "off",
+    "whyOn": "cold",
+    "apart": 887954,
+    "press": [
+     "cold"
+    ],
+    "ended": true,
+    "drawn": 0,
+    "pending": 1
+   },
+   "hosts": {
+    "sync": {
+     "ready": true,
+     "asked": 0,
+     "askedWithin": false,
+     "why": "cold",
+     "linking": []
+    },
+    "slow": {
+     "ready": true,
+     "asked": 0,
+     "askedWithin": false,
+     "why": "cold",
+     "linking": []
+    }
+   },
+   "firstReady": [
+    {
+     "scene": "√",
+     "held": false,
+     "at": 1314,
+     "copiesAt": 58,
+     "asked": 0,
+     "drawn": 0,
+     "why": "cold",
+     "linking": []
+    },
+    {
+     "scene": "∛",
+     "held": false,
+     "at": 1595,
+     "copiesAt": 63,
+     "asked": 0,
+     "drawn": 0,
+     "why": "cold",
+     "linking": []
+    },
+    {
+     "scene": "√",
+     "held": true,
+     "at": 1688,
+     "copiesAt": 54,
+     "asked": 0,
+     "drawn": 0,
+     "why": "cold",
+     "linking": []
+    }
+   ]
+  }
+ }
+}

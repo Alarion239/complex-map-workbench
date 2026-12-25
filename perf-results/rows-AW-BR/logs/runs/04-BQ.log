@@ -1,0 +1,158 @@
+$ cd ~/Code/complex-map-workbench
+$ git worktree add --detach ../g-bq cf6e2a4400b1a10f1bf18241d63aed7c4e7b95c7 && (cd ../g-bq && npm ci && python3 build.py)
+$ cd ../g-bq
+$ # 1. as shipped, both DPRs
+$ for D in 1 2; do
+$ node tools/glide_perf.js --dist ../g-bq/dist --dpr $D --scenes poly,rat,def,defin,pull,land,gamma,dh --reps 3 --label bq-ship-d$D --out bq-ship-d$D.json
+$ done
+$ # 2. governor off, DPR 2, the per-draw split
+$ node tools/glide_attrib.js --dist ../g-bq/dist --dpr 2 --scenes gamma,def,pull --setup "__cmwSteps({ half: false })" --draws --out bq-attrib-d2.json
+$ node tools/glide_attrib.js --dist ../g-bq/dist --dpr 2 --scenes def --setup "__cmwSteps({ half: false })" --draws --surf land --out bq-attrib-land-d2.json
+$ # the added command for #4038's gate (comment 8040489487), after step 2
+$ node tools/glide_attrib.js --dist ../g-bq/dist --dpr 2 --scenes gamma --setup "__cmwSteps({ half: false })" --draws --vs-only --out bq-attrib-gamma-vsonly-d2.json
+$ # 3. def and pull, eager against lazy shading, DPR 2, governor off: eager, lazy, eager, lazy (round 2's files get .r2 so round 1's are kept)
+$ node tools/glide_perf.js --dist ../g-bq/dist --dpr 2 --scenes def,pull --reps 3 --setup "__cmwSteps({ half: false }), GLR.setLazyShade(false)" --label bq-eager-d2 --out bq-eager-d2.json
+$ node tools/glide_perf.js --dist ../g-bq/dist --dpr 2 --scenes def,pull --reps 3 --setup "__cmwSteps({ half: false })" --label bq-lazy-d2 --out bq-lazy-d2.json
+$ node tools/glide_perf.js --dist ../g-bq/dist --dpr 2 --scenes def,pull --reps 3 --setup "__cmwSteps({ half: false }), GLR.setLazyShade(false)" --label bq-eager-d2 --out bq-eager-d2.r2.json
+$ node tools/glide_perf.js --dist ../g-bq/dist --dpr 2 --scenes def,pull --reps 3 --setup "__cmwSteps({ half: false })" --label bq-lazy-d2 --out bq-lazy-d2.r2.json
+$ cd -
+# start 2026-12-25 02:41:43 [AC Power, 100%; charged]
+Preparing worktree (detached HEAD cf6e2a440)
+HEAD is now at cf6e2a440 trial 32y: merge #3916 (d17106b57556b8517225b5a1ca2a12f7a8596d6b)
+npm warn deprecated eslint@9.39.5: This version is no longer supported. Please see https://eslint.org/version-support for other options.
+
+> prepare
+> node tools/join_src.js
+
+
+added 92 packages, and audited 93 packages in 2s
+
+24 packages are looking for funding
+  run `npm fund` for details
+
+1 critical severity vulnerability
+
+To address all issues, run:
+  npm audit fix
+
+Run `npm audit` for details.
+npm warn install-scripts 1 package has install scripts not yet covered by allowScripts:
+npm warn install-scripts   esbuild@0.28.2 (postinstall: node install.js)
+npm warn install-scripts
+npm warn install-scripts Run `npm install-scripts ls` to review, or `npm install-scripts approve <pkg>` to allow.
+bundle test: 4943001 bytes -> dist/bundle-test.js
+bundle pub: 4781562 bytes -> dist/bundle-pub.js
+built 5956690 bytes; Russian and Italian data blocks 775265 bytes
+published page 4485941 bytes; offline page 7262063 bytes (MathJax, the PDF library and 520619 bytes of faces inline)
+[glide_perf] Chrome/159.0.8154.113; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 1; sync 1
+bq-ship-d1 poly: WAIT first 284.5 med 25.6 max 32.9 | motion 1783.3 ms, shown int 16.7/16.8 max 16.8 || fr 652 | int 16.7/16.8 | cpu 1.7/2.6 gpu 6.1/9.3 | gl/frame draw 9.8 uni 28.8 buf 0+0 0KB tex 0.1+0 0KB rp 1 err 0 gp 0/7 dj 0 fbs 0 isEn 10.5 pp 0 sp 0 fb 6.1 prog 8.3 wait 0
+bq-ship-d1 rat: WAIT first 25.2 med 28.6 max 31.2 | motion 899.9 ms, shown int 16.7/16.7 max 16.8 || fr 330 | int 16.7/16.7 | cpu 1.7/2.5 gpu 6.3/9.2 | gl/frame draw 5 uni 16.8 buf 0+0 0KB tex 0.1+0 0KB rp 1 err 0 gp 0/2.1 dj 0 fbs 0 isEn 4.9 pp 0 sp 0 fb 2.1 prog 4 wait 0
+bq-ship-d1 def: WAIT first 250.1 med 30.3 max 252.9 | motion 1799.9 ms, shown int 16.7/33.4 max 116.6 || fr 550 | int 16.7/33.4 | cpu 3.1/4.9 gpu 7/31.7 | gl/frame draw 8.4 uni 31.8 buf 1+0 46KB tex 0.1+0 0KB rp 1 err 0 gp 0/3.1 dj 0 fbs 0 isEn 9.3 pp 0 sp 0 fb 5.3 prog 6.4 wait 0
+bq-ship-d1 defin: WAIT first 16.1 med 29.3 max 43.2 | motion 1799.9 ms, shown int 16.7/16.7 max 33.3 || fr 653 | int 16.7/16.7 | cpu 3.2/4.4 gpu 5.8/9 | gl/frame draw 7 uni 29.4 buf 1+0 46KB tex 0+0 0KB rp 1 err 0 gp 0/3 dj 0 fbs 0 isEn 8.9 pp 0 sp 0 fb 3.9 prog 5 wait 0
+bq-ship-d1 pull: WAIT first 4012.9 med 30 max 942.7 | motion 1800 ms, shown int 16.7/16.8 max 333.3 || fr 563 | int 16.7/33.2 | cpu 2.5/4 gpu 8.3/22.6 | gl/frame draw 14 uni 147 buf 0+0 0KB tex 0.2+0 0KB rp 1 err 0 gp 0/4.2 dj 0 fbs 0 isEn 16.9 pp 0.2 sp 0 fb 10.4 prog 11.1 wait 0
+bq-ship-d1 land: WAIT first 14.9 med 27.8 max 30.5 | motion 1799.9 ms, shown int 16.7/16.8 max 66.7 || fr 650 | int 16.7/16.8 | cpu 2.5/4.1 gpu 7.8/12.1 | gl/frame draw 27.3 uni 55.1 buf 1+0 3KB tex 15.8+0 1KB rp 1 err 0 gp 0/32.4 dj 0 fbs 0 isEn 62.5 pp 0 sp 0 fb 31.2 prog 20.8 wait 0
+bq-ship-d1 gamma: WAIT first 27.1 med 33.2 max 108.4 | motion 883.3 ms, shown int 16.7/66.6 max 100 || fr 238 | int 16.7/50.1 | cpu 1.8/7.6 gpu 8.1/55.3 | gl/frame draw 9.8 uni 28.6 buf 0.1+0 3KB tex 0.1+0 0KB rp 1 err 0 gp 0/10.6 dj 0 fbs 0 isEn 12.3 pp 0 sp 0 fb 10.7 prog 9.8 wait 0
+bq-ship-d1 dh: WAIT first 108.3 med 64.7 max 72.1 | motion 883.4 ms, shown int 49.9/83.3 max 100 || fr 128 | int 49.9/83.3 | cpu 2.4/5.1 gpu 35.2/73 | gl/frame draw 7 uni 17.4 buf 0+0 0KB tex 0.1+0 0KB rp 1 err 0 gp 0/2.1 dj 0 fbs 0 isEn 7.7 pp 0 sp 0 fb 7.5 prog 6 wait 0
+[glide_perf] Chrome/159.0.8154.113; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 2; sync 1
+bq-ship-d2 poly: WAIT first 130.9 med 26.3 max 182.3 | motion 1799.9 ms, shown int 16.7/16.8 max 150 || fr 573 | int 16.7/16.8 | cpu 1.8/2.8 gpu 7.6/16.3 | gl/frame draw 10.8 uni 31 buf 0+0 0KB tex 0.1+0 0KB rp 1 err 0 gp 0/7.1 dj 0 fbs 0 isEn 11.4 pp 0 sp 0 fb 9.1 prog 9.3 wait 0
+bq-ship-d2 rat: WAIT first 46.8 med 27 max 31.2 | motion 900 ms, shown int 16.7/16.7 max 50.1 || fr 325 | int 16.7/16.7 | cpu 1.9/3.3 gpu 7.1/9.2 | gl/frame draw 6 uni 19.2 buf 0+0 0KB tex 0.1+0 0KB rp 1 err 0 gp 0/2.1 dj 0 fbs 0 isEn 5.9 pp 0 sp 0 fb 5.1 prog 5 wait 0
+bq-ship-d2 def: WAIT first 32.4 med 30 max 31.3 | motion 1800 ms, shown int 16.7/16.8 max 49.9 || fr 648 | int 16.7/16.8 | cpu 3.1/4.8 gpu 7.4/9.9 | gl/frame draw 9 uni 33.1 buf 1+0 46KB tex 0.1+0 0KB rp 1 err 0 gp 0/3 dj 0 fbs 0 isEn 9.9 pp 0 sp 0 fb 7.1 prog 7 wait 0
+bq-ship-d2 defin: WAIT first 18.8 med 26.2 max 30.2 | motion 1799.9 ms, shown int 16.7/16.7 max 16.8 || fr 654 | int 16.7/16.7 | cpu 2.2/4.3 gpu 7.3/9.2 | gl/frame draw 8 uni 29.4 buf 1+0 46KB tex 0+0 0KB rp 1 err 0 gp 0/3 dj 0 fbs 0 isEn 9.9 pp 0 sp 0 fb 6.9 prog 6 wait 0
+bq-ship-d2 pull: WAIT first 31 med 25.6 max 30.5 | motion 1799.9 ms, shown int 16.7/33.3 max 66.6 || fr 589 | int 16.7/33.3 | cpu 2.2/3.9 gpu 10.1/19.1 | gl/frame draw 15.9 uni 177.8 buf 0+0 0KB tex 0.2+0 0KB rp 1 err 0 gp 0/4.2 dj 0 fbs 0 isEn 19.7 pp 0 sp 0 fb 15.1 prog 13 wait 0
+bq-ship-d2 land: WAIT first 17.9 med 33.3 max 166.6 | motion 1799.9 ms, shown int 16.7/33.4 max 200 || fr 539 | int 16.7/33.4 | cpu 2.5/4 gpu 8.7/28 | gl/frame draw 26.8 uni 55 buf 1+0 3KB tex 15.4+0 1KB rp 1 err 0 gp 0/31.7 dj 0 fbs 0 isEn 61 pp 0 sp 0 fb 30.5 prog 20.4 wait 0
+bq-ship-d2 gamma: WAIT first 16.6 med 29.9 max 48.6 | motion 883.2 ms, shown int 16.7/33.3 max 33.4 || fr 307 | int 16.7/33.3 | cpu 1.7/4.1 gpu 11.4/17.8 | gl/frame draw 8.7 uni 25.4 buf 0.1+0 2KB tex 0+0 0KB rp 1 err 0 gp 0/10.7 dj 0 fbs 0 isEn 11.4 pp 0 sp 0 fb 7.9 prog 8.7 wait 0
+bq-ship-d2 dh: WAIT first 39.3 med 31.6 max 48.5 | motion 883.3 ms, shown int 16.7/16.8 max 33.4 || fr 326 | int 16.7/16.8 | cpu 1.7/2.6 gpu 8.4/13.9 | gl/frame draw 7.1 uni 17.4 buf 0+0 0KB tex 0+0 0KB rp 1 err 0 gp 0/2.1 dj 0 fbs 0 isEn 8 pp 0 sp 0 fb 7.4 prog 6.1 wait 0
+gamma (plane, dpr 2): 88 frames on the move; GPU ms per frame and calls per frame:
+     11.1 ms      1x  carryLayers
+      1.6 ms      1x  layerDraw
+      1.5 ms      1x  begin
+      0.7 ms      1x  blit
+      0.6 ms    2.9x  carryPrep
+      0.5 ms      3x  packShapes
+      0.4 ms    0.1x  drawColorPlot
+      0.3 ms      6x  inverseStopK
+  draws (median a frame: 8 draws, 804111 vertices); ms, calls and vertices per frame:
+     10.1 ms   0.98x         3 v  carryLayers > carryLayers<svCarryRegions<colour<svRenderMoving
+      1.4 ms   0.95x         3 v  layerDraw > upDraw<draw<layerDraw<svPlotsUnder
+      0.3 ms   0.05x         0 v  drawColorPlot > colorPass<drawColorPlot<plot<svPlotsUnder
+      0.3 ms   3.95x    848348 v  carryLayers > fbo drawAll<scissored<carryDraw<drawRegionCarry
+def (plane, dpr 2): 31 frames on the move; GPU ms per frame and calls per frame:
+     49.5 ms    0.9x  drawInverse.colour
+     33.1 ms      2x  drawLines
+     14.1 ms    0.9x  layerDraw
+      8.6 ms    1.1x  begin
+      8.5 ms    0.3x  drawColorPlot
+      2.7 ms      1x  blit
+      1.1 ms    4.9x  packShapes
+      0.9 ms    0.1x  warmColorPlot
+      0.8 ms   14.8x  inverseStopK
+  draws (median a frame: 8 draws, 795187 vertices); ms, calls and vertices per frame:
+       49 ms   0.94x         3 v  drawInverse.colour > drawInverse<svDrawInverse<svCarryExactHom<colour
+     29.9 ms   3.74x    493504 v  drawLines > pass<drawLines<svOutlines<svRenderMoving
+     11.3 ms   0.81x         2 v  layerDraw > upDraw<draw<layerDraw<svPlotsUnder
+      6.8 ms   0.26x         1 v  drawColorPlot > colorPass<drawColorPlot<plot<svPlotsUnder
+      2.3 ms   0.06x         0 v  layerDraw > upDraw<draw<layerDraw<svPlotsUnderFaded
+pull (plane, dpr 2): 13 frames on the move; GPU ms per frame and calls per frame:
+    117.7 ms    2.7x  drawInverse.edge
+     70.7 ms    0.7x  drawInverse.colour
+     67.9 ms    0.9x  drawColorPlot
+     31.5 ms    2.3x  drawLines
+     29.5 ms    0.7x  drawPreimage
+     16.6 ms    0.5x  layerDraw
+      7.6 ms    1.2x  begin
+      3.8 ms      1x  blit
+      2.6 ms    0.3x  warmColorPlot
+      2.5 ms   42.5x  inverseStopK
+        1 ms    7.7x  packShapes
+  draws (median a frame: 15 draws, 138158 vertices); ms, calls and vertices per frame:
+     78.1 ms      1x         3 v  drawInverse.edge > drawInverse<svDrawInverse<svPulledEdge<svStagedLayer
+     70.2 ms   0.69x         2 v  drawInverse.colour > drawInverse<svDrawInverse<svCarryExactHom<colour
+     38.4 ms   0.69x         2 v  drawInverse.edge > drawInverse<svDrawInverse<svOutlines<svRenderMoving
+       29 ms   0.15x         0 v  drawColorPlot > colorPass<drawColorPlot<plot<colour
+     28.2 ms   3.85x     67705 v  drawLines > pass<drawLines<svOutlines<svRenderMoving
+     26.4 ms   0.62x         2 v  drawColorPlot > colorPass<drawColorPlot<plot<svPlotsUnder
+     22.1 ms   0.46x         1 v  drawPreimage > drawPreimage<stagePullbacks<svRestPullLayer<pullLayer
+     15.2 ms   0.38x         1 v  layerDraw > upDraw<draw<layerDraw<svPlotsUnder
+      1.1 ms   0.08x         0 v  layerDraw > upDraw<draw<layerDraw<svPlotsUnderFaded
+def (land, dpr 2): 16 frames on the move; GPU ms per frame and calls per frame:
+    228.1 ms    1.3x  drawLandscape
+     16.9 ms    1.4x  begin
+      9.7 ms    0.1x  drawLandWarm
+      6.6 ms    1.3x  blit
+  draws (median a frame: 19 draws, 924273 vertices); ms, calls and vertices per frame:
+     57.3 ms    3.5x    189525 v  drawLandscape > drawPatch2<marked<stencilPatches<patched2
+     36.1 ms   0.88x    341381 v  drawLandscape > marked<stencilPatches<patched2<relief
+     31.8 ms   1.88x    226848 v  drawLandscape > drawPatch2<drawFarRings<stencilPatches<patched2
+     30.2 ms   0.88x         5 v  drawLandscape > floorPass<drawLandscape<render3D<svLandMoving
+     26.6 ms   1.75x    147777 v  drawLandscape > pass<drawLines<drawLandscape<render3D
+      7.8 ms   0.88x        21 v  drawLandscape > draw<drawMarks<drawLandscape<render3D
+        1 ms   11.5x        35 v  drawLandscape > fbo intoTex<runFrag<carryGridPass<carryHeights
+      0.3 ms   1.75x     55416 v  drawLandscape > fbo intoTex<runRT<tfEntry<cached
+gamma (plane, dpr 2): 86 frames on the move; GPU ms per frame and calls per frame:
+     11.4 ms      1x  carryLayers
+      1.7 ms      1x  layerDraw
+      1.6 ms      1x  begin
+      0.8 ms      1x  blit
+      0.7 ms    2.8x  carryPrep
+      0.6 ms      3x  packShapes
+      0.5 ms    0.1x  drawColorPlot
+      0.3 ms      6x  inverseStopK
+  draws (median a frame: 8 draws, 804111 vertices); ms, vertex-only ms, calls and vertices per frame:
+     10.2 ms       - vs   0.98x         3 v  carryLayers > carryLayers<svCarryRegions<colour<svRenderMoving
+      1.4 ms       - vs   0.95x         3 v  layerDraw > upDraw<draw<layerDraw<svPlotsUnder
+      0.4 ms       - vs   0.05x         0 v  drawColorPlot > colorPass<drawColorPlot<plot<svPlotsUnder
+      0.3 ms       0 vs   3.95x    845582 v  carryLayers > fbo drawAll<scissored<carryDraw<drawRegionCarry (340 calls not run again)
+[glide_perf] Chrome/159.0.8154.113; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 2; sync 1
+bq-eager-d2 def: WAIT first 32.5 med 28.2 max 30.1 | motion 1783.3 ms, shown int 16.7/16.8 max 199.9 || fr 585 | int 16.7/16.8 | cpu 2.4/4.6 gpu 7.8/13 | gl/frame draw 8 uni 30.7 buf 1+0 46KB tex 0.1+0 0KB rp 1 err 0 gp 0/3 dj 0 fbs 0 isEn 8.9 pp 0 sp 0 fb 4.1 prog 6 wait 0
+bq-eager-d2 pull: WAIT first 515 med 42.6 max 47.5 | motion 1783.2 ms, shown int 16.7/33.4 max 33.4 || fr 525 | int 16.7/33.4 | cpu 1.4/3.8 gpu 14.3/23.9 | gl/frame draw 13.8 uni 150.8 buf 0+0 0KB tex 0.2+0 0KB rp 1 err 0 gp 0/4.2 dj 0 fbs 0 isEn 16.6 pp 0 sp 0 fb 10.1 prog 11 wait 0
+[glide_perf] Chrome/159.0.8154.113; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 2; sync 1
+bq-lazy-d2 def: WAIT first 25 med 27 max 28.1 | motion 1799.9 ms, shown int 16.7/16.8 max 116.6 || fr 646 | int 16.7/16.8 | cpu 3/4.5 gpu 7.7/9.3 | gl/frame draw 8 uni 30.8 buf 1+0 46KB tex 0+0 0KB rp 1 err 0 gp 0/3 dj 0 fbs 0 isEn 8.9 pp 0 sp 0 fb 4.1 prog 6 wait 0
+bq-lazy-d2 pull: WAIT first 46.2 med 27.2 max 32.1 | motion 1799.9 ms, shown int 16.7/33.4 max 33.5 || fr 502 | int 16.7/33.4 | cpu 2.2/4 gpu 15.8/23 | gl/frame draw 13.9 uni 149.3 buf 0+0 0KB tex 0.2+0 0KB rp 1 err 0 gp 0/4.2 dj 0 fbs 0 isEn 16.7 pp 0 sp 0 fb 10.1 prog 11 wait 0
+[glide_perf] Chrome/159.0.8154.113; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 2; sync 1
+bq-eager-d2 def: WAIT first 18.9 med 25.1 max 29.5 | motion 1799.9 ms, shown int 16.7/16.7 max 16.8 || fr 654 | int 16.7/16.7 | cpu 3.3/5.1 gpu 8.3/10.6 | gl/frame draw 8 uni 30.8 buf 1+0 46KB tex 0+0 0KB rp 1 err 0 gp 0/3 dj 0 fbs 0 isEn 9 pp 0 sp 0 fb 4.1 prog 6 wait 0
+bq-eager-d2 pull: WAIT first 42.8 med 42.1 max 162.6 | motion 1783.3 ms, shown int 16.7/33.5 max 583.4 || fr 362 | int 16.7/100 | cpu 1.8/4.4 gpu 14.9/90.3 | gl/frame draw 13.8 uni 149.8 buf 0+0 0KB tex 0.3+0 0KB rp 1 err 0 gp 0/4.2 dj 0 fbs 0 isEn 16.6 pp 0 sp 0 fb 10.1 prog 10.9 wait 0
+[glide_perf] Chrome/159.0.8154.113; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 2; sync 1
+bq-lazy-d2 def: WAIT first 30.5 med 28.7 max 31.4 | motion 1783.3 ms, shown int 16.7/16.7 max 33.3 || fr 653 | int 16.7/16.7 | cpu 3/4.4 gpu 7.8/9.1 | gl/frame draw 8 uni 30.8 buf 1+0 46KB tex 0.1+0 0KB rp 1 err 0 gp 0/3.1 dj 0 fbs 0 isEn 8.9 pp 0 sp 0 fb 4.1 prog 6 wait 0
+bq-lazy-d2 pull: WAIT first 20.3 med 41.8 max 124.6 | motion 1783.3 ms, shown int 16.7/33.4 max 250 || fr 429 | int 16.7/33.4 | cpu 1.7/4 gpu 16.1/26.5 | gl/frame draw 13.8 uni 148.8 buf 0+0 0KB tex 0.2+0 0KB rp 1 err 0 gp 0/4.2 dj 0 fbs 0 isEn 16.6 pp 0 sp 0 fb 10.1 prog 10.9 wait 0
+~/Code/complex-map-workbench
+# end 2026-12-25 02:53:41 rc 0 [AC Power, 100%; charged]

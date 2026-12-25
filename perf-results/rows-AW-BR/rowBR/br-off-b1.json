@@ -1,0 +1,232 @@
+{
+ "meta": {
+  "label": "br-off-b1",
+  "dpr": 2,
+  "sync": true,
+  "reps": 3,
+  "scale": 1,
+  "core": "carry",
+  "setup": "__cmwSteps({ half: false })",
+  "chrome": "Chrome/159.0.8154.113",
+  "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)",
+  "base": "http://127.0.0.1:55999/"
+ },
+ "king": {
+  "scale": 1,
+  "openMs": 7818,
+  "firstWait": 864.8,
+  "wait50": 1039.3,
+  "waitMax": 1777.1,
+  "mdur": 1366.7,
+  "vint50": 966.6,
+  "vint95": 1366.7,
+  "vintMax": 1366.7,
+  "frames": 19,
+  "int50": 966.6,
+  "int95": 1366.7,
+  "cpu50": 3.1,
+  "cpu95": 4.8,
+  "gpu50": 876,
+  "gpu95": 1355.4,
+  "gl": {
+   "readPixels": 1.1,
+   "getError": 0,
+   "getParameter": 0,
+   "getParameterAll": 12.9,
+   "disjointReads": 0,
+   "bufferData": 0.1,
+   "bufferSubData": 0,
+   "bufBytes": 7376.8,
+   "texImage": 0.7,
+   "texSub": 0,
+   "texBytes": 8623.2,
+   "uniform": 55.6,
+   "useProgram": 14.7,
+   "bindFramebuffer": 11.7,
+   "checkFramebufferStatus": 0,
+   "isEnabled": 13.6,
+   "getProgramParameter": 0,
+   "getShaderParameter": 0,
+   "draw": 15.7,
+   "clear": 2.3,
+   "fenceSync": 0,
+   "clientWait": 0,
+   "getQuery": 1.3,
+   "blit": 1.3,
+   "flush": 0,
+   "finish": 0
+  },
+  "seq": [
+   [
+    1776.7,
+    1156.8,
+    181.4
+   ],
+   [
+    1042.5,
+    1102.6,
+    266.6
+   ],
+   [
+    264.3,
+    1088.9,
+    438.5,
+    291.3
+   ],
+   [
+    1358.5,
+    249.7
+   ],
+   [
+    907.1,
+    966.3,
+    134.2
+   ],
+   [
+    905.9,
+    467.2,
+    878.2,
+    429.5
+   ]
+  ],
+  "perFrame": [
+   {
+    "vint": [
+     1166.6
+    ],
+    "xs": [
+     0,
+     2
+    ],
+    "ints": [
+     1766.6,
+     1166.6
+    ],
+    "reads": []
+   },
+   {
+    "vint": [
+     1116.6
+    ],
+    "xs": [
+     2,
+     0.573
+    ],
+    "ints": [
+     1033.3,
+     1116.6
+    ],
+    "reads": []
+   },
+   {
+    "vint": [
+     1083.3,
+     450
+    ],
+    "xs": [
+     0,
+     0.028,
+     1.887
+    ],
+    "ints": [
+     266.6,
+     1083.3,
+     450
+    ],
+    "reads": []
+   },
+   {
+    "vint": [
+     1366.7
+    ],
+    "xs": [
+     0,
+     0
+    ],
+    "ints": [
+     1366.7
+    ],
+    "reads": []
+   },
+   {
+    "vint": [
+     966.6,
+     133.4
+    ],
+    "xs": [
+     0,
+     1.084,
+     2
+    ],
+    "ints": [
+     900,
+     966.6
+    ],
+    "reads": []
+   },
+   {
+    "vint": [
+     466.6,
+     900,
+     433.3
+    ],
+    "xs": [
+     2,
+     0.932,
+     0.092,
+     0
+    ],
+    "ints": [
+     900.1,
+     466.6,
+     900
+    ],
+    "reads": []
+   }
+  ],
+  "probe": {
+   "cost": null,
+   "plan": null,
+   "ahead": null,
+   "probe": {
+    "state": "gave up",
+    "frames": 0,
+    "kept": 0,
+    "rejects": [],
+    "waited": 295,
+    "cost": null,
+    "why": "not exact",
+    "inexact": true,
+    "exact": false,
+    "slow": null,
+    "drawn": 0,
+    "timed": 0
+   },
+   "half": {
+    "force": false,
+    "pin": null,
+    "frames": {
+     "half": 0,
+     "full": 17
+    },
+    "kept": false,
+    "size": null,
+    "guard": {
+     "level": 0,
+     "half": false,
+     "demote": false,
+     "budget": 14,
+     "exit": 8,
+     "over": 0,
+     "last": null,
+     "probe": false,
+     "gap": 16000,
+     "stuck": 0,
+     "floor": 0
+    },
+    "log": []
+   }
+  },
+  "exceptions": []
+ }
+}

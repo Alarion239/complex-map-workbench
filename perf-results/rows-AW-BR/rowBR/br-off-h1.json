@@ -1,0 +1,304 @@
+{
+ "meta": {
+  "label": "br-off-h1",
+  "dpr": 2,
+  "sync": true,
+  "reps": 3,
+  "scale": 1,
+  "core": "carry",
+  "setup": "__cmwSteps({ half: false })",
+  "chrome": "Chrome/159.0.8154.113",
+  "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)",
+  "base": "http://127.0.0.1:55992/"
+ },
+ "king": {
+  "scale": 1,
+  "openMs": 11353,
+  "firstWait": 238.7,
+  "wait50": 490,
+  "waitMax": 864.8,
+  "mdur": 1700,
+  "vint50": 316.6,
+  "vint95": 1083.3,
+  "vintMax": 1149.9,
+  "frames": 36,
+  "int50": 383.3,
+  "int95": 1083.3,
+  "cpu50": 2.6,
+  "cpu95": 4.8,
+  "gpu50": 362.7,
+  "gpu95": 851.7,
+  "gl": {
+   "readPixels": 1,
+   "getError": 0,
+   "getParameter": 0,
+   "getParameterAll": 17.2,
+   "disjointReads": 0,
+   "bufferData": 0.2,
+   "bufferSubData": 0,
+   "bufBytes": 12373.3,
+   "texImage": 0.5,
+   "texSub": 0,
+   "texBytes": 14563.6,
+   "uniform": 58,
+   "useProgram": 15.4,
+   "bindFramebuffer": 12.3,
+   "checkFramebufferStatus": 0,
+   "isEnabled": 18.4,
+   "getProgramParameter": 0,
+   "getShaderParameter": 0,
+   "draw": 16.9,
+   "clear": 2.3,
+   "fenceSync": 0,
+   "clientWait": 0,
+   "getQuery": 1.4,
+   "blit": 0.7,
+   "flush": 0,
+   "finish": 0
+  },
+  "seq": [
+   [
+    491.7,
+    345.8,
+    413.1,
+    1149.2,
+    99.4
+   ],
+   [
+    433.4,
+    270.5,
+    369.6,
+    482.3,
+    366.7,
+    364.5
+   ],
+   [
+    484.6,
+    398.3,
+    349.7,
+    312.6,
+    157.6,
+    283.4,
+    155.8
+   ],
+   [
+    446.9,
+    181,
+    156.5,
+    102.6,
+    420.5,
+    527.4,
+    140.2
+   ],
+   [
+    854.5,
+    369.9,
+    694.8,
+    71.4
+   ],
+   [
+    625.5,
+    180.3,
+    40.5,
+    14,
+    95.4,
+    1070.8,
+    71.1
+   ]
+  ],
+  "perFrame": [
+   {
+    "vint": [
+     350,
+     416.6,
+     1149.9,
+     116.7
+    ],
+    "xs": [
+     0,
+     0.177,
+     0.852,
+     1.795,
+     2
+    ],
+    "ints": [
+     483.4,
+     350,
+     416.6,
+     1149.9
+    ],
+    "reads": []
+   },
+   {
+    "vint": [
+     266.7,
+     383.3,
+     500,
+     383.3,
+     349.9
+    ],
+    "xs": [
+     2,
+     1.876,
+     1.477,
+     0.475,
+     0.012,
+     0
+    ],
+    "ints": [
+     433.3,
+     266.7,
+     383.3,
+     500,
+     383.3
+    ],
+    "reads": []
+   },
+   {
+    "vint": [
+     400,
+     350,
+     316.6,
+     183.3,
+     300.1,
+     150
+    ],
+    "xs": [
+     0,
+     0.166,
+     0.982,
+     1.768,
+     1.982,
+     2,
+     2
+    ],
+    "ints": [
+     483.3,
+     400,
+     350,
+     316.6,
+     183.3,
+     300.1
+    ],
+    "reads": []
+   },
+   {
+    "vint": [
+     183.4,
+     166.7,
+     99.9,
+     450,
+     533.3,
+     133.3
+    ],
+    "xs": [
+     2,
+     1.863,
+     1.628,
+     1.282,
+     0.961,
+     0.127,
+     0
+    ],
+    "ints": [
+     433.2,
+     183.4,
+     166.7,
+     99.9,
+     450,
+     533.3
+    ],
+    "reads": []
+   },
+   {
+    "vint": [
+     366.6,
+     700
+    ],
+    "xs": [
+     0,
+     0.915,
+     1.768
+    ],
+    "ints": [
+     850,
+     366.6,
+     700
+    ],
+    "reads": []
+   },
+   {
+    "vint": [
+     183.3,
+     50,
+     33.3,
+     100,
+     1083.3,
+     66.6
+    ],
+    "xs": [
+     2,
+     1.651,
+     1.255,
+     1.12,
+     1.041,
+     0.72,
+     0
+    ],
+    "ints": [
+     616.6,
+     183.3,
+     50,
+     33.3,
+     100,
+     1083.3
+    ],
+    "reads": []
+   }
+  ],
+  "probe": {
+   "cost": null,
+   "plan": null,
+   "ahead": null,
+   "probe": {
+    "state": "gave up",
+    "frames": 0,
+    "kept": 0,
+    "rejects": [],
+    "waited": 304,
+    "cost": null,
+    "why": "not exact",
+    "inexact": true,
+    "exact": false,
+    "slow": null,
+    "drawn": 0,
+    "timed": 0
+   },
+   "half": {
+    "force": false,
+    "pin": null,
+    "frames": {
+     "half": 0,
+     "full": 34
+    },
+    "kept": false,
+    "size": null,
+    "guard": {
+     "level": 0,
+     "half": false,
+     "demote": false,
+     "budget": 14,
+     "exit": 8,
+     "over": 0,
+     "last": null,
+     "probe": false,
+     "gap": 16000,
+     "stuck": 0,
+     "floor": 0
+    },
+    "log": []
+   }
+  },
+  "exceptions": []
+ }
+}

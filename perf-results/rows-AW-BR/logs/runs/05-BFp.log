@@ -1,0 +1,36 @@
+$ cd ~/Code/complex-map-workbench
+$ git fetch origin claude/stack3d-3585-copies-mask
+$ git worktree add --detach ../g-bfp 4dfd68376fba40b2f8e73d0f258ff3330f41334d
+$ cd ../g-bfp && npm ci
+$ node ci/browser.js --only '^steps_sphere_copies_mask_cmd\.js$' > rowBFp_A.txt 2>&1; echo "A exit $?" >> rowBFp_A.txt
+$ cp .ci/browser/steps_sphere_copies_mask_cmd.js*.json .
+$ node ci/browser.js --include-excluded --only '^steps_sphere_carried_mac_cmd\.js$' > rowBFp_B.txt 2>&1; echo "B exit $?" >> rowBFp_B.txt
+$ cp .ci/browser/steps_sphere_carried_mac_cmd.js.json rowBFp_B.json
+# start 2026-12-25 02:53:41 [AC Power, 100%; charged]
+From https://github.com/Alarion239/complex-map-workbench
+ * branch                claude/stack3d-3585-copies-mask -> FETCH_HEAD
+   4dfd68376..7060f1f0c  claude/stack3d-3585-copies-mask -> origin/claude/stack3d-3585-copies-mask
+Preparing worktree (detached HEAD 4dfd68376)
+HEAD is now at 4dfd68376 Merge claude/funny-darwin-l5uis3 (8344a55d) into claude/stack3d-3585-copies-mask
+npm warn deprecated eslint@9.39.5: This version is no longer supported. Please see https://eslint.org/version-support for other options.
+
+> prepare
+> node tools/join_src.js
+
+
+added 92 packages, and audited 93 packages in 1s
+
+24 packages are looking for funding
+  run `npm fund` for details
+
+1 critical severity vulnerability
+
+To address all issues, run:
+  npm audit fix
+
+Run `npm audit` for details.
+npm warn install-scripts 1 package has install scripts not yet covered by allowScripts:
+npm warn install-scripts   esbuild@0.28.2 (postinstall: node install.js)
+npm warn install-scripts
+npm warn install-scripts Run `npm install-scripts ls` to review, or `npm install-scripts approve <pkg>` to allow.
+# end 2026-12-25 03:01:36 rc 0 [AC Power, 100%; charged]

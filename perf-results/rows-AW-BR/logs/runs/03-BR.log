@@ -1,0 +1,188 @@
+$ cd ~/Code/complex-map-workbench
+$ git fetch origin claude/load-4044-clog-sites claude/funny-darwin-l5uis3
+$ git worktree add --detach ../g-br 4a327a2119a74cbb6e4f39e851c96befd36fdc04 && (cd ../g-br && npm ci && python3 build.py)
+$ git worktree add --detach ../g-br-base 8344a55d54281ebd5ab68d62b8e741cac1a2ee68 && (cd ../g-br-base && npm ci && python3 build.py)
+$ cd ../g-br
+$ # (A) governor off, dpr 2: rounds i = 1..5, each base_a, head, base_b
+$ for i in 1 2 3 4 5; do
+$ node tools/glide_perf.js --dist ../g-br-base/dist --dpr 2 --scenes king --reps 3 --setup "__cmwSteps({ half: false })" --label br-off-a$i --out br-off-a$i.json
+$ node tools/glide_perf.js --dist ../g-br/dist      --dpr 2 --scenes king --reps 3 --setup "__cmwSteps({ half: false })" --label br-off-h$i --out br-off-h$i.json
+$ node tools/glide_perf.js --dist ../g-br-base/dist --dpr 2 --scenes king --reps 3 --setup "__cmwSteps({ half: false })" --label br-off-b$i --out br-off-b$i.json
+$ done
+$ # (B) as shipped, dpr 2: the same 5 rounds without --setup, labelled and output as br-ship-{a,h,b}$i
+$ for i in 1 2 3 4 5; do
+$ node tools/glide_perf.js --dist ../g-br-base/dist --dpr 2 --scenes king --reps 3 --label br-ship-a$i --out br-ship-a$i.json
+$ node tools/glide_perf.js --dist ../g-br/dist      --dpr 2 --scenes king --reps 3 --label br-ship-h$i --out br-ship-h$i.json
+$ node tools/glide_perf.js --dist ../g-br-base/dist --dpr 2 --scenes king --reps 3 --label br-ship-b$i --out br-ship-b$i.json
+$ done
+$ # (C) cold ready, the gain
+$ DPR=2 node tools/first_visit_prof.js --dist ../g-br-base/dist --paired 6 --vs ../g-br/dist --need-renderer Apple --example 15 --out br-fv.json
+$ cd -
+# start 2026-12-25 02:23:28 [AC Power, 100%; charged]
+From https://github.com/Alarion239/complex-map-workbench
+ * branch                claude/load-4044-clog-sites -> FETCH_HEAD
+ * branch                claude/funny-darwin-l5uis3 -> FETCH_HEAD
+   4a327a211..1d22d67b2  claude/load-4044-clog-sites -> origin/claude/load-4044-clog-sites
+   6827fce2e..96045a4fe  claude/funny-darwin-l5uis3 -> origin/claude/funny-darwin-l5uis3
+Preparing worktree (detached HEAD 4a327a211)
+HEAD is now at 4a327a211 glsllogs: the Mountain King's run is 14 terms (#4074 standards)
+npm warn deprecated eslint@9.39.5: This version is no longer supported. Please see https://eslint.org/version-support for other options.
+
+> prepare
+> node tools/join_src.js
+
+
+added 92 packages, and audited 93 packages in 1s
+
+24 packages are looking for funding
+  run `npm fund` for details
+
+1 critical severity vulnerability
+
+To address all issues, run:
+  npm audit fix
+
+Run `npm audit` for details.
+npm warn install-scripts 1 package has install scripts not yet covered by allowScripts:
+npm warn install-scripts   esbuild@0.28.2 (postinstall: node install.js)
+npm warn install-scripts
+npm warn install-scripts Run `npm install-scripts ls` to review, or `npm install-scripts approve <pkg>` to allow.
+bundle test: 4976441 bytes -> dist/bundle-test.js
+bundle pub: 4805415 bytes -> dist/bundle-pub.js
+built 5990130 bytes; Russian and Italian data blocks 775265 bytes
+published page 4502299 bytes; offline page 7278421 bytes (MathJax, the PDF library and 520619 bytes of faces inline)
+Preparing worktree (detached HEAD 8344a55d5)
+HEAD is now at 8344a55d5 trial 32ac: merge #4026 (2b2350e2f)
+npm warn deprecated eslint@9.39.5: This version is no longer supported. Please see https://eslint.org/version-support for other options.
+
+> prepare
+> node tools/join_src.js
+
+
+added 92 packages, and audited 93 packages in 1s
+
+24 packages are looking for funding
+  run `npm fund` for details
+
+1 critical severity vulnerability
+
+To address all issues, run:
+  npm audit fix
+
+Run `npm audit` for details.
+npm warn install-scripts 1 package has install scripts not yet covered by allowScripts:
+npm warn install-scripts   esbuild@0.28.2 (postinstall: node install.js)
+npm warn install-scripts
+npm warn install-scripts Run `npm install-scripts ls` to review, or `npm install-scripts approve <pkg>` to allow.
+bundle test: 4970980 bytes -> dist/bundle-test.js
+bundle pub: 4799954 bytes -> dist/bundle-pub.js
+built 5984669 bytes; Russian and Italian data blocks 775265 bytes
+published page 4498020 bytes; offline page 7274142 bytes (MathJax, the PDF library and 520619 bytes of faces inline)
+renderer: ANGLE metal, chosen by platform; drawn by: ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)
+[glide_perf] Chrome/159.0.8154.113; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 2; sync 1
+br-off-a1 king: WAIT first 285 med 928.5 max 1709.4 | motion 1316.6 ms, shown int 833.4/1200 max 1200 || fr 22 | int 916.6/1483.3 | cpu 3.9/4.9 gpu 816.3/1478.8 | gl/frame draw 17 uni 61.8 buf 0.1+0 9KB tex 0.7+0 10KB rp 1 err 0 gp 0/14.6 dj 0 fbs 0 isEn 15.5 pp 0 sp 0 fb 12.3 prog 15.8 wait 0
+renderer: ANGLE metal, chosen by platform; drawn by: ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)
+[glide_perf] Chrome/159.0.8154.113; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 2; sync 1
+br-off-h1 king: WAIT first 238.7 med 490 max 864.8 | motion 1700 ms, shown int 316.6/1083.3 max 1149.9 || fr 36 | int 383.3/1083.3 | cpu 2.6/4.8 gpu 362.7/851.7 | gl/frame draw 16.9 uni 58 buf 0.2+0 12KB tex 0.5+0 14KB rp 1 err 0 gp 0/17.2 dj 0 fbs 0 isEn 18.4 pp 0 sp 0 fb 12.3 prog 15.4 wait 0
+renderer: ANGLE metal, chosen by platform; drawn by: ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)
+[glide_perf] Chrome/159.0.8154.113; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 2; sync 1
+br-off-b1 king: WAIT first 864.8 med 1039.3 max 1777.1 | motion 1366.7 ms, shown int 966.6/1366.7 max 1366.7 || fr 19 | int 966.6/1366.7 | cpu 3.1/4.8 gpu 876/1355.4 | gl/frame draw 15.7 uni 55.6 buf 0.1+0 7KB tex 0.7+0 8KB rp 1.1 err 0 gp 0/12.9 dj 0 fbs 0 isEn 13.6 pp 0 sp 0 fb 11.7 prog 14.7 wait 0
+renderer: ANGLE metal, chosen by platform; drawn by: ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)
+[glide_perf] Chrome/159.0.8154.113; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 2; sync 1
+br-off-a2 king: WAIT first 1809.5 med 976.3 max 1880.5 | motion 1300 ms, shown int 650.1/1666.6 max 1666.6 || fr 21 | int 866.6/1666.6 | cpu 2.8/5.2 gpu 641.5/1657.5 | gl/frame draw 17 uni 61 buf 0.2+0 11KB tex 0.8+0 13KB rp 1 err 0 gp 0/15.3 dj 0 fbs 0 isEn 16.1 pp 0 sp 0 fb 12.7 prog 15.8 wait 0
+renderer: ANGLE metal, chosen by platform; drawn by: ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)
+[glide_perf] Chrome/159.0.8154.113; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 2; sync 1
+br-off-h2 king: WAIT first 34.4 med 129.7 max 217.3 | motion 1700 ms, shown int 16.8/100 max 216.7 || fr 263 | int 33.2/100.1 | cpu 2/3.3 gpu 17.6/100.9 | gl/frame draw 24.3 uni 82 buf 0+0 0KB tex 0+0 0KB rp 1 err 0 gp 0/26 dj 0 fbs 0 isEn 29 pp 0 sp 0 fb 16.3 prog 21.9 wait 0
+renderer: ANGLE metal, chosen by platform; drawn by: ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)
+[glide_perf] Chrome/159.0.8154.113; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 2; sync 1
+br-off-b2 king: WAIT first 35.9 med 315.9 max 574.5 | motion 1650 ms, shown int 33.3/149.9 max 466.6 || fr 167 | int 33.4/183.3 | cpu 1.5/4.2 gpu 21.5/235.2 | gl/frame draw 22.6 uni 77.1 buf 0+0 0KB tex 0.1+0 0KB rp 1 err 0 gp 0/23.9 dj 0 fbs 0 isEn 26.5 pp 0 sp 0 fb 15.1 prog 20.4 wait 0
+renderer: ANGLE metal, chosen by platform; drawn by: ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)
+[glide_perf] Chrome/159.0.8154.113; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 2; sync 1
+br-off-a3 king: WAIT first 192.2 med 98.5 max 198.3 | motion 1799.9 ms, shown int 33.3/100.1 max 183.4 || fr 262 | int 33.3/100.1 | cpu 1.5/4.5 gpu 18.9/99.8 | gl/frame draw 23.9 uni 81.8 buf 0+0 0KB tex 0+0 0KB rp 1 err 0 gp 0/25.3 dj 0 fbs 0 isEn 28.2 pp 0 sp 0 fb 15.9 prog 21.6 wait 0
+renderer: ANGLE metal, chosen by platform; drawn by: ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)
+[glide_perf] Chrome/159.0.8154.113; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 2; sync 1
+br-off-h3 king: WAIT first 239.3 med 141.5 max 206.8 | motion 1716.7 ms, shown int 16.8/100.1 max 216.7 || fr 268 | int 16.8/100.1 | cpu 2/2.9 gpu 17/98.7 | gl/frame draw 24 uni 81 buf 0+0 0KB tex 0+0 0KB rp 1 err 0 gp 0/25.7 dj 0 fbs 0 isEn 28.7 pp 0 sp 0 fb 16.1 prog 21.6 wait 0
+renderer: ANGLE metal, chosen by platform; drawn by: ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)
+[glide_perf] Chrome/159.0.8154.113; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 2; sync 1
+br-off-b3 king: WAIT first 195.4 med 109 max 243 | motion 1799.9 ms, shown int 33.3/116.7 max 266.7 || fr 227 | int 33.3/116.7 | cpu 1.9/3.7 gpu 18.8/119.3 | gl/frame draw 22.3 uni 75 buf 0+0 1KB tex 0.1+0 1KB rp 1 err 0 gp 0/23.9 dj 0 fbs 0 isEn 26.5 pp 0 sp 0 fb 15 prog 20.1 wait 0
+renderer: ANGLE metal, chosen by platform; drawn by: ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)
+[glide_perf] Chrome/159.0.8154.113; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 2; sync 1
+br-off-a4 king: WAIT first 241.5 med 172.2 max 178.9 | motion 1666.5 ms, shown int 33.3/100.1 max 183.3 || fr 264 | int 33.3/116.6 | cpu 1.7/3.5 gpu 18.2/102.6 | gl/frame draw 24 uni 81.5 buf 0+0 0KB tex 0+0 0KB rp 1 err 0 gp 0/25.6 dj 0 fbs 0 isEn 28.5 pp 0 sp 0 fb 16 prog 21.6 wait 0
+renderer: ANGLE metal, chosen by platform; drawn by: ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)
+[glide_perf] Chrome/159.0.8154.113; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 2; sync 1
+br-off-h4 king: WAIT first 224.1 med 137.5 max 228.5 | motion 1699.9 ms, shown int 33.3/100.1 max 216.7 || fr 257 | int 33.3/100.1 | cpu 2.1/3.9 gpu 17.3/100.2 | gl/frame draw 24.1 uni 81.7 buf 0+0 0KB tex 0.1+0 0KB rp 1 err 0 gp 0/25.9 dj 0 fbs 0 isEn 28.9 pp 0 sp 0 fb 16.2 prog 21.7 wait 0
+renderer: ANGLE metal, chosen by platform; drawn by: ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)
+[glide_perf] Chrome/159.0.8154.113; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 2; sync 1
+br-off-b4 king: WAIT first 34.8 med 177.2 max 414.4 | motion 1733.2 ms, shown int 33.3/166.7 max 383.4 || fr 199 | int 33.3/166.7 | cpu 1.3/2.9 gpu 20.9/182.6 | gl/frame draw 23.6 uni 81.2 buf 0+0 0KB tex 0.1+0 0KB rp 1 err 0 gp 0/24.6 dj 0 fbs 0 isEn 27.4 pp 0 sp 0 fb 15.5 prog 21.3 wait 0
+renderer: ANGLE metal, chosen by platform; drawn by: ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)
+[glide_perf] Chrome/159.0.8154.113; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 2; sync 1
+br-off-a5 king: WAIT first 17.4 med 94.7 max 194.9 | motion 1749.9 ms, shown int 33.3/116.6 max 183.4 || fr 251 | int 33.3/116.6 | cpu 2.1/4.1 gpu 18.3/104 | gl/frame draw 23.2 uni 77.6 buf 0+0 0KB tex 0+0 0KB rp 1 err 0 gp 0/24.8 dj 0 fbs 0 isEn 27.5 pp 0 sp 0 fb 15.5 prog 21 wait 0
+renderer: ANGLE metal, chosen by platform; drawn by: ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)
+[glide_perf] Chrome/159.0.8154.113; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 2; sync 1
+br-off-h5 king: WAIT first 22.8 med 224.2 max 226 | motion 1699.8 ms, shown int 16.7/100.1 max 200 || fr 267 | int 16.7/116.6 | cpu 1.5/3 gpu 17.4/102.4 | gl/frame draw 24.1 uni 81.6 buf 0+0 1KB tex 0.1+0 1KB rp 1 err 0 gp 0/26 dj 0 fbs 0 isEn 29 pp 0 sp 0 fb 16.3 prog 21.7 wait 0
+renderer: ANGLE metal, chosen by platform; drawn by: ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)
+[glide_perf] Chrome/159.0.8154.113; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 2; sync 1
+br-off-b5 king: WAIT first 36.6 med 92.1 max 148.6 | motion 1799.9 ms, shown int 33.3/166.6 max 283.3 || fr 205 | int 33.3/150 | cpu 1.9/4 gpu 21.2/156.4 | gl/frame draw 22 uni 73.8 buf 0+0 0KB tex 0.1+0 0KB rp 1 err 0 gp 0/23.6 dj 0 fbs 0 isEn 26.2 pp 0 sp 0 fb 14.9 prog 19.8 wait 0
+renderer: ANGLE metal, chosen by platform; drawn by: ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)
+[glide_perf] Chrome/159.0.8154.113; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 2; sync 1
+br-ship-a1 king: WAIT first 176.1 med 46.1 max 180.3 | motion 1783.3 ms, shown int 16.7/33.4 max 50.1 || fr 448 | int 16.7/33.4 | cpu 1.9/3 gpu 19.5/26.8 | gl/frame draw 19.5 uni 65.3 buf 0+0 0KB tex 0+0 0KB rp 1 err 0 gp 0/19.3 dj 0 fbs 0 isEn 22.2 pp 0 sp 0 fb 14.7 prog 17.8 wait 0
+renderer: ANGLE metal, chosen by platform; drawn by: ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)
+[glide_perf] Chrome/159.0.8154.113; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 2; sync 1
+br-ship-h1 king: WAIT first 20.9 med 88.1 max 165.4 | motion 1783.2 ms, shown int 33.3/83.3 max 233.4 || fr 335 | int 33.3/83.3 | cpu 1.4/3.2 gpu 24.6/79 | gl/frame draw 18.1 uni 61.1 buf 0+0 1KB tex 0.1+0 1KB rp 1 err 0 gp 0/18.3 dj 0 fbs 0 isEn 20.9 pp 0 sp 0 fb 14 prog 16.5 wait 0
+renderer: ANGLE metal, chosen by platform; drawn by: ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)
+[glide_perf] Chrome/159.0.8154.113; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 2; sync 1
+br-ship-b1 king: WAIT first 179.8 med 58.1 max 99.4 | motion 1783.3 ms, shown int 16.7/33.4 max 166.6 || fr 437 | int 16.7/33.4 | cpu 1.6/4 gpu 19.8/28 | gl/frame draw 19.2 uni 64.5 buf 0+0 0KB tex 0+0 0KB rp 1 err 0 gp 0/19.3 dj 0 fbs 0 isEn 22.1 pp 0 sp 0 fb 14.7 prog 17.5 wait 0
+renderer: ANGLE metal, chosen by platform; drawn by: ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)
+[glide_perf] Chrome/159.0.8154.113; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 2; sync 1
+br-ship-a2 king: WAIT first 595 med 39.7 max 196.7 | motion 1799.9 ms, shown int 16.7/50 max 316.6 || fr 378 | int 16.7/50 | cpu 1.2/2.5 gpu 22.2/50.3 | gl/frame draw 18.4 uni 61.7 buf 0+0 0KB tex 0+0 0KB rp 1 err 0 gp 0/18.3 dj 0 fbs 0 isEn 20.9 pp 0 sp 0 fb 14 prog 16.8 wait 0
+renderer: ANGLE metal, chosen by platform; drawn by: ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)
+[glide_perf] Chrome/159.0.8154.113; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 2; sync 1
+br-ship-h2 king: WAIT first 34.7 med 65 max 226.1 | motion 1783.3 ms, shown int 16.7/33.4 max 66.8 || fr 467 | int 16.7/33.4 | cpu 0.9/2.9 gpu 18.3/26.3 | gl/frame draw 19.9 uni 66.8 buf 0+0 0KB tex 0+0 0KB rp 1 err 0 gp 0/20 dj 0 fbs 0 isEn 23 pp 0 sp 0 fb 15.1 prog 18.1 wait 0
+renderer: ANGLE metal, chosen by platform; drawn by: ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)
+[glide_perf] Chrome/159.0.8154.113; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 2; sync 1
+br-ship-b2 king: WAIT first 34.6 med 57.6 max 96.7 | motion 1783.3 ms, shown int 16.7/33.4 max 50 || fr 462 | int 16.7/33.4 | cpu 1.3/2.8 gpu 19.5/26.3 | gl/frame draw 19.4 uni 65 buf 0+0 0KB tex 0+0 0KB rp 1 err 0 gp 0/19.3 dj 0 fbs 0 isEn 22.2 pp 0 sp 0 fb 14.7 prog 17.6 wait 0
+renderer: ANGLE metal, chosen by platform; drawn by: ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)
+[glide_perf] Chrome/159.0.8154.113; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 2; sync 1
+br-ship-a3 king: WAIT first 171.2 med 45 max 62.3 | motion 1783.2 ms, shown int 16.7/33.4 max 166.7 || fr 463 | int 16.7/33.4 | cpu 1.2/2.7 gpu 19.1/26 | gl/frame draw 19.6 uni 65.8 buf 0+0 0KB tex 0+0 0KB rp 1 err 0 gp 0/19.5 dj 0 fbs 0 isEn 22.4 pp 0 sp 0 fb 14.8 prog 17.9 wait 0
+renderer: ANGLE metal, chosen by platform; drawn by: ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)
+[glide_perf] Chrome/159.0.8154.113; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 2; sync 1
+br-ship-h3 king: WAIT first 155.4 med 74.8 max 134.8 | motion 1749.9 ms, shown int 16.8/66.6 max 166.6 || fr 368 | int 16.8/66.6 | cpu 1.4/2.9 gpu 22.8/66.2 | gl/frame draw 18.6 uni 62.4 buf 0+0 0KB tex 0+0 0KB rp 1 err 0 gp 0/18.6 dj 0 fbs 0 isEn 21.4 pp 0 sp 0 fb 14.3 prog 16.9 wait 0
+renderer: ANGLE metal, chosen by platform; drawn by: ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)
+[glide_perf] Chrome/159.0.8154.113; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 2; sync 1
+br-ship-b3 king: WAIT first 174.3 med 65.4 max 109.9 | motion 1766.6 ms, shown int 16.8/33.4 max 66.7 || fr 424 | int 33.2/33.4 | cpu 1.6/3.8 gpu 20.4/29.1 | gl/frame draw 19.3 uni 64.5 buf 0+0 0KB tex 0+0 0KB rp 1 err 0 gp 0/19.3 dj 0 fbs 0 isEn 22.1 pp 0 sp 0 fb 14.7 prog 17.5 wait 0
+renderer: ANGLE metal, chosen by platform; drawn by: ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)
+[glide_perf] Chrome/159.0.8154.113; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 2; sync 1
+br-ship-a4 king: WAIT first 19.1 med 95.1 max 245.2 | motion 1766.5 ms, shown int 16.7/50 max 333.3 || fr 367 | int 16.7/50 | cpu 1.3/2.8 gpu 22/43.9 | gl/frame draw 18.6 uni 62.5 buf 0+0 0KB tex 0+0 0KB rp 1 err 0 gp 0/18.6 dj 0 fbs 0 isEn 21.4 pp 0 sp 0 fb 14.3 prog 16.9 wait 0
+renderer: ANGLE metal, chosen by platform; drawn by: ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)
+[glide_perf] Chrome/159.0.8154.113; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 2; sync 1
+br-ship-h4 king: WAIT first 36.3 med 71.3 max 129.5 | motion 1750 ms, shown int 16.7/33.4 max 66.6 || fr 453 | int 16.7/33.4 | cpu 1.7/2.9 gpu 18.4/26.7 | gl/frame draw 19.6 uni 65.8 buf 0+0 0KB tex 0+0 0KB rp 1 err 0 gp 0/19.7 dj 0 fbs 0 isEn 22.6 pp 0 sp 0 fb 15 prog 17.9 wait 0
+renderer: ANGLE metal, chosen by platform; drawn by: ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)
+[glide_perf] Chrome/159.0.8154.113; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 2; sync 1
+br-ship-b4 king: WAIT first 21.2 med 84.4 max 181.1 | motion 1783.3 ms, shown int 33.3/66.7 max 166.6 || fr 360 | int 33.3/66.7 | cpu 2.1/3.4 gpu 21.6/63.2 | gl/frame draw 18.8 uni 62.9 buf 0+0 0KB tex 0+0 0KB rp 1 err 0 gp 0/18.7 dj 0 fbs 0 isEn 21.4 pp 0 sp 0 fb 14.3 prog 17.1 wait 0
+renderer: ANGLE metal, chosen by platform; drawn by: ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)
+[glide_perf] Chrome/159.0.8154.113; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 2; sync 1
+br-ship-a5 king: WAIT first 18.2 med 45.2 max 142.6 | motion 1783.3 ms, shown int 16.8/33.4 max 50.1 || fr 429 | int 16.8/33.4 | cpu 1.8/3.1 gpu 20.4/29.1 | gl/frame draw 18.9 uni 62.9 buf 0+0 0KB tex 0+0 0KB rp 1 err 0 gp 0/18.9 dj 0 fbs 0 isEn 21.6 pp 0 sp 0 fb 14.4 prog 17.2 wait 0
+renderer: ANGLE metal, chosen by platform; drawn by: ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)
+[glide_perf] Chrome/159.0.8154.113; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 2; sync 1
+br-ship-h5 king: WAIT first 222 med 56 max 134.8 | motion 1766.6 ms, shown int 16.7/33.4 max 66.7 || fr 462 | int 16.7/33.4 | cpu 1.3/2.6 gpu 18/26.3 | gl/frame draw 19.8 uni 66.3 buf 0+0 0KB tex 0+0 0KB rp 1 err 0 gp 0/20 dj 0 fbs 0 isEn 23 pp 0 sp 0 fb 15.1 prog 18 wait 0
+renderer: ANGLE metal, chosen by platform; drawn by: ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)
+[glide_perf] Chrome/159.0.8154.113; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 2; sync 1
+br-ship-b5 king: WAIT first 188.4 med 62.5 max 98.4 | motion 1766.7 ms, shown int 16.7/33.4 max 50.1 || fr 433 | int 16.8/33.4 | cpu 1.7/3.3 gpu 20.2/29 | gl/frame draw 19.2 uni 64.4 buf 0+0 0KB tex 0+0 0KB rp 1 err 0 gp 0/19.2 dj 0 fbs 0 isEn 22 pp 0 sp 0 fb 14.6 prog 17.5 wait 0
+[first_visit] drawn by: ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)
+[first_visit] pair 1 A: first picture 550, Play ready 2985 (main thread free 2985, longest task in the 1634 ms after it 0 ms) | carried draws: lean 0, full 1 | ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)
+[first_visit] pair 1 B: first picture 609, Play ready 3174 (main thread free 3174, longest task in the 1633 ms after it 0 ms) | carried draws: lean 0, full 2 | ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)
+[first_visit] pair 2 B: first picture 434, Play ready 2568 (main thread free 2568, longest task in the 1637 ms after it 0 ms) | carried draws: lean 0, full 2 | ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)
+[first_visit] pair 2 A: first picture 421, Play ready 2869 (main thread free 2869, longest task in the 1578 ms after it 0 ms) | carried draws: lean 0, full 1 | ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)
+[first_visit] pair 3 A: first picture 600, Play ready 2727 (main thread free 2727, longest task in the 1613 ms after it 0 ms) | carried draws: lean 0, full 2 | ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)
+[first_visit] pair 3 B: first picture 441, Play ready 2831 (main thread free 2831, longest task in the 1580 ms after it 0 ms) | carried draws: lean 0, full 1 | ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)
+[first_visit] pair 4 B: first picture 465, Play ready 2543 (main thread free 2543, longest task in the 1606 ms after it 0 ms) | carried draws: lean 0, full 2 | ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)
+[first_visit] pair 4 A: first picture 404, Play ready 2849 (main thread free 2849, longest task in the 1580 ms after it 0 ms) | carried draws: lean 0, full 1 | ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)
+[first_visit] pair 5 A: first picture 462, Play ready 2721 (main thread free 2721, longest task in the 1579 ms after it 0 ms) | carried draws: lean 0, full 1 | ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)
+[first_visit] pair 5 B: first picture 414, Play ready 2505 (main thread free 2505, longest task in the 1572 ms after it 0 ms) | carried draws: lean 0, full 1 | ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)
+[first_visit] pair 6 B: first picture 400, Play ready 2549 (main thread free 2549, longest task in the 1613 ms after it 0 ms) | carried draws: lean 0, full 1 | ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)
+[first_visit] pair 6 A: first picture 509, Play ready 2626 (main thread free 2626, longest task in the 1605 ms after it 0 ms) | carried draws: lean 0, full 1 | ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)
+[first_visit] paired differences (A minus B), ms: -189 301 -104 306 216 77
+[first_visit] Play ready medians over 6 pairs: A 2788 ms, B 2558.5 ms (8.2 % of A)
+[first_visit] B against A: median paired difference 146.5 ms, B wins 4 of 6 pairs (the gate: at least 500 ms and 5 of 6): FAIL
+~/Code/complex-map-workbench
+# end 2026-12-25 02:41:43 rc 0 [AC Power, 100%; charged]

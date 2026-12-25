@@ -1,0 +1,33 @@
+$ cd ~/Code/complex-map-workbench
+$ git fetch origin claude/rest-front-3497
+$ git worktree add --detach ../g-bk d4445f44ef0e119d6998ac93b7c849af1773a017
+$ cd ../g-bk && npm ci
+$ node ci/browser.js --only '^steps_rest_front_cmd\.js$' > rowBK.txt 2>&1; echo "suite exit $?" >> rowBK.txt
+$ cp .ci/browser/steps_rest_front_cmd.js.json rowBK_info.json
+# start 2026-12-25 02:21:56 [AC Power, 100%; charged]
+From https://github.com/Alarion239/complex-map-workbench
+ * branch                claude/rest-front-3497 -> FETCH_HEAD
+Preparing worktree (detached HEAD d4445f44e)
+HEAD is now at d4445f44e steps_rest_front: the shown plane's job found by the drawn mesh's content key; the kept job's comment names its resumption
+npm warn deprecated eslint@9.39.5: This version is no longer supported. Please see https://eslint.org/version-support for other options.
+
+> prepare
+> node tools/join_src.js
+
+
+added 92 packages, and audited 93 packages in 813ms
+
+24 packages are looking for funding
+  run `npm fund` for details
+
+1 critical severity vulnerability
+
+To address all issues, run:
+  npm audit fix
+
+Run `npm audit` for details.
+npm warn install-scripts 1 package has install scripts not yet covered by allowScripts:
+npm warn install-scripts   esbuild@0.28.2 (postinstall: node install.js)
+npm warn install-scripts
+npm warn install-scripts Run `npm install-scripts ls` to review, or `npm install-scripts approve <pkg>` to allow.
+# end 2026-12-25 02:23:27 rc 0 [AC Power, 100%; charged]

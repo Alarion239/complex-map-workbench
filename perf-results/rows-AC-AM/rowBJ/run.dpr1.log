@@ -1,0 +1,13 @@
+renderer: ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)
+sqrt dpr 1: canvas {"samples":4,"antialias":true,"stencil":true,"premultipliedAlpha":true}
+sqrt.dpr1.default: keyed true, copies 3, alpha 0.5, depth by landCarryZ, by cover true; blend: 54403 px where the copy shows, 9 over 2 levels from the mean, 0 over 24, max 2.5; interior: 50169 px, 7 over 2, 0 over 24, max 2.5 at [[329,373,2.5],[323,392,2.5],[617,429,2.5],[619,433,2.5],[627,435,2.5],[661,455,2.5]]; held frame 16.1 ms
+sqrt dpr 1: crop at (450, 450) device px, 120×90, ×4: without cover | by cover | clipShow
+sqrt.dpr1.copyDepthFull: keyed true, copies 3, alpha 0.5, depth by landCarry, by cover true; blend: 54403 px where the copy shows, 1 over 2 levels from the mean, 0 over 24, max 2.5; interior: 50169 px, 1 over 2, 0 over 24, max 2.5 at [[323,392,2.5]]; held frame 16.2 ms; flat against default: 0 px apart, 0 over 8 levels, max 0
+cbrt dpr 1: canvas {"samples":4,"antialias":true,"stencil":true,"premultipliedAlpha":true}
+cbrt.dpr1.default: keyed true, copies 5, alpha 0.5, depth by landCarryZ, by cover true; blend: 65978 px where the copy shows, 7 over 2 levels from the mean, 0 over 24, max 2.5; interior: 59747 px, 3 over 2, 0 over 24, max 2.5 at [[308,402,2.5],[324,404,2.5],[372,408,2.5]]; held frame 14.6 ms
+cbrt dpr 1: crop at (600, 300) device px, 120×90, ×4: without cover | by cover | clipShow
+cbrt.dpr1.copyDepthFull: keyed true, copies 5, alpha 0.5, depth by landCarry, by cover true; blend: 65978 px where the copy shows, 4 over 2 levels from the mean, 0 over 24, max 2.5; interior: 59747 px, 3 over 2, 0 over 24, max 2.5 at [[308,402,2.5],[324,404,2.5],[372,408,2.5]]; held frame 13.8 ms; flat against default: 0 px apart, 0 over 8 levels, max 0
+cubic_sqrt dpr 1: canvas {"samples":4,"antialias":true,"stencil":true,"premultipliedAlpha":true}
+cubic_sqrt.dpr1.default: keyed false, copies 3, alpha 0.5, depth by landCarryZ, by cover true; blend: 54394 px where the copy shows, 9 over 2 levels from the mean, 0 over 24, max 2.5; interior: 50161 px, 7 over 2, 0 over 24, max 2.5 at [[329,373,2.5],[323,392,2.5],[617,429,2.5],[619,433,2.5],[627,435,2.5],[661,455,2.5]]; held frame 16.6 ms
+cubic_sqrt dpr 1: crop at (450, 450) device px, 120×90, ×4: without cover | by cover | clipShow
+cubic_sqrt.dpr1.copyDepthFull: keyed false, copies 3, alpha 0.5, depth by landCarry, by cover true; blend: 54394 px where the copy shows, 1 over 2 levels from the mean, 0 over 24, max 2.5; interior: 50161 px, 1 over 2, 0 over 24, max 2.5 at [[323,392,2.5]]; held frame 16.9 ms; flat against default: 0 px apart, 0 over 8 levels, max 0

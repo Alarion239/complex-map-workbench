@@ -1,0 +1,120 @@
+{
+ "file": "steps_sphere_carried_mac_cmd.js",
+ "ms": 61355,
+ "out": {
+  "pass": true,
+  "info": {
+   "rows": [
+    {
+     "dpr": 1,
+     "scene": "√",
+     "path": "mesh",
+     "copies": 1,
+     "drawn": {
+      "on": 6,
+      "off": 0,
+      "scissor": 6
+     },
+     "on": {
+      "median": 5.3,
+      "p95": 72.2
+     },
+     "off": {
+      "median": 5.2,
+      "p95": 48.9
+     },
+     "scissor": {
+      "median": 5.3,
+      "p95": 20.5
+     },
+     "n": 30,
+     "cost": 0.1,
+     "vertex": 0.1,
+     "vertexShare": 1
+    },
+    {
+     "dpr": 1,
+     "scene": "∛",
+     "path": "mesh",
+     "copies": 2,
+     "drawn": {
+      "on": 12,
+      "off": 0,
+      "scissor": 12
+     },
+     "on": {
+      "median": 5.9,
+      "p95": 8.9
+     },
+     "off": {
+      "median": 5.8,
+      "p95": 7.7
+     },
+     "scissor": {
+      "median": 5.6,
+      "p95": 7.8
+     },
+     "n": 30,
+     "cost": 0.1,
+     "vertex": -0.2,
+     "vertexShare": -2
+    },
+    {
+     "dpr": 2,
+     "scene": "√",
+     "path": "mesh",
+     "copies": 1,
+     "drawn": {
+      "on": 7,
+      "off": 0,
+      "scissor": 6
+     },
+     "on": {
+      "median": 17.1,
+      "p95": 19.9
+     },
+     "off": {
+      "median": 17.1,
+      "p95": 20
+     },
+     "scissor": {
+      "median": 17,
+      "p95": 20.3
+     },
+     "n": 30,
+     "cost": 0,
+     "vertex": -0.1,
+     "vertexShare": null
+    },
+    {
+     "dpr": 2,
+     "scene": "∛",
+     "path": "mesh",
+     "copies": 2,
+     "drawn": {
+      "on": 14,
+      "off": 0,
+      "scissor": 12
+     },
+     "on": {
+      "median": 18.8,
+      "p95": 66.5
+     },
+     "off": {
+      "median": 18.9,
+      "p95": 25.6
+     },
+     "scissor": {
+      "median": 18.9,
+      "p95": 68.5
+     },
+     "n": 30,
+     "cost": -0.1,
+     "vertex": 0,
+     "vertexShare": null
+    }
+   ],
+   "drawnBy": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+  }
+ }
+}
