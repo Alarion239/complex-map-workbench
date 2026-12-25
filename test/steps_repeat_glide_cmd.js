@@ -25,6 +25,12 @@
 // - the carried colour: Everywhere, the frame at BITE_X copies colours each point by where its member lands on plane 1,
 //   colour(R³(z)), not by its own w: at most SAME_MAX_SHARE of its samples are within PAPER_TOL of the parked plane's
 //   colour at the same point (colour(w)), where a frame coloured by w would match at all of them.
+// - a REPT draw no pane shows (#4134): held at each glide frame of STRAY_US on the Plane, Everywhere, plane 1's frame at
+//   rest drawn by the inverse pass into a frame no pane shows, from a timer, as the steps view's warm job draws it
+//   (__cmwRestWarmDraw), at a tile bound no accumulation target has yet (__cmwRept({ tiles })), so its REPT draw answers
+//   pending (control). The frame it asks for draws the glide's frame whole: the pane's status is not pending within
+//   STRAY_MS of the draw, with no frame asked for by the suite (must-fail: the pane's status took the draw's pending
+//   flag and no frame came to clear it);
 // A glide's frame is read where the glide's camera draws each point (__cmwSteps().glide.view), a plane at rest where its
 // own view does. Every plane is read with the shapes' strokes hidden: the fill alone.
 // A command file for a CDP daemon (test/cdp_kit README). Prints {pass, fails, info}.
@@ -54,6 +60,9 @@ const SAME_MAX_SHARE = 0.5;   // most samples a glide's frame, Everywhere, may s
 const MIN_EACH = 20;       // the least samples the reference predicts coloured, and empty
 const HATCH_SPREAD = 3, HATCH_LO = 100, HATCH_HI = 130;   // the grey no-value hatch (#1444's measure)
 const SETTLE = 60000, LIST_MAX = 8;
+// (the glide frames held for the draw no pane shows, the tile bound of the first (root solves; each next one more, a
+// new target), and how long the pane's frame after it may take to draw and report)
+const STRAY_US = [0.525, 0.55, 0.575], STRAY_SOLVES = 2 ** 26, STRAY_MS = 6000;
 await view(VIEW_W, VIEW_H, false, false);
 const ready = () => settled({ max: SETTLE, until: 'typeof __cmwExample === "function" && typeof __cmwSteps === "function" && !!window.GLR' });
 // the left pane at rail position x (a glide's frame there): its record's u reaches x
@@ -118,6 +127,22 @@ const hatchCount = () => ev(`(() => {
       }
     }
   }
+  // (a REPT draw no pane shows, between the pane's frames)
+  await ev("__cmwSteps({ surf: 'plane', scope: 'all', go: 0, now: true }); 1");
+  await settled({ max: SETTLE, until: '!__cmwSteps().moving' });
+  const strays = info.stray = [];
+  for (const [k, u] of STRAY_US.entries()) {
+    await ev(`__cmwRept({ tiles: ${STRAY_SOLVES + k} }); 1`);
+    const came = await at(u), before = await ev("__cmwPaneStatus('L')");
+    await ev('__cmwRestWarmDraw(1)');
+    await settled({ only: true, max: SETTLE, until: '!!window.__cmwRestWarmDrew' });
+    const d = await ev('window.__cmwRestWarmDrew');
+    const r = await settled({ only: true, max: STRAY_MS, until: `(() => { const s = __cmwPaneStatus('L'); return !!s && s.t > ${d ? d.t : 0} && !s.pending; })()` });
+    strays.push({ u, came, before: before && before.pending, drew: d, ok: r.ok, ms: r.ms, after: await ev("(() => { const s = __cmwPaneStatus('L'); return s && { pending: s.pending, rept: s.rept, t: s.t }; })()") });
+  }
+  await ev('__cmwRept({ tiles: 0 }); 1');
+  ok('control: at each glide frame held, the pane is drawn and not pending, and plane 1\'s frame at rest, drawn where no pane shows it, answers pending', strays.every((x) => x.came && x.before === false && x.drew && !x.drew.drawn && x.drew.pending), strays);
+  ok(`the Plane, Everywhere: after a REPT draw no pane shows, the pane held at a glide frame is not pending within ${STRAY_MS} ms, with no frame asked for`, strays.every((x) => x.ok), strays);
 }
 
 // ---- coverage and the arrival, on the box scene (BITE)
