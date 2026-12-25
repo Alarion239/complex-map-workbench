@@ -1188,7 +1188,8 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
   const reptAccs = new Map();     // signature -> {w, h, A: {tex, fbo}, B, phase, next, tilesA, tilesB, q}
   let reptTileSolves = 0, reptFastNodes = 0, reptHoldB = false, ctxGen = 0;
   // a REPT draw answered 'pending' since the last GLR.reptPendingTake (a pane's frame begins and ends several GL frames,
-  // and each begin clears frameStatus().pending: the pane's status takes this once a frame)
+  // and each begin clears frameStatus().pending: the left pane's frame takes this at its start, dropping what draws
+  // outside it raised, and its status takes it once the frame is drawn)
   let reptPendFlag = false;
   // the tiles of the second pass a pending REPT draw has done and has in all ({ done, total }), taken with the flag; null
   // while its second pass's tiles are not known yet (the first pass, the queries)
@@ -1891,7 +1892,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     carryStandGap: () => { const P = program('landCarryNrm'); return carryStand && P ? gl.getUniform(P.p, L_(P, 'uGap')) : null; },
     // (walls tests) the landscape's grid and refinement read back; the far ring's uGap per draw (gapWatch); the carried
     // normals pass's jump bits (landCarryBits, landNrmBits)
-    landMesh: lwMesh, landRefine: lwRefine, landHeld: lwHeld, _gapWatch: gapWatch, landCarryBits: lwCarryBits, carryStrip: drawCarryStrip, landNrmBits: lwNrmBits,
+    landMesh: lwMesh, landRefine: lwRefine, landHeld: lwHeld, _gapWatch: gapWatch, landCarryBits: lwCarryBits, mapCacheKeys, carryStrip: drawCarryStrip, landNrmBits: lwNrmBits,
     // (test/steps_far_early_cmd.js) the far leaves' programs in their late form (01-state-glsl-far-test.js)
     _farLate: farLateTest,
     // (test/steps_land_copy_cull_cmd.js) the copies' cull of the last carried frame, its flags read back and recomputed
