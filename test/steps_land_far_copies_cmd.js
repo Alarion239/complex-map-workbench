@@ -46,10 +46,12 @@ const open = async (f) => {
   await wordsOff();
 };
 // the frame parked at x with the far rings' switches (cover: svLandFar's; lw: GLR._lw), kept as tag -> its far rings
+const ST = `(() => { const r = window.__cmwLandRf ? __cmwLandRf() : null, c = __cmwLandCarry(), g = __cmwPaneStatus('L'), q = __cmwLandPoleState(); return { t: Date.now(), rf: r && { passes: r.passes, pending: r.pending, grids: r.grids }, far: c && c.far ? c.far.map((p) => [...p]) : null, polar: c && c.polar ? c.polar.map((p) => [...p].map((v) => +(+v).toFixed(4))) : null, copies: c && c.copies, sheets: c && c.sheets, refined: c && c.refined, jump: c && c.jump, step: c && c.step, cells: c && c.cells, patchN: c && c.patchN, seamFar: c && c.seamFar, cull: c && c.cull, st: g, poles: { pending: q.pending, pool: q.pool.length }, idle: __cmwSvIdle(), stage: __cmwSteps().stage, glide: __cmwSteps().glide, layerN: __cmwSteps().layerN, resolved: __cmwSteps().resolved }; })()`;
 const at = async (x, cover, lw, tag) => {
   await ev(`GLR._lw = ${JSON.stringify(lw)}; __cmwSteps({ farCover: ${cover}, x: ${x} }); 1`);
   await settled({ max: WAIT, until: `Math.abs(__cmwSteps().x - ${x}) < 1e-9 && GLR.pendingLinks === 0 && ${UNHELD} && ${DRAWN}` });
   await grab(tag);
+  (globalThis.__dbg || (globalThis.__dbg = [])).push({ x, cover, tag, s: await ev(ST) });
   return ev('(() => { const c = __cmwLandCarry(); return c ? c.far.map((p) => ({ ring: [...p] })) : null; })()');
 };
 const mean = async (a, b) => { const d = await compare(a, b); return d ? +d.mean.toFixed(3) : null; };
@@ -85,6 +87,20 @@ for (const [tag, f] of [['x1', 1], ['x1/4', 0.25]]) {
     const d = await compare('a', 'c');
     info[`${tag} u ${x}`] = d && { frac: d.frac, max: d.max, mean: d.mean };
     ok(`${tag} u ${x}: the frame is the control's, not a pixel apart`, !!d && d.max === 0, d);
+    info[`${tag} u ${x} dbg`] = globalThis.__dbg.slice(-2);
+    if (!d || d.max !== 0) {
+      const OUT = '/tmp/claude-0/s/156688104432/scratchpad/4089/png';
+      fs.mkdirSync(OUT, { recursive: true });
+      const stamp = Date.now() + '-' + tag.replace('/', '_') + '-' + x;
+      info[`${tag} u ${x} after`] = await ev(ST);
+      for (const k of ['a', 'c']) {
+        const b64 = await ev(`(() => { const P = __heldPx[${JSON.stringify(k)}], c = document.getElementById('canvasL'), cv = document.createElement('canvas'); cv.width = c.width; cv.height = c.height; cv.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(P), c.width, c.height), 0, 0); return cv.toDataURL('image/png').split(',')[1]; })()`, 120000);
+        fs.writeFileSync(`${OUT}/${stamp}-${k}.png`, Buffer.from(b64, 'base64'));
+      }
+      await grab('n'); const dn = await compare('a', 'n'), dc = await compare('c', 'n');
+      info[`${tag} u ${x} regrab`] = { aVsNow: dn && { apart: dn.apart, max: dn.max }, cVsNow: dc && { apart: dc.apart, max: dc.max } };
+      fs.writeFileSync(`${OUT}/${stamp}-state.json`, JSON.stringify({ log: globalThis.__dbg.slice(-2), d, after: info[`${tag} u ${x} after`], regrab: info[`${tag} u ${x} regrab`] }, null, 1));
+    }
   }
   if (f === 1) {
     await at(FRINGE_X1, true, {}, 'a');
