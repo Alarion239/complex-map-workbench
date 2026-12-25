@@ -11,12 +11,12 @@
   //    for its colour and coverage ixSC; ixR* the same of the runner-up, the candidate next in that order;
   //  - IX_FADE_DK(dk) (ixDK, ixDKTail): no early stop before the smallest start key;
   //  - IX_FADE_INIT and IX_FADE_MIX (main): the start front reset, and the composite C mixed by uFadeS with the start
-  //    colour: the front's colour over the runner-up's at the front's weight (InvPatterns.frontWeight), each packed as an
-  //    entry's. That weight is the front's coverage over U times its key share: the pair ordered by ixTieWins, d the
-  //    first's start key less the second's, the first takes clamp(0.5 - d / fwidth(d)), so where the two keys cross the
-  //    front's switch from one preimage to the other is blended over about a pixel; where fwidth(d) is within
-  //    the tie band (keys equal over the quad) the front takes all. With no runner-up the front's colour is the start
-  //    colour. fwidth is taken for every pixel of a frame with fading poles (uniform control flow)
+  //    colour: the front's colour over the runner-up's at the front's weight (InvPatterns.frontWeight), each packed as
+  //    an entry's by one ixCarryColKept call. That weight is the front's coverage over U times its key share: the pair
+  //    ordered by ixTieWins, d the first's start key less the second's, the first takes clamp(0.5 - d / fwidth(d)), so
+  //    where the two keys cross the front's switch from one preimage to the other is blended over about a pixel; where
+  //    fwidth(d) is within the tie band (keys equal over the quad) the front takes all. With no runner-up the front's
+  //    colour is the start colour. fwidth is taken for every pixel of a frame with fading poles (uniform control flow)
   const INV_FADE = `#ifdef IX_CARRY
 uniform int uSingF; uniform float uFadeS;
 float ixDSx; float ixSD; float ixSDm; vec2 ixST; vec2 ixSZ; bool ixSF; vec2 ixSdX; vec2 ixSdY; float ixSC;
