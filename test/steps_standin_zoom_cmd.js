@@ -45,7 +45,8 @@
 //   no other leaf waits to be seen (pane.cut 0);
 // - each finer mesh's pane pass is published twice: once no leaf it has left lies over 2 CSS px from its chord (t2,
 //   02-gpu-regions.js's SM_LINK_PANE_MID_DEV), within MID_WORK evaluations, and at its end (t1), within T21_WORK more
-//   and, in each run, T12_GROSS ms of the job (info.t12: those ms, against T12_MAX); after a zoom, the first frame
+//   and, in each run, T12_GROSS ms of the job (info.t12: those ms, against T12_MAX), judged where the case's guard reads
+//   it quiet from the go to t1, else listed in noCheck with the ms and the loads (guardGo, guardRead); after a zoom, the first frame
 //   that draws t2 shows no paper and no wedge, and the frame at t1 is off no more than it;
 // - at rest (zoom 1), the linked frame is the one a page that never held its links draws: the same bytes (FULL's hash),
 //   the links' stand-in leaving nothing behind;
@@ -57,7 +58,7 @@
 // ci/browser_suites.js adds to the run) with no collection in them (a heap drop of GC_MB MB or more): the longest after a
 // job's first COLD slices, how many of those are past SLICE_CAP ms (twice SM_SLICE), and the cold ones' longest apart;
 // the other jobs' longest; the collections; the 1-min load at the run's start (after waiting up to QUIET_MS for it to
-// fall under ci/perf_busy.js's defaultLoadMax, quietWait) and its peak, the largest sample up to its end. A change to the meshes is judged by them paired
+// fall under ci/perf_busy.js's defaultLoadMax, quietWait) and its peak, the largest sample up to its end (runLoad). A change to the meshes is judged by them paired
 // against the change undone, outside the suite (#3861: the median longest within 2 ms, and no more past SLICE_CAP); a
 // cap on the slices alone is #3883's, the stalls inside a single step of the mesher that llvmpipe's threads bring.
 // info: the frame right after the zoom, the old mesh's, with its share off (the old mesh stands in until the new view's
@@ -90,6 +91,19 @@ const os = process.mainModule.require('os'), BUSY = process.mainModule.require(p
 const LOAD_MAX = BUSY.defaultLoadMax(os.cpus().length);
 const load0 = (await BUSY.quietWait({ limit: LOAD_MAX, maxWaitMs: QUIET_MS, pollMs: 1000,
   sleep: (ms) => new Promise((r) => setTimeout(r, ms)), log: () => {} })).after;
+const runLoad = BUSY.watchLoad({ from: load0 });
+// (the gross rows' guard over a case's section, from the go to t1 (#4084): guardGo waits up to CASE_QUIET_MS for the
+// 1-min load to fall under LOAD_MAX and starts the section (quietWait), guardRead reads its peak at the row (sectionLoad,
+// sampled every second); the row is judged where both are under LOAD_MAX. #4098's guardWait and sectionGuard take
+// these two places)
+const CASE_QUIET_MS = 20000;
+const guardGo = async () => (await BUSY.quietWait({ limit: LOAD_MAX, maxWaitMs: CASE_QUIET_MS, pollMs: 1000,
+  sleep: (ms) => new Promise((r) => setTimeout(r, ms)), log: () => {} })).after;
+const guardRead = (start) => {
+  const loads = [+start.toFixed(2), +BUSY.sectionLoad().toFixed(2)];
+  return { quiet: loads.every((x) => x < LOAD_MAX), loads,
+    why: `the 1-min load over the case, from the go to t1, read ${loads.join(' at its start and ')} at its peak, judged under ${LOAD_MAX}` };
+};
 // (the cases: size, pane, touch, zooms)
 const CASES = [['desk', 1200, 800, false, [1, 1.5, 2, 'pan']], ['phone', 390, 844, true, [1, 1.5, 2]]];
 // (the bars: the share of the pane off, by size, zoom and device pixel ratio; each from 6 runs, all six the same share (SD 0),
@@ -140,7 +154,7 @@ const T12_CAP = 700, T12_MAX = { desk: { 1.5: { 2: 1686 }, 2: { 2: 1684 } } };
 // quiet runs of #3861's head on integration cf6e2a440, + 75, rounded down to 5 ms (rvC's rule). Host-inflated (#3943:
 // that host read the desk's dpr 2 cells two to three times slower than a day before), it is derived again by the same
 // rule, downward, at the first gate whose host is quiet; a raise a change causes names its issue. Judged on llvmpipe
-// with the load at the run's start under LOAD_MAX. It sees a pass whose slices wait longer than they did, which its
+// with the load under LOAD_MAX over the case's section, from the go to t1 (guardRead). It sees a pass whose slices wait longer than they did, which its
 // evaluations (T21_WORK) do not. Desk pan at dpr 2 from 8 quiet runs, a later one over the 6 runs' bar, 871 ms: #3943)
 const T12_GROSS = { desk: { 1: { 1: 570, 2: 840 }, 1.5: { 1: 680, 2: 3270 }, 2: { 1: 720, 2: 3190 }, pan: { 1: 555, 2: 945 } },
   phone: { 1: { 1: 355, 2: 450 }, 1.5: { 1: 395, 2: 730 }, 2: { 1: 560, 2: 650 } } };
@@ -341,6 +355,7 @@ for (const [size, w, h, mobile, zooms] of CASES) for (const zf of zooms) {
       + 'with no key saturates at SphereMesh.kOf of the alpha (smKMax)', KSCOPE.every((c, i) => info.kScope[i] === c[4]),
     { want: KSCOPE.map((c) => c[4]), got: info.kScope });
   }
+  const go0 = await guardGo();
   await ev('(GLR.holdLinks(true), 1)');
   await ev('__cmwSteps({ go: __cmwSteps().planes.length - 1, now: true }), 1');
   const up = await settled({ max: 180000, until: FINE_UP, only: true });
@@ -442,11 +457,12 @@ for (const [size, w, h, mobile, zooms] of CASES) for (const zf of zooms) {
   // (T12_CAP and T12_MAX: the anchored pairs' quiet-host condition, info here: the pairs judge the head)
   R.t12 = { ms: finals.map((m) => (m.midMs != null ? m.settleMs - m.midMs : null)), max: tb, gross: T12_GROSS[size][zf][dk] };
   const grossRow = `${name}: the pass ends at most ${R.t12.gross} ms after its t2 publication, in this run (dpr ${dpr})`;
-  if (JUDGED && load0 <= LOAD_MAX) ok(grossRow, R.t12.ms.length > 0 && R.t12.ms.every((x) => x != null && x <= R.t12.gross), R.t12);
+  const g = guardRead(go0);
+  R.t12.loads = g.loads;
+  if (JUDGED && g.quiet) ok(grossRow, R.t12.ms.length > 0 && R.t12.ms.every((x) => x != null && x <= R.t12.gross), R.t12);
   else {
-    const why = JUDGED ? `the load at the run's start, ${load0.toFixed(2)}, is over ${LOAD_MAX}`
-      : `the numbers are llvmpipe's, the pane draws with ${DRAWN_BY}`;
-    noCheck.push(`${grossRow}: ${why}`);
+    const why = JUDGED ? g.why : `the numbers are llvmpipe's, the pane draws with ${DRAWN_BY}`;
+    noCheck.push(`${grossRow}: ${why}; it read ${JSON.stringify(R.t12.ms)} ms`);
   }
   // (the bound, sampled densely apart from the pass's own measure: the finer mesh kept after its pass, __cmwSmChords)
   R.chords = await ev(`typeof __cmwSmChords === 'function' ? __cmwSmChords('^__svAll\\\\|') : []`);
@@ -481,7 +497,8 @@ for (const [size, w, h, mobile, zooms] of CASES) for (const zf of zooms) {
 }
 // (the pump's slices over 6 ms, pooled over the run, those with a collection in them told apart, and a job's first COLD
 // slices apart)
-const load1 = BUSY.sectionLoad();
+const load1 = runLoad.sample();
+runLoad.stop();
 const gc = (x) => x.length >= 5 && x[3] - x[4] >= GC_MB, finer = (x) => /\+$/.test(x[5] || ''), cold = (x) => x[1] <= COLD;
 const warm = longs.filter((x) => !gc(x) && finer(x) && !cold(x));
 info.slices = { n: pump.n, long: longs.length, collections: longs.filter(gc).length, longestPlain: Math.max(0, ...warm.map((x) => x[0])),
