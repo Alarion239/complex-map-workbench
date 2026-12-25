@@ -219,6 +219,12 @@
     f.alphas.push(a);
     requestRender('L');
   }
+  // the fades of the steps view's frame on pane (svRenderMoving), once its colour, grid and outlines are drawn and
+  // before its points: a table taken in (glideRevFade) and the deeper mesh's swap (smDeepFadeFrame, 02-sm-deep.js)
+  function svPaneFades(pane) {
+    glideRevFade(pane);
+    smDeepFadeFrame(pane);
+  }
   // canvas cv (svCanvas's, the pane's size in device pixels) drawn over the pane at opacity alpha: the frame a table
   // replaces faded over its (glideRevFade), and plane b's picture over plane a's in the steps view's jump (svJump)
   function svFadeOver(pane, cv, alpha) {
