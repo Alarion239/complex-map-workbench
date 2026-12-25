@@ -1062,7 +1062,7 @@
     // (the carried surface's program uniforms that need no chain, landCarry's and its stand-in's: c the carry, sb the box of plane s it
     // draws, info the chain info carryStep reads: of the program drawing it, or the current chain's for the stand-in)
     // (how the carried draws end at the box's sides, uClipCov in LAND_FS's carry forms: 1 in the relief at opacity 1 on
-    // a canvas with a stencil, where a fragment's cover by the box is its alpha and alpha to coverage draws it in that
+    // a canvas with a stencil (carryCover), where a fragment's cover by the box is its alpha and alpha to coverage draws it in that
     // share of the pixel's samples, each kept or not by its own depth, as the surface at rest's own edge is drawn; the
     // stencil's bit 7 (carryMark) marks those samples, and carryOpaqueA sets their alpha to 1 after the relief, as the
     // canvas is premultiplied. The fading copies, when the relief drew by cover and they have a depth pass: 1 in it,
@@ -1072,9 +1072,9 @@
     // 0, a fragment kept or dropped, in the front surface's pass over the peeled layers at opacity below 1 (a blended
     // edge over a part of the surface drawn after it would leave the background showing), the peeled layers' own, the
     // other depth passes, the faint copies (no depth pass), and on a canvas with no stencil.
-    // info.stencil, info.clipCover: the canvas's stencil and whether the relief drew by cover, for the tests. A test's
-    // _lw.noClipCov: 0 throughout; _lw.clipShow: 2 in the relief and the fading copies, the fragments the box covers in
-    // part)
+    // info.stencil, info.clipCover, info.opaqueRect: the canvas's stencil, whether the relief drew by cover, and the
+    // alpha pass's rect (carryOpaqueA), for the tests. A test's _lw.noClipCov: 0 throughout; _lw.clipShow: 2 in the
+    // relief and the fading copies, the fragments the box covers in part)
     let clipCov = 0;
     const carryUniforms = (P, c, sb, info) => {
       common(P);
@@ -1221,7 +1221,7 @@
         const faint = under(COPY_FAINT_ALPHA, dbg.copyFaintAlpha), coarse = faint || under(COPY_COARSE_ALPHA, dbg.copyCoarseAlpha);
         // (the cull tests the copies drawn: those at copyAlphaMin or more, on the grids they are drawn on)
         if (!copyCull) { copyCull = true; info.cull = cullFrame(copies, (cp) => (alphaOf(cp) >= aMin ? alphaOf(cp) : 0), (cp, i, part) => copyGrids(cp, i, part, coarse && alphaOf(cp) < 1), [box.x0, box.y0, BW, BH], aspect); }
-        const Qa = lay === LAY0 && canvasStencil() && !dbg.noClipCov && !dbg.clipShow ? program('landOpaqueA') : null;
+        const Qa = lay === LAY0 && carryCover() && !dbg.noClipCov && !dbg.clipShow ? program('landOpaqueA') : null;
         clipCov = dbg.clipShow ? 2 : Qa ? 1 : 0;
         info.stencil = canvasStencil(); info.clipCover = !!Qa;
         if (Qa) { carryMark = 0x80; gl.stencilMask(0xff); gl.clearStencil(0); gl.clear(gl.STENCIL_BUFFER_BIT); gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE); }
@@ -1230,7 +1230,7 @@
         u1i(Pc, 'uN', hd.N);
         // (the principal surface's patches a little behind its box's cells, so a patch shows only where they leave a hole)
         patched(() => { refOn(hd, hd.N); gl.drawArrays(gl.TRIANGLES, 0, 6 * (hd.N - 1) * (hd.N - 1)); drawRefined(hd); }, pp, farPatches, 2 * po, 8 * po, () => drawFarRings(Pc, st, farPatches, drawPatch, dbg));
-        if (Qa) { gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE); carryOpaqueA(Qa); carryMark = 0; }
+        if (Qa) { gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE); info.opaqueRect = carryOpaqueA(Qa, MVP, aspect, H); carryMark = 0; }
         clipCov = 0;
         // (the translucent copies, over the principal surface; info.copyAlpha: the least alpha drawn, for the tests.
         // The depth pass draws with the depth-only program once it has linked (warmed with the Landscape's static

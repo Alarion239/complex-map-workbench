@@ -25,6 +25,9 @@
 //   pass finds every sample the relief covered);
 // - the canvas has a stencil (the alpha pass finds the samples by it), and the relief draws by cover at opacity 1
 //   alone.
+// - the alpha pass's scissor is exact (x1, opacity 1): the carried frames held at each of SCISSOR_XS, the alpha pass
+//   scissored to the box's projection (info.opaqueRect, a rect inside the frame) and over the whole frame
+//   (_lw.opaqueFull), differ in 0 pixels (every channel, alpha included).
 // And on the copies glide (√ then log, Im heights, 1 -> 2 at s 300, lines, paths and strokes off), the carried frame
 // held at COPY_X, where its copies fade in, drawn blended over the relief after the alpha pass: a control (the copies
 // fade, the relief draws by cover), and a translucent copy keeps its alpha: away from the box's sides the frame by
@@ -41,6 +44,9 @@ const BAND_MIN = 1000;              // px on the outline, at the least (the cont
 const EDGE_T = 32;                  // levels (a channel) two frames' pixels may differ by on the outline
 const EDGE_MIN = 500;               // the staircase's count at the least (the control)
 const MEAN_FRAC = 0.9;              // the share of the outline's mean difference from rest left by cover
+// the places the alpha pass's scissor is held to the whole frame's at: the glide's u 0 to 1, its ends as its first
+// moving place (at 0 the frame is the plane's own, not a carried one) and X
+const SCISSOR_XS = [0.001, 0.25, 0.5, 0.75, X];
 const OPACITIES = [1, 0.5];         // the Landscape's own opacity (the page state's landAlpha; 1 its default)
 const DEG = Math.PI / 180;
 // [tag, srcView s, the camera's pitch (null: the view's own, -24 degrees)]
@@ -71,7 +77,7 @@ const heldAt = async (x, noClipCov, tag, clipShow = false) => {
   await ev(`GLR._lw = Object.assign(GLR._lw || {}, { noCarryRf: true, noClipCov: ${noClipCov}, clipShow: ${clipShow} }), __cmwSteps({ x: ${x} }), 1`);
   await settled({ max: WAIT, until: `Math.abs(__cmwSvX() - ${x}) < 1e-12 && ${UNHELD} && !__cmwLandPoleState().pending && ${DRAWN}` });
   const still = await grab(tag);
-  return still ? await ev('(() => { const c = __cmwLandCarry(); return c && { stencil: c.stencil, clipCover: c.clipCover, copies: c.copies, copyAlpha: c.copyAlpha, copyDepth: c.copyDepth }; })()') : null;
+  return still ? await ev('(() => { const c = __cmwLandCarry(); return c && { stencil: c.stencil, clipCover: c.clipCover, copies: c.copies, copyAlpha: c.copyAlpha, copyDepth: c.copyDepth, opaqueRect: c.opaqueRect || null }; })()') : null;
 };
 // (in the page: sat(t), the pixels of the kept frame t that show surface; near(S, p), whether pixel p lies within BAND
 // px of a pixel of the other kind; far(A, B, p), whether the kept frames A and B are over EDGE_T apart at p)
@@ -101,6 +107,21 @@ for (const alpha of OPACITIES) for (const [tag, s, pitch] of VIEWS) {
   const key = `${tag} opacity ${alpha}`;
   await open(alpha, s, pitch);
   const carried = [await heldAt(X, false, 'cov'), await heldAt(X + 1e-9, true, 'nocov'), await heldAt(X + 2e-9, false, 'edge', true)];
+  if (alpha === 1 && tag === 'x1') {
+    const held = [];
+    for (const [k, x] of SCISSOR_XS.entries()) {
+      const sc = await heldAt(x, false, 'sc' + k);
+      await ev('GLR._lw.opaqueFull = true, 1');
+      const full = await heldAt(x + 1e-9, false, 'full' + k);
+      await ev('GLR._lw.opaqueFull = false, 1');
+      const diff = await ev(`(() => { const A = window.__heldPx['sc${k}'], B = window.__heldPx['full${k}']; if (!A || !B || A.length !== B.length) return null; let n = 0; for (let i = 0; i < A.length; i += 4) if (A[i] !== B[i] || A[i + 1] !== B[i + 1] || A[i + 2] !== B[i + 2] || A[i + 3] !== B[i + 3]) n++; return n; })()`);
+      held.push({ x, rect: sc && sc.opaqueRect, full: full && full.opaqueRect, diff });
+    }
+    const [W, H] = await ev(`(() => { const c = document.getElementById('canvasL'); return [c.width, c.height]; })()`);
+    info.scissor = held;
+    ok(`x1 opacity 1: the alpha pass's scissor is exact: at each of ${SCISSOR_XS.length} places the carried frame with the pass scissored to the box's projection (a rect inside the frame) and over the whole frame differ in 0 px`,
+      held.every((h) => h.diff === 0 && Array.isArray(h.rect) && h.rect[2] * h.rect[3] > 0 && h.rect[2] * h.rect[3] < W * H && h.full === null), held);
+  }
   await ev('GLR._lw.noCarryRf = false, GLR._lw.noClipCov = false, GLR._lw.clipShow = false, __cmwSteps({ go: 1, now: true }), 1');
   await settled({ max: WAIT, until: `!__cmwSteps().moving && ${DRAWN}` });
   const still = await grab('rest');
