@@ -21,9 +21,12 @@
 //   the triangles the first mesh drew that the deeper one does not are its leaves at the budget's expiry (reported);
 // - the swap's fade (02-sm-deep.js, SM_DEEP_FADE_MS), read in the swap's leg from the pane's pictures at each animation
 //   frame once the deeper mesh has published (FADE_REC): the pictures between the first mesh's and the deeper one's
-//   exist; each one's distance from the deeper one's is under the one before it, channel by channel; the last is the
+//   exist; no pixel's channel is further from the deeper one's than in the picture before it; the last is the
 //   deeper one's, byte for byte; outside the footprint above (dilated by 1 px) every picture is the deeper one's, byte
-//   for byte; the fade's alphas fall from 1 to 0 through values between, over at least SM_DEEP_FADE_MS, uncut;
+//   for byte, and so is every pixel the two pictures share; the fade's alphas fall from 1 to 0 through values between,
+//   over at least SM_DEEP_FADE_MS, uncut (the footprint's row goes red where the kept pixels are misregistered, as by
+//   4 px; kept pixels the two pictures share draw nothing at any alpha, so a fade not cut to the footprint passes it
+//   while its frame is registered);
 // - the swap's fade, off: under prefers-reduced-motion, and with its switch off (__cmwDeep({ fade: false })), the
 //   swap takes one frame: every picture once the deeper mesh has published is the first mesh's or the deeper one's,
 //   the deeper one's among them (the control: the two differ), no fade is recorded, and the deeper one's is the
@@ -230,7 +233,7 @@ await view(1200, 800, false, false);
   const fade = info.fade = Object.assign(await ev(FADE_READ), { rec: ((await ev('__cmwDeep()')).fade || {}), frameMs: (await ev('__cmwTime(3)')).left });
   const al = (fade.rec.last && fade.rec.last.alphas) || [];
   ok('the swap\'s fade: the pane shows pictures between the first mesh\'s and the deeper one\'s, and its last is the deeper one\'s, byte for byte', swapped.ok && fade.between >= 1 && fade.last, fade);
-  ok('the swap\'s fade: each picture is nearer the deeper mesh\'s than the one before it, channel by channel', fade.seq >= 2 && fade.rise === 0, fade);
+  ok('the swap\'s fade: no pixel\'s channel is further from the deeper mesh\'s picture than in the picture before it', fade.seq >= 2 && fade.rise === 0, fade);
   ok('the swap\'s fade: outside the footprint (dilated by 1 px) every picture is the deeper mesh\'s, byte for byte', fade.foot && fade.seq >= 1 && fade.outF === 0 && fade.outAB === 0, fade);
   ok('the swap\'s fade: its alphas fall from 1 to 0 through values between, over at least SM_DEEP_FADE_MS, and nothing cuts it', al.length >= 3 && al[0] === 1 && al[al.length - 1] === 0 && al.some((a) => a > 0 && a < 1) && al.every((a, i) => !i || a <= al[i - 1]) && fade.rec.last.end - fade.rec.last.t0 >= fade.rec.ms, fade.rec);
   const after = await meshes(), deep = after.find((e) => e.deep), ring = info.base.find((e) => e.slot.startsWith('__svRing|'));
