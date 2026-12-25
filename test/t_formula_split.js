@@ -120,7 +120,7 @@ for (const [tex, want] of Object.entries(KIND)) {
 }
 
 // ---- 2, 3, 5, 6, 7 over every input and cut ----
-const stats = { inputs: 0, one: 0, many: 0, none: 0, values: 0, cutPts: 0, cutDiff: 0, unexplained: 0, homPts: 0, homBit: 0, homMax: 0, homSeam: 0 };
+const stats = { inputs: 0, one: 0, many: 0, none: 0, values: 0, cutPts: 0, cutDiff: 0, unexplained: 0, homPts: 0, homBit: 0, homMax: 0, homSeam: 0, homLine: 0 };
 const cutDiffList = [];
 const ONE_TYPES = new Set(Object.keys(Funcs.DEFS).filter((t) => !['poly', 'rational', 'zp', 'custom', 'deriv'].includes(t)));
 for (const inp of inputs) {
@@ -178,7 +178,12 @@ for (const inp of inputs) {
     // 6. the deformation (the formula's own hom against the split played in turn); cut 180 only for time
     if (cut === 180 || cut === 90) {
       const n = sp.steps.length;
-      const homs = bs.map((x) => x.hom || ((t) => (z) => { const w = x.f(z); return C((1 - t) * z.re + t * w.re, (1 - t) * z.im + t * w.im); }));
+      // (a step's straight line from z to its value; and a written formula part that has a branch cut and builds on the
+      // generic zoom, which inside the formula plays the straight line (Funcs' cutPart, #3898): its part of t is judged
+      // against that line)
+      const line = (x) => (t) => (z) => { const w = x.f(z); return C((1 - t) * z.re + t * w.re, (1 - t) * z.im + t * w.im); };
+      const cutPart = (s, x) => !!s.kept && !!x.usesCut && !!x.nat && x.nat.kind === 'gzoom';
+      const homs = bs.map((x, q) => (cutPart(sp.steps[q], x) ? (stats.homLine++, line(x)) : x.hom || line(x)));
       for (const t of [0.1, 0.3, 0.5, 0.7, 0.9]) {
         const H = b.hom(t), T = t * n, j = Math.min(n - 1, Math.floor(T)), Hj = homs[j](T - j);
         for (let i = 0; i < 400; i++) {
