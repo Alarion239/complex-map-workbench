@@ -37,7 +37,7 @@ const DRAWN = '__cmwSteps().ready.ready && GLR.pendingLinks === 0 && !GLR.frameS
 const REFINED = "__cmwLines().every((l) => l.id.startsWith('__') || (l.refined && l.current && !l.running))";
 const LINES = '__cmwLines().filter((l) => !l.id.startsWith("__"))';
 // (the lines the sweep's go wait does not wait on, by example: example 11's line s28 never refines, on the base as here, so
-// its wait ran out at 120 s (issue to be filed); every other line of example 11 is waited on. The sweep's info
+// its wait ran out at 120 s (#4144); every other line of example 11 is waited on. The sweep's info
 // 'keyed lines' reads each keyed line's state)
 const REFINE_KEYED = { 11: ['s28'] };
 const refinedBut = (ids) => `__cmwLines().every((l) => l.id.startsWith('__') || ${JSON.stringify(ids)}.includes(l.id) || (l.refined && l.current && !l.running))`;
