@@ -1,7 +1,15 @@
 // Example 15's last glide (step 2, a formula read as a chain: its formula part, which has branch cuts, then exp, then a
 // multiplication) plays the formula part on the straight line, not the generic zoom (Funcs, #3898). Its held frames
-// there, outlines hidden, are the same pixel for pixel as on a page whose part keeps the zoom (?partzoom) at
-// KING_SAME, and at KING_EVENT they differ (the control); the frames at KING_EYES are saved, both ways, outlines shown.
+// there, outlines hidden and Paths off, are the same pixel for pixel as on a page whose part keeps the zoom (?partzoom)
+// at KING_SAME, and at KING_EVENT they differ (the control); the frames at KING_EYES are saved, both ways, outlines shown.
+// Paths is off in that A/B: the frames that stay bit for bit are the map's (outline, fill, sheets), and the paths
+// t -> H_t(z) are chosen over the glide the page actually draws, whose first third the line changes, so from u = 1/3 on
+// the choice may differ from ?partzoom's (the consultant's decision on #3898, comment 8069142164). Its control: held at
+// u 0, where neither page draws a glide's path, with Paths on, the frames are the same. Paths has a row of its own,
+// deterministic, that does not compare one page's choice with the other's: held at PATHS_U, the choice waited for (it is
+// asynchronous, and DRAWN does not wait for it), each page keeps exactly the paths its own choice returns
+// (__cmwPathsChoice); info 'paths' has each page's kept starts and counts, desk and phone, and the frames at PATHS_EYES
+// are saved with Paths on, both ways.
 // #3728's strict rows (every held frame drew the glide's polylines where the pass by the cuts split them, and the pass
 // splits them) are judged on a shipped scene: example SPLIT_EXAMPLE, whose glide the pass still splits on the plain page
 // (the sweep's info 'shipped examples, splits' lists every example's). The keyed row's must-fail: the glide's polylines
@@ -17,6 +25,13 @@ const KING_EVENT = 0.3325;
 const KING_SAME = [0, 1 / 3 + 2 ** -30, 0.5, 2 / 3, 0.9, 1];
 const KING_EYES = [0.3, 0.32, 0.325, 0.3275, 0.33, 0.3325, 0.335];
 const EXAMPLE_MAX = 60;
+// (Paths judged on its own: held at PATHS_U, the frames between the glide's planes, where a glide path is drawn; saved at
+// PATHS_EYES on both pages)
+const PATHS_U = KING_SAME.filter((u) => u > 0 && u < 1);
+const PATHS_EYES = PATHS_U.slice(0, 2);
+// (the wait on the paths' choice, chosen: read every CHOICE_SLICE_MS; it fails after CHOICE_STILL_MS with no progress, or
+// at CHOICE_BACKSTOP_MS in all)
+const CHOICE_SLICE_MS = 1000, CHOICE_STILL_MS = 60000, CHOICE_BACKSTOP_MS = 300000;
 const DRAWN = '__cmwSteps().ready.ready && GLR.pendingLinks === 0 && !GLR.frameStatus().pending';
 const REFINED = "__cmwLines().every((l) => l.id.startsWith('__') || (l.refined && l.current && !l.running))";
 const LINES = '__cmwLines().filter((l) => !l.id.startsWith("__"))';
@@ -49,6 +64,32 @@ const glidesOf = (pm) => (rows) => rows.length > 0 && rows.every((r) => pm.some(
 const restOf = (lines) => (rows) => rows.length > 0 && rows.every((r) => lines.some((l) => l.segs === r.segs));
 const keyed = (g, frames, lines) => (splitsOf(g) > 0
   ? madeOf(g).length > 0 && frames.every(glidesOf(madeOf(g))) : frames.every(restOf(lines)));
+// (Paths turned on or off by its toggle, and the frame drawn)
+const pathsTo = async (on) => {
+  await ev(`__cmwSteps().paths.on === ${on} || document.querySelector('#svStrip .sv-paths').click(), 1`);
+  await settled({ max: 30000, until: `__cmwSteps().paths.on === ${on} && ${DRAWN}` });
+};
+// (the paths' choice settled: Paths on, the frame drawing a glide's paths (a source), the selection chosen for that
+// source (paths.ready) and no choice under way or armed (paths.pending), the frame drawn. A precondition wait bounded by
+// the choice's progress, not by a time alone: the choice is asynchronous and DRAWN does not wait for it. The wait runs
+// on while the choice runs slices (paths.slices) or lands one (paths.chosen); it fails, naming the hook's state, after
+// CHOICE_STILL_MS with neither, or at CHOICE_BACKSTOP_MS in all)
+const CHOSEN = `(() => { const p = __cmwSteps().paths; return p.on && !!p.src && p.ready && !p.pending; })() && ${DRAWN}`;
+const chosen = async (what) => {
+  const t0 = Date.now();
+  let mark = '', since = t0;
+  for (;;) {
+    const r = await settled({ max: CHOICE_SLICE_MS, until: CHOSEN });
+    if (r.ok) return { ok: true, ms: Date.now() - t0 };
+    const p = await ev('__cmwSteps().paths'), m = JSON.stringify([p.chosen, p.slices]), now = Date.now();
+    if (m !== mark) { mark = m; since = now; }
+    const still = now - since >= CHOICE_STILL_MS;
+    if (still || now - t0 >= CHOICE_BACKSTOP_MS) {
+      fails.push({ name: `${what}: the paths' choice did not settle (${still ? 'no progress in ' + CHOICE_STILL_MS / 1000 + ' s' : 'progressing, but not settled by ' + CHOICE_BACKSTOP_MS / 1000 + ' s'})`, got: p });
+      return { ok: false, ms: now - t0 };
+    }
+  }
+};
 // (a plain page, scope in, then example i loaded and its last plane drawn, its glides' polylines made; false: no such
 // example. `partzoom` keeps example 15's formula part on the zoom)
 const plainPage = async (partzoom) => {
@@ -93,19 +134,33 @@ for (const d of DEVICES) {
     await chrome(false); await shot(`ex15-${d.name}-u${u}-${tag}`, kbox); await chrome(true);
     return rows;
   };
-  const frame = async (u) => {
+  // (the frame held at u, outlines hidden, with Paths off, or on with paths true)
+  const frame = async (u, paths = false) => {
     await place(u);
     await ev('__cmwHideStrokes(true), 1');
-    await settled({ max: 30000, until: DRAWN });
+    await pathsTo(paths);
     await chrome(false);
     const im = await img(kbox);
     await chrome(true);
     await ev('__cmwHideStrokes(false), 1');
+    await pathsTo(true);
     return im;
+  };
+  // (Paths held at u on this page: the choice settled, the kept starts against the page's own choice made again, and at
+  // PATHS_EYES the frame saved with Paths on, outlines shown)
+  const pathsAt = (tag) => async (u) => {
+    await place(u);
+    const w = await chosen(`example 15, ${d.name}, ${tag} page, u ${+u.toFixed(4)}`);
+    const p = await ev('__cmwSteps().paths'), c = await ev('__cmwPathsChoice()');
+    if (PATHS_EYES.includes(u)) { await chrome(false); await shot(`ex15-${d.name}-u${+u.toFixed(4)}-paths-${tag}`, kbox); await chrome(true); }
+    return { settled: w.ok, ms: w.ms, ready: p.ready, kept: p.kept, keptZ: p.keptZ, heads: p.heads, choice: c && c.keptZ,
+      same: !!c && p.ready && p.kept === c.keptZ.length && JSON.stringify(p.keptZ) === JSON.stringify(c.keptZ) };
   };
   for (const u of KING_EYES) await eyes('line', false)(u);
   const lineIm = {};
   for (const u of [...KING_SAME, KING_EVENT]) lineIm[u] = await frame(u);
+  const linePaths0 = await frame(0, true), paths = { line: {}, zoom: {} };
+  for (const u of PATHS_U) paths.line[u] = await pathsAt('line')(u);
   lap('line frames');
   await open15(true);
   const zoomed = await ev('__cmwSteps().x');
@@ -113,11 +168,19 @@ for (const d of DEVICES) {
   const same = {};
   for (const u of KING_SAME) same[u] = differ(lineIm[u], await frame(u));
   const event = differ(lineIm[KING_EVENT], await frame(KING_EVENT));
+  const paths0 = differ(linePaths0, await frame(0, true));
+  for (const u of PATHS_U) paths.zoom[u] = await pathsAt('zoom')(u);
   for (const u of KING_EYES) await eyes('zoom', false)(u);
-  info[`${d.name} example 15, against the zoom`] = { same, event, x: [kx, zoomed] };
-  ok(`example 15, ${d.name}: its last glide held at u ${KING_SAME.map((u) => +u.toFixed(4)).join(', ')}, outlines hidden, is the `
-    + 'same pixel for pixel as with its formula part on the zoom', zoomed === kx && KING_SAME.every((u) => same[u].n === 0), { same, x: [kx, zoomed] });
-  ok(`control: example 15, ${d.name}: held at u ${KING_EVENT}, outlines hidden, it differs from the zoom's frame`, event.n > 0, event);
+  info[`${d.name} example 15, against the zoom`] = { same, event, paths0, x: [kx, zoomed] };
+  info[`${d.name} example 15, paths`] = paths;
+  ok(`example 15, ${d.name}: its last glide held at u ${KING_SAME.map((u) => +u.toFixed(4)).join(', ')}, outlines hidden and Paths off, is `
+    + 'the same pixel for pixel as with its formula part on the zoom', zoomed === kx && KING_SAME.every((u) => same[u].n === 0), { same, x: [kx, zoomed] });
+  ok(`control: example 15, ${d.name}: held at u ${KING_EVENT}, outlines hidden and Paths off, it differs from the zoom's frame`, event.n > 0, event);
+  ok(`control: example 15, ${d.name}: held at u 0, outlines hidden and Paths on, it is the same pixel for pixel as with its formula `
+    + 'part on the zoom', paths0.n === 0, paths0);
+  ok(`example 15, ${d.name}: Paths held in its last glide at u ${PATHS_U.map((u) => +u.toFixed(4)).join(', ')}, on each page, its `
+    + "choice settled, keeps exactly the paths the page's own choice returns", ['line', 'zoom'].every((pg) => PATHS_U.every((u) => paths[pg][u].settled && paths[pg][u].same)), paths);
+  ok(`control: example 15, ${d.name}: Paths keeps some path on one of the two pages`, ['line', 'zoom'].some((pg) => PATHS_U.some((u) => paths[pg][u].kept > 0)), paths);
   // (#3728, on the shipped scene: its glide held at SPLIT_U, the pass by the cuts having split its polylines)
   await plainPage(false);
   const scene = await showExample(SPLIT_EXAMPLE), sx = await ev('__cmwSteps().x'), srest = await ev(LINES);

@@ -158,23 +158,22 @@
     return { key, vkey, m: src.Tend };
   }
   function mfStartJob(pane, key, vkey, src) {
-    const m = src.Tend;
     const want = key + '\n' + vkey;
     if (mfCache.job && mfCache.job.want === want) return;
-    const job = { want, alive: true };
+    // (slices: how many slices it has run, the choice's progress as the paths hook reads it)
+    const job = { want, alive: true, slices: 0 };
     if (mfCache.job) mfCache.job.alive = false;
     mfCache.job = job;
     const v = Object.assign({}, pane.view), W = pane.w, Hh = pane.h;
     // (the globe: chosen on the sphere as the camera shows it when the job starts, spaced in its px; a point turned
     // more than 70 degrees from the camera counts as not shown, so the limb's foreshortened scratches are never chosen)
     const cam = pane.globeSel && mfGlobe.cam ? { MVP: mfGlobe.cam.MVP.slice(), eye: mfGlobe.cam.eye.slice() } : null;
-    const P = cam ? globeSelP(cam, W, Hh, PATHS.globeFace) : (w) => [W / 2 + (w.re - v.cx) * v.s, Hh / 2 - (w.im - v.cy) * v.s];
-    const win = src.win(pane);
-    const alive = () => job.alive && src.alive();
+    const gen = mfSelGen(pane, src, v, W, Hh, cam);
+    const alive = () => { job.slices++; return job.alive && src.alive(); };
     // (nothing of it runs in the frame that asked: the first slice, the layout read of the no-go boxes included, is a
     // task of its own)
     const globe = !!pane.globeSel;
-    job.run = nextMacrotask().then(() => (alive() ? runGenSliced(pathsGen(P, { x: 0, y: 0, w: W, h: Hh }, win, m, globe ? { globe, maxN: PATHS.globeMax, src } : { footPx: 8, src }), alive) : null)).then((sel) => {
+    job.run = nextMacrotask().then(() => (alive() ? runGenSliced(gen, alive) : null)).then((sel) => {
       if (mfCache.job === job) mfCache.job = null;
       if (!sel || !job.alive) return;
       if (cam) sel.cam = cam;
@@ -189,6 +188,13 @@
       if (!src.current || (cur && mfScreenKey(pane, cur).key === key)) { mfCache.asked++; requestRender(src.side); }
       else mfCache.quiet++;
     }).catch((e) => { if (mfCache.job === job) mfCache.job = null; console.error('deformation paths', e); });
+  }
+  // the selection's generator for the source src on pane, at the view v of W x Hh px (cam: the globe's camera when the
+  // pane chooses on a globe, else null): what a job runs (mfStartJob), and what the test hook __cmwPathsChoice runs again
+  function mfSelGen(pane, src, v, W, Hh, cam) {
+    const P = cam ? globeSelP(cam, W, Hh, PATHS.globeFace) : (w) => [W / 2 + (w.re - v.cx) * v.s, Hh / 2 - (w.im - v.cy) * v.s];
+    const opt = pane.globeSel ? { globe: true, maxN: PATHS.globeMax, src } : { footPx: 8, src };
+    return pathsGen(P, { x: 0, y: 0, w: W, h: Hh }, src.win(pane), src.Tend, opt);
   }
   // src: the deformation source
   function morphSelScreen(pane, src) {

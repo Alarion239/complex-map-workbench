@@ -1409,7 +1409,8 @@
   // those that asked for a frame, quiet: those kept for a later one, the source not drawn when they landed);
   // keptZ: the kept starts z ([re, im]); globeError: what the globe's paths threw, or
   // null), the selection's size and whether it is this source's; ahead: how many
-  // neighbouring segments' re-traces are made ahead for the selection (none while that job runs)
+  // neighbouring segments' re-traces are made ahead for the selection (none while that job runs); slices: how many
+  // slices the choice under way has run (0 with none under way: the progress a wait on the choice reads)
   const svPathsHook = () => {
     const src = svPathsSource(), d = mfDrawn;
     let err = 0;
@@ -1427,7 +1428,21 @@
     const heads = d ? d.heads.length : 0;
     const globeHeads = mfGlobeDrawn ? mfGlobeDrawn.heads : 0, globeError = (mfGlobeDrawn && mfGlobeDrawn.error) || null;
     // (pending: the selection for the view is still to come: its job runs or its wait of 150 ms for stillness is armed)
-    return { on: pathsOn(), pending: !!(mfCache.job || mfCache.timer), src: src1, T: d ? d.T : null, heads, globeHeads, globeEpoch: mfGlobe.epoch, chosen: mfCache.chosen || 0, asked: mfCache.asked, quiet: mfCache.quiet, keptZ: mfCache.sel ? mfCache.sel.kept.map((k) => [k.sp.z.re, k.sp.z.im]) : null, globeError, err, kept, ready, ahead: mfAhead.sel === mfCache.sel && !mfAhead.job ? mfAhead.done.size : 0 };
+    return { on: pathsOn(), pending: !!(mfCache.job || mfCache.timer), src: src1, T: d ? d.T : null, heads, globeHeads, globeEpoch: mfGlobe.epoch, chosen: mfCache.chosen || 0, asked: mfCache.asked, quiet: mfCache.quiet, keptZ: mfCache.sel ? mfCache.sel.kept.map((k) => [k.sp.z.re, k.sp.z.im]) : null, globeError, err, kept, ready, ahead: mfAhead.sel === mfCache.sel && !mfAhead.job ? mfAhead.done.size : 0, slices: mfCache.job ? mfCache.job.slices : 0 };
+  };
+  // the steps view's paths chosen again now, as a job chooses them (mfSelGen, run to its end), for the source the next
+  // frame draws (svPathsSource) on the left pane at the view the kept selection was chosen in (mfCache.v0; the pane's
+  // view is put back as it was): { keptZ: the starts z ([re, im]) the choice keeps, in its order }, or null with no
+  // source, no selection, a globe, or a pane not of the selection's size
+  window.__cmwPathsChoice = () => {
+    const src = svPathsSource(), v0 = mfCache.v0;
+    if (!src || !mfCache.sel || paneL.globeSel || !v0 || v0.w !== paneL.w || v0.h !== paneL.h) return null;
+    const view = paneL.view;
+    paneL.setView(Object.assign({}, view, { cx: v0.cx, cy: v0.cy, s: v0.s }));
+    try {
+      const sel = genDrain(mfSelGen(paneL, src, paneL.view, v0.w, v0.h, null));
+      return { keptZ: sel.kept.map((k) => [k.sp.z.re, k.sp.z.im]) };
+    } finally { paneL.setView(view); }
   };
   // the steps view's paths figure without the typesetting: the paths chosen for the shown plane's step at a figure's size,
   // and how far their ends are from the planes' images of their starts (the previous plane's, and the shown one's); keepIm:
