@@ -534,7 +534,8 @@
     // walked at 16 points): the M it gave, the farthest the image strays from the pieces drawn at that M and at OUTLINE_M
     // (device px), and, for an outline it left out (M 0), whether a point of its image is on the pane. With
     // o.outlineM.pole {rho, p: [re, im], r, n, view: {cx, cy, s}, w, h}: the same for a Möbius rho / (z − p) with a weak
-    // pole, on a circle of radius r about 0 in n segments that p lies off the middle of, on a pane w × h px at view
+    // pole, on a circle of radius r about 0 in n segments that p lies off the middle of, on a pane w × h px at view.
+    // o.outlineM 'drop': the calls since the last read dropped unchecked, their count
     const q = o && o.outlineM && o.outlineM.pole;
     if (q) {
       const P = CX.C(q.p[0], q.p[1]), F = (z) => CX.div(CX.C(q.rho, 0), CX.sub(z, P)), ps = [[]], at = Math.atan2(q.p[1], q.p[0]);
@@ -542,7 +543,7 @@
       const pane = { view: q.view, w: q.w, h: q.h, dpr: 1 };
       return outlineCheck({ F, ps, pane, M: outlineMOf(F, ps, pane) });
     }
-    if (o && o.outlineM) { const c = outlineCalls; outlineCalls = []; return c.map(outlineCheck); }
+    if (o && o.outlineM) { const c = outlineCalls; outlineCalls = []; return o.outlineM === 'drop' ? c.length : c.map(outlineCheck); }
     // o.outlineRest: the same for the left plane's outlines as its rest frame draws them (renderLeft: the plane's map,
     // OUTLINE_M pieces), per shape drawn: {id, ...}
     if (o && o.outlineRest) {

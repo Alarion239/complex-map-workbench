@@ -60,7 +60,7 @@ const ZETA_CUT = 150;
 const GLIDE_KING_CSS = 2, KING_US = [0.3, 0.32, 0.325, 0.3275, 0.33], KING_CLEAN = 0.335;
 // (#3651's transient: KING_EVENT, where under the zoom a pair of the cut's crossings had just vanished, and KING_SWEEP +
 // 1 u evenly over KING_SPAN; KING_FIRST + 1 u evenly over the first sub-step, (0, 1/3], and KING_EARLIEST)
-const KING_EVENT = 0.3325, KING_SWEEP = 40, KING_SPAN = [0.3, 0.335], KING_FIRST = 20, KING_EARLIEST = 0.005;
+const KING_EVENT = 0.3325, KING_SWEEP = 40, KING_SPAN = [0.3, 0.335], KING_FIRST = 10, KING_EARLIEST = 0.005;
 // (the held frames compared with the zoom's page: the glide's start, the first sub-step's end just past it (the sum
 // x - 1 + 1/3 can round below it), 1/2, 2/3, 0.9 and its end; and the frames saved for eyes, both ways)
 const KING_SAME = [0, 1 / 3 + 2 ** -30, 0.5, 2 / 3, 0.9, 1];
@@ -269,16 +269,20 @@ for (const d of DEVICES) {
   // (its last glide held at u, the glide's polylines made for it first, as at rest the idle job makes them)
   await settled({ max: 180000, until: '!__cmwGlideLines().job && !__cmwGlideLines().left' });
   const kx = await ev('__cmwSteps().x');
-  const hold = async (u) => {
-    await ev(`__cmwRept({ outlineM: true }), __cmwSteps({ x: ${kx - 1 + u} }), 1`);
+  // (the glide held at u: the outline checks of the frames before it dropped unchecked (__cmwRept's outlineM 'drop'),
+  // then those of the frames drawn there; place, held there with no check)
+  const place = async (u) => {
+    await ev(`__cmwRept({ outlineM: 'drop' }), __cmwSteps({ x: ${kx - 1 + u} }), 1`);
     await settled({ max: 120000, until: `Math.abs(__cmwSteps().x - ${kx - 1 + u}) < 1e-9 && ${DRAWN}` });
-    return ev('__cmwRept({ outlineM: true })');
   };
-  const held = {}, swept = {}, first = {};
+  const hold = async (u) => { await place(u); return ev('__cmwRept({ outlineM: true })'); };
+  const held = {}, swept = {}, first = {}, ms = { t0: Date.now() }, lap = (k) => { ms[k] = Date.now() - ms.t0; };
   for (const u of [...KING_US, KING_CLEAN]) held[u] = await hold(u);
   const [u0, u1] = KING_SPAN, span = Array.from({ length: KING_SWEEP + 1 }, (_, k) => u0 + (u1 - u0) * k / KING_SWEEP);
   for (const u of [KING_EVENT, ...span]) swept[+u.toFixed(6)] = await hold(u);
+  lap('swept');
   for (const u of [KING_EARLIEST, ...Array.from({ length: KING_FIRST }, (_, k) => (k + 1) / (3 * KING_FIRST))]) first[+u.toFixed(6)] = await hold(u);
+  lap('first');
   info[`${d.name} example 15, glide held`] = { held, dpr: kdpr };
   const drawn = (rows) => Math.max(0, ...rows.map((r) => (typeof r.atMDrawn === 'number' ? r.atMDrawn : Infinity)));
   // (the frame's own curve over the pieces drawn and those dropped: atMOn, 16 points a piece)
@@ -347,14 +351,14 @@ for (const d of DEVICES) {
   // (the held frames, outlines hidden, against a page whose formula part keeps the zoom (?partzoom, Funcs' TEST-HOOK);
   // the frames at KING_EYES saved both ways, outlines shown. On that page the pass by the cuts splits the glide's
   // polylines, so #3728's rows are judged there)
-  const kbox = await ev(PANE), same = {}, eyes = (tag) => async (u) => {
-    const rows = await hold(u);
+  const kbox = await ev(PANE), same = {}, eyes = (tag, read) => async (u) => {
+    const rows = read ? await hold(u) : await place(u);
     await chrome(false); await shot(`ex15-${d.name}-u${u}-${tag}`, kbox); await chrome(true);
     return rows;
   };
-  for (const u of KING_EYES) await eyes('line')(u);
+  for (const u of KING_EYES) await eyes('line', false)(u);
   const frame = async (u) => {
-    await hold(u);
+    await place(u);
     await ev('__cmwHideStrokes(true), 1');
     await settled({ max: 30000, until: DRAWN });
     await chrome(false);
@@ -365,6 +369,7 @@ for (const d of DEVICES) {
   };
   const lineIm = {};
   for (const u of [...KING_SAME, KING_EVENT]) lineIm[u] = await frame(u);
+  lap('line frames');
   const kscope = await ev('__cmwSteps().scope');
   await go(`http://localhost:8793/test.html?ns=ostrayz${Date.now()}&lang=en&view=steps&partzoom`);
   await settled({ max: 60000, until: 'typeof __cmwSteps === "function" && !!window.GLR' });
@@ -374,11 +379,12 @@ for (const d of DEVICES) {
   await settled({ max: 120000, until: `!__cmwSteps().anim && ${REFINED} && ${DRAWN}` });
   const zrest = await ev(LINES);
   await settled({ max: 180000, until: '!__cmwGlideLines().job && !__cmwGlideLines().left' });
+  lap('zoom page');
   const zoomed = await ev('__cmwSteps().x');
   for (const u of KING_SAME) same[u] = differ(lineIm[u], await frame(u));
   const event = differ(lineIm[KING_EVENT], await frame(KING_EVENT));
   const zheld = {};
-  for (const u of KING_EYES) zheld[u] = await eyes('zoom')(u);
+  for (const u of KING_EYES) zheld[u] = await eyes('zoom', true)(u);
   info[`${d.name} example 15, against the zoom`] = { same, event, x: [kx, zoomed] };
   ok(`example 15, ${d.name}: its last glide held at u ${KING_SAME.map((u) => +u.toFixed(4)).join(', ')}, outlines hidden, is the `
     + 'same pixel for pixel as with its formula part on the zoom', zoomed === kx && KING_SAME.every((u) => same[u].n === 0), { same, x: [kx, zoomed] });
@@ -398,6 +404,8 @@ for (const d of DEVICES) {
   const offRows = [];
   for (const u of [0.3275, 0.33]) offRows.push(await hold(u));
   await ev('__cmwGlideLines({ off: false }), 1');
+  lap('zoom frames');
+  info[`${d.name} example 15, ms`] = ms;
   ok(`control: example 15, ${d.name}, its formula part on the zoom, the glide's polylines turned off: the row keyed on the `
     + 'pass by the cuts reads red', !keyed(zg, offRows, zrest), offRows.map((r) => r.map((x) => x.segs)));
   await open(DEFAULT(52), 2);

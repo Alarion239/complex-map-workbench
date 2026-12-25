@@ -63,8 +63,9 @@ const SUITES = {
   // (the half-resolution governor's engagement on a chain whose frames outlast its glides: rat12's at dpr 2 on lavapipe, #3966)
   'steps_half_engage_cmd.js': { runs: [{ label: 'dpr2', env: { CMW_DPR: '2' } }] },
   // (the outlines' strays at the device pixel ratio 1 and at the Mac screen's 2, the kit's CMW_DPR: the outline's splits are judged
-  // in device px, and its rows hold at both, example 15's transient by bounds measured at each)
-  'steps_outline_stray_cmd.js': { runs: [{ label: 'dpr1' }, { label: 'dpr2', env: { CMW_DPR: '2' } }] },
+  // in device px, and its rows hold at both; example 15's last glide held at about 75 places a device, and again on a
+  // page whose formula part keeps the zoom, so its runs get 45 min)
+  'steps_outline_stray_cmd.js': { timeoutMin: 45, runs: [{ label: 'dpr1' }, { label: 'dpr2', env: { CMW_DPR: '2' } }] },
   // (steps_member_union's guard, the kept walk's band against the walk's own, is red at dpr 2 only)
   'steps_member_union_cmd.js': { runs: [{ label: 'dpr1' }, { label: 'dpr2', env: { CMW_DPR: '2' } }] },
   'steps_standin_tie_cmd.js': { runs: [{ label: 'dpr1' }, { label: 'dpr2', env: { CMW_DPR: '2' } }] },
