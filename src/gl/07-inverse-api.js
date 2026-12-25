@@ -363,8 +363,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     // (the carried colour's variant fails on its own: the region tiling's program of the chain still draws)
     const ik = inv.key + (extra && extra.carry ? '|' + carryKey(extra) : '') + (extra && extra.nrPass ? '|nr' : '');
     if (invFailed.has(ik)) return { state: 'error', reason: 'compile failed' };
-    const fk = extraKey(extra) + (pack ? pack.formsKey : '');
-    const id = invProgKey(inv, B, globe, fk);
+    const id = invIdFor(inv, B, globe, extra);
     let e = progs.get(id);
     // (a variant refused over the GPU's uniform limit, or a program to build that is over it: invOver, 06-inverse-need.js)
     if (invOver(info, globe, extra, !e && start && !sideMode)) return { state: 'error', reason: INV_OVER_REASON, over: true };
@@ -390,7 +389,8 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
         finishInv(e);
         // landed outside the compile poll (a draw or a status query): tell the app as the poll would, once, after
         // this call (it warms the program at an idle moment and redraws the panes and thumbnails); one no pane shows, as
-        // the poll does, tells it nothing
+        // the poll does, tells it nothing. The app's warm-up queue also goes on from this call: without it the queue
+        // waits on the program for good, and the steps view's Play gauge never reads ready
         if (e.state === 'ready' && syncDepth === 0 && !e.offView) setTimeout(() => { if (api.onReady) api.onReady({ main: true, side: false }); }, 0);
       } else schedulePoll();
     }
@@ -405,10 +405,9 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
   function invAltProgram(Bwant, globe, extra, warm) {
     const info = cur.info, inv = info && info.inverse;
     if (!inv || !inv.ok || invFailed.has(inv.key + (extra && extra.carry ? '|' + carryKey(extra) : ''))) return null;
-    const fk = extraKey(extra) + (pack ? pack.formsKey : '');
     const order = [3, 5, INV_B_MAX].filter((b) => b !== Bwant).sort((a, b) => (a > Bwant) !== (b > Bwant) ? (a > Bwant ? -1 : 1) : (a > Bwant ? a - b : b - a));
     for (const B of order) {
-      const e = progs.get(invProgKey(inv, B, globe, fk));
+      const e = progs.get(invIdFor(inv, B, globe, extra));
       if (e && e.state === 'ready' && (!warm || e.warm)) { e.used = ++useClock; e.frame = invFrame; return { P: e, B }; }
     }
     return null;

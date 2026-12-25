@@ -61,7 +61,7 @@
   function leanNote(st, B, globe, extra) {
     const inv = st.inv || (cur.info && cur.info.inverse);
     if (!inv || !inv.ok) return;
-    const id = invProgKey(inv, B, globe, extraKey(extra) + (pack ? pack.formsKey : ''));
+    const id = invIdFor(inv, B, globe, extra);
     if (!leanWant.has(id)) leanWant.set(id, { id, B, globe, extra, inv: st.inv, chain: cur.key, handed: false });
   }
   // links the next full twin that is missing (offView: it holds back no picture) and hands the linked ones on -> how many are not yet handed on
