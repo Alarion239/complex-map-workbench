@@ -9,12 +9,12 @@
 // sha1 of its expanded text (ci/glsl_inline.js's expanded: preprocessed, every macro expanded, one space between tokens),
 // recorded, changes only with a change to the code the compiler is given, not with a comment, a layout or a macro's name.
 // A row's recorded size moves with the code, by this rule (#3453). The largest is the largest carried row in this
-// table at the head (the Mountain King's, about 124 KB today), so the line moves with it:
+// table at the head (the Mountain King's, about 96 KB today), so the line moves with it:
 //   - a rise of up to 5 % is recorded as it is;
 //   - over 5 %, a program of at least 80 % of the largest's size needs the link-time A/B of that program under FXC
 //     (tools/example_link_time.js) before its row is re-recorded;
-//   - over 5 %, a smaller program is re-recorded with the reason when its absolute rise is about 6 KB or less (5 % of
-//     the largest); over about 6 KB it needs the A/B too, or is cut back.
+//   - over 5 %, a smaller program is re-recorded with the reason when its absolute rise is about 5 KB or less (5 % of
+//     the largest); over about 5 KB it needs the A/B too, or is cut back.
 //   node test/t_inverse_size.js
 const vm = require('vm'), path = require('path');
 const crypto = require('crypto');
@@ -87,11 +87,13 @@ const SUM10 = 'sin(z)+cos(2z)+exp(z/3)+log(z+2)+z^5+1/(z-1)+sqrt(z)+tan(z/2)+sin
 // (every row: a glide's fading poles of F_{b-1} leave the key in a carried colour's pass, the start layer's macros
 // (#3267, 02-glsl-inverse-fade.js): +0.14 KB a row, under 0.3 %; the programs without a carried colour are the same
 // token for token)
+// (the Mountain King: its log sum's run of 14 terms one loop, with clog called from 3 sites, not 29 (src/glsllogs.js, #4044):
+// -35.46 KB a row, -27 %; the others' sizes held)
 const PROGRAMS = [
   { name: 'exp(sin z), glide 1 at t = 0.25', steps: [St('custom', { expr: 'exp(sin(z))' })], t: 0.25, ops: 'AFF,SIN,AFF', nc: { plane: '36bff4b6fb1e', globe: 'c6767afb492f' }, kb: { plane: 59.62, globe: 62.74 }, lean: { plane: 55.75, globe: 58.87 } },
   { name: 'exp(sin z), glide 1 at t = 0.25, Everywhere', steps: [St('custom', { expr: 'exp(sin(z))' })], t: 0.25, whole: true, ops: 'AFF,SIN,AFF', nc: { plane: '36bff4b6fb1e', globe: 'c6767afb492f' }, kb: { plane: 55.96, globe: 59.08 }, lean: { plane: 55.46, globe: 58.58 } },
   { name: 'the default example, glide 1', steps: [St('exp'), St('mobius', { a: '1', b: '-1', c: '1', d: '1' })], t: 0.5, ops: 'AFF,EXPM1,AFF,MOB', nc: { plane: '8b644177e649', globe: '5948f1d27ea8' }, kb: { plane: 63.73, globe: 67.41 }, lean: { plane: 59.87, globe: 63.55 } },
-  { name: 'the Mountain King, glide 1', steps: ctx.SEASONG.steps.map((s) => St(s.type, s.params)), t: 0.5, ops: 'MOB,X', nc: { plane: 'f5e78d6a5a5b', globe: '3f4cc0797e65' }, kb: { plane: 129.95, globe: 131.94 }, lean: { plane: 126.58, globe: 128.58 } },
+  { name: 'the Mountain King, glide 1', steps: ctx.SEASONG.steps.map((s) => St(s.type, s.params)), t: 0.5, ops: 'MOB,X', nc: { plane: 'f5e78d6a5a5b', globe: '3f4cc0797e65' }, kb: { plane: 94.49, globe: 96.48 }, lean: { plane: 91.12, globe: 93.11 } },
   { name: 'a sum of ten terms, glide 1', steps: [St('custom', { expr: SUM10 })], t: 0.5, ops: 'NEWT', nc: { plane: 'a2e209e2ee01', globe: 'd6d5e8bc5652' }, kb: { plane: 70.97, globe: 72.96 }, lean: { plane: 67.61, globe: 69.60 } },
   { name: 'sin(z)/z, glide 1', steps: [St('custom', { expr: 'sin(z)/z' })], t: 0.5, ops: 'NEWT', nc: { plane: 'a2e209e2ee01', globe: 'd6d5e8bc5652' }, kb: { plane: 48.40, globe: 50.39 }, lean: { plane: 45.03, globe: 47.03 } },
   { name: 'zeta, glide 1', steps: [St('zeta')], t: 0.5, ops: 'NEWT', nc: { plane: 'bb37d68a0919', globe: '9647307746b0' }, kb: { plane: 62.71, globe: 64.70 }, lean: { plane: 59.34, globe: 61.33 } },
