@@ -588,7 +588,7 @@ bool steepTri(ivec2 a, ivec2 b, ivec2 c) {
   return length(na.xy) > abs(na.z) || length(nb.xy) > abs(nb.z) || length(nc.xy) > abs(nc.z);
 }
 `;
-  const LAND_VS = REFINE + `
+  const LAND_VS = REFINE + LAND_RIM_VS + `
 uniform highp sampler2D uT1; uniform highp sampler2D uT2;
 uniform int uN; uniform vec4 uBox; uniform vec2 uAspect; uniform float uH; uniform mat4 uMVP;
 uniform int uRefOn; uniform int uSteep;
@@ -640,7 +640,7 @@ void main() {
   vZ = uBox.xy + uv * uBox.zw;
   vW = vec2(0.0);
   vPos = vec3((uv - 0.5) * 2.0 * uAspect, h);
-  vNor = nv.xyz; vAO = nv.w;
+  vNor = nv.xyz; vAO = nv.w; vRim = rimTri(t0, t1, t2);
   vBary = k == 0 ? vec3(1.0, 0.0, 0.0) : (k == 1 ? vec3(0.0, 1.0, 0.0) : vec3(0.0, 0.0, 1.0));
   gl_Position = uMVP * vec4(vPos, 1.0);
 }
@@ -1209,7 +1209,7 @@ vec2 facetW(vec2 w) {
   float lr = uHMode == 1 ? log(max(mu * tan(0.25 * PI * (hc + 1.0)), 1e-37)) : 1.4 * tan(0.5 * PI * hc);
   return w * exp(clamp(lr, -85.0, 85.0) - log(r));
 }`}
-${carry ? carryDepthGlsl(carry === true) : ''}void main() {
+${carry ? carryDepthGlsl(carry === true) : sheet || plain ? '' : LAND_RIM_FS}void main() {
 ${carry ? '  float ldep = carryDepth();\n' : `  float fdep = gl_FragCoord.z;\n${LAND_PEEL}`}${carry ? '' : sheet ? '  if (uCarry == 1 && (abs(vPos.x) > uClipA.x || abs(vPos.y) > uClipA.y || vDrawn > 0.0)) discard;\n' : ''}  // colour from F at the interpolated z: contours stay crisp. (Sub-cells under about a pixel: F at their corners,
   // interpolated, which at that size is the same picture without the chain in every fragment of every tiny triangle)
 ${lite ? `  vec2 w0 = ${carry === true || sheet ? 'landWq()' : 'landW(vZ)'}, w = w0;
@@ -1217,19 +1217,19 @@ ${lite ? `  vec2 w0 = ${carry === true || sheet ? 'landWq()' : 'landW(vZ)'}, w =
   float pw = max(max(length(dFdx(vPos)), length(dFdy(vPos))), 1e-9);
   vec2 ht = heightW(w);
   float la = ht.y > 0.5${sheet ? ' && uCarryCol == 0' : ''} ? 1.0 - smoothstep(1.0, 3.0, abs(ht.x - vPos.z) / pw) : 1.0;`}
-  float r = wabs(w);
+  float r = ${carry || sheet || plain ? 'wabs' : 'rimAbs'}(w);
   float q = TAU / max(uSectors, 1.0);
   // (the lines' widths: the smaller of w's and F's as it is. On a silhouette the helper fragments of a quad sit off the
   // triangle, where the facet's height runs past the surface's, and w's alone made dots of the sea-level line there;
   // on a coarse wall F's alone runs across the whole wall within a facet and smeared its lines, r3; the arg lines' footprint is also
   // widened by the argument's quantization error near float32's floor, argFoot, as dcolorAt's, so that a flushed w draws no lines of a
   // quantized argument)
-  float lr = log(clamp(r, 1e-37, 3e38)), flr = min(fwidth(lr), fwidth(log(clamp(wabs(w0), 1e-37, 3e38))));
+  float lr = log(clamp(r, 1e-37, 3e38)), flr = min(fwidth(lr), fwidth(log(clamp(${carry || sheet || plain ? 'wabs' : 'rimAbs'}(w0), 1e-37, 3e38))));
   float xm = lr / q, fm = flr / q;
   float xp = wang(w) / q, fp = argFoot(min(argWidth(w), argWidth(w0)), r, 1.0) / q;
   vec3 fb = fwidth(vBary);
   bool plaster = uMaterial == 2;
-  vec3 a = toLin(albedo(w));
+  vec3 a = toLin(${carry || sheet || plain ? 'albedo(w)' : 'rimAlbedo(w)'});
   vec3 ml = toLin(uModLine);
   float kf = modWeight(lr);  // the modulus line's weight (modWeight, as dcolorAt's kf)
   a = mix(a, ml, la * (plaster ? 0.65 : 0.40) * kf * iso(xm, fm, 0.9) * dfade(fm));         // ln|F| = k 2pi/n
