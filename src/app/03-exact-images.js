@@ -648,11 +648,12 @@
     if (!offRender && viewKind === 'flat' && guardDemotes(role, s, plan, e)) return F('cost guard');
     const out = { path: 'inverse', reason: null, m, plan, prep: e.prep, e, inv: plan.inv || null };
     if (o.status) {
-      const st = GLR.inverseStatus(S.alpha, viewKind, out.inv), info = out.inv || GLR.inverseInfo;
+      const sr = GLR.inverseStatus(S.alpha, viewKind, out.inv, true), st = sr.state, info = out.inv || GLR.inverseInfo;
       // the query itself can land a compile (no GLR.onReady then): redraw the panes still showing a stand-in
       if (st === 'ready' && invWaiting.size) { const w = [...invWaiting]; invWaiting.clear(); requestRender(...w); }
       if (st === 'pending' || (st === 'none' && info && info.ok)) { out.path = 'pending'; out.reason = 'compiling'; }
-      else if (st === 'error') return F('inverse program failed to compile');
+      // (a program refused over the GPU's uniform limit says so: sr.over, GLR's invOver)
+      else if (st === 'error') return F(sr.over ? sr.reason : 'inverse program failed to compile');
       else if (st === 'none') return F((info && info.reason) || 'no inverse program');
     }
     return out;
@@ -1126,7 +1127,11 @@
       n = lay(left, right);
     }
     const { lines, bw, bh, y0, x0, tx } = n;
-    pane.noteBox = { x: x0, y: y0, w: bw, h: bh, tx, lines: lines.slice() };   // (the box as drawn, where its words are centred, in the pane's CSS px, and its lines: read by the layout checks)
+    // (a note on the left plane that lays out beside the readout's row: the readout's teaching hint waits until it has gone)
+    const ro = pane === paneL ? document.getElementById('leftReadout') : null, rr = ro && ro.getClientRects().length ? ro.getBoundingClientRect() : null, pt = pane.canvas.getBoundingClientRect().top;
+    const tight = !!rr && y0 - NOTE_GAP < rr.bottom - pt && y0 + bh + NOTE_GAP > rr.top - pt;
+    pane.noteBox = { x: x0, y: y0, w: bw, h: bh, tx, lines: lines.slice(), tight };   // (the box as drawn, where its words are centred, in the pane's CSS px, its lines, and whether it stands beside the readout's row (tight): read by the layout checks)
+    if (tight) probeTeachWithdraw();
     ctx.beginPath();
     if (ctx.roundRect) ctx.roundRect(x0, y0, bw, bh, 3); else ctx.rect(x0, y0, bw, bh);
     ctx.shadowColor = TH.dark ? '#00000066' : '#121A201A'; ctx.shadowBlur = 2; ctx.shadowOffsetY = 1;

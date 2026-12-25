@@ -12,7 +12,7 @@
 // - s360, whose fix-up the cap shrinks: the rest frame's redraw (a frame asked for, two animation frames, gl.finish),
 //   capped against uncapped in six alternating pairs: the median of capped minus uncapped below 0, and the capped redraw's
 //   median at most BAR.ms (the largest of six runs' medians plus 75 ms, rounded down to 5 ms); judged while the 1-min load
-//   average is under ci/perf_busy.js's limit at the pairs' start and end (a quiet wait first), else in noCheck.
+//   average is under ci/perf_busy.js's limit at the pairs' start (a quiet wait first) and at every sample up to their end, else in noCheck.
 // Scenes: s360 ([z^5 + z, then Cayley], s 360, bare; critical points the four roots of 5z^4 + 1); poly (glide_perf's,
 // [z^2, then z + 0.2 z̄]: the critical point 0 of z^2, no fold: z + 0.2 z̄'s Jacobian is 0.96 everywhere); z2 (z^2 alone at
 // s 110: its critical point 0, sub-pixel pieces around it); fold (z + 0.5 z̄^2 at s 40: its Jacobian 1 - |z|^2 changes sign
@@ -125,7 +125,7 @@ for (const dpr of [1, 2]) for (const name of Object.keys(SCENES)) {
       for (const c of [true, false]) { await ev(`__cmwSteps({ fixCap: ${c} }), 1`); await settled({ max: 180000, until: RDY }); m[c] = await ev(REDRAW); }
       pairs.push(+(m.true - m.false).toFixed(1)); on.push(+m.true.toFixed(1));
     }
-    Object.assign(r, { pairs, pairMed: med(pairs), ms: med(on), load: [l0, +os.loadavg()[0].toFixed(2)] });
+    Object.assign(r, { pairs, pairMed: med(pairs), ms: med(on), load: [l0, +BUSY.sectionLoad().toFixed(2)] });
   }
   await ev('__cmwSteps({ fixCap: true }), 1');
   const judged = !renderer || /llvmpipe/.test(renderer);

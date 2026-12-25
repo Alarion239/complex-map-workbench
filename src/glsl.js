@@ -383,9 +383,11 @@ vec2 cx_mobpathu(vec2 u, float t, bool inv, vec4 p0, vec4 p1, vec4 p2, vec4 p3, 
     return { mode: 1, k, alpha: CX.sub(a, CX.mul(k, c)), beta: CX.sub(b, CX.mul(k, d)) };
   }
 
-  // The uniform vectors the programs that embed uChain take besides it: the most over every chain program's vertex and
-  // fragment source, one vector per scalar or vecN, mat3 three, mat4 four, an array its length times that, samplers none
-  // (glchain_slot_cap_cmd.js counts them from the sources and asserts this value: the most is regionPKZ's fragment stage).
+  // The uniform vectors the chain programs that embed uChain take besides it: the most over every chain program's vertex
+  // and fragment source, one vector per scalar or vecN, mat3 three, mat4 four, an array its length times that, samplers
+  // none (glchain_slot_cap_cmd.js counts them from the sources and asserts this value: the most is regionPKZ's fragment
+  // stage). The inverse programs are not counted here: each is guarded on its own, its uniform vectors counted before it
+  // is built and the program refused over the limit (invNeed, src/gl/06-inverse-need.js)
   const OTHER_UNIFORM_VECS = 86;
   // WebGL2's guaranteed minimum of the fragment and the vertex uniform vectors (224, 256): the limit when the page has no GL
   const SPEC_UNIFORM_VECS = 224;
@@ -393,7 +395,8 @@ vec2 cx_mobpathu(vec2 u, float t, bool inv, vec4 p0, vec4 p1, vec4 p2, vec4 p3, 
   // is `vecs`: the programs' other uniforms share those vectors, so a chain over this cannot link and is refused (the build
   // throws) instead of failing to link
   const maxChainSlots = (vecs) => (vecs > 0 ? vecs : SPEC_UNIFORM_VECS) - OTHER_UNIFORM_VECS;
-  // the limit builds use unless they are given one: set from the GPU's by the page that owns a context
+  // the limit builds use unless they are given one: set from the GPU's by the page that owns a context (uniformLimit, exported:
+  // it, or SPEC_UNIFORM_VECS without one)
   let uniformVecs = 0;
   const setUniformVecs = (vecs) => { uniformVecs = vecs > 0 ? vecs : 0; };
   // Uniform allocator in vec2 cells (two per vec4 slot). A writer fills cell values on demand.
@@ -518,7 +521,7 @@ vec2 cx_mobpathu(vec2 u, float t, bool inv, vec4 p0, vec4 p1, vec4 p2, vec4 p3, 
   // (budget: when given, a function (θ) -> terms for each finite sum, the terms a pixel would take past SER_GPU_FINITE,
   // 0 within it: loopGL)
   function genCustom(ast, P, A, TH, writers, lines, baked = null, shape = [], budget = null) {
-    let tmp = 0, out = lines;
+    let tmp = 0, out = lines, L;
     const dep = Expr.depends;
     // (the pixel's terms left, SER_GPU_TERMS: declared at the top of the function when a sum that is a loop is generated, in the line reserved here)
     const termsAt = Expr.hasSeries(ast) ? lines.push('') - 1 : -1, TL = `${P}_tl`;
@@ -817,6 +820,7 @@ ${inner.map((x) => '  ' + x).join('\n')}
         writers.push((put, th) => putC(put, cell, constOf(n, th)));
         return cell.v;
       }
+      if (n.t === 'add' && !idxVar.length && (L = LogLoop.map(n, { g, name: () => `${P}_${tmp++}`, line: (s) => out.push(s), dep, A, writers, TH }))) return L;
       switch (n.t) {
         case 'idx': {
           const e = [...idxVar].reverse().find((x) => x.v === n.v);
@@ -1665,12 +1669,9 @@ vec2 cx_binom(vec2 a, vec2 b) {
   // the digits of combo (cxs0_dig). Sheet counts (radices) are uniforms, so no parameter value is baked in.
   // Custom formulas: vec4 P_s(vec4 p, inout highp int c), node by node as Funcs' pairCompile (children first).
   function genCustomPair(ast, P, A, writers, lines, theta = Math.PI) {
-    let tmp = 0;
-    const dep = Expr.depends;
-    const rads = [];
-    const constOf = (n) => Expr.compile(n)(C(0, 0));
-    const pair = (ec, ew) => { const nm = `${P}_${tmp++}`; lines.push(`  vec2 ${nm}c = ${ec};`, `  vec2 ${nm}w = ${ew};`); return [`${nm}c`, `${nm}w`]; };
-    const both = (fn, a) => pair(fn(a[0]), fn(a[1]));
+    let tmp = 0, L;
+    const dep = Expr.depends, rads = [], constOf = (n) => Expr.compile(n)(C(0, 0));
+    const pair = (ec, ew) => { const nm = `${P}_${tmp++}`; lines.push(`  vec2 ${nm}c = ${ec};`, `  vec2 ${nm}w = ${ew};`); return [`${nm}c`, `${nm}w`]; }, both = (fn, a) => pair(fn(a[0]), fn(a[1]));
     const UN = {
       sin: 'csin', cos: 'ccos', tan: 'ctan', sinh: 'csinh', cosh: 'ccosh', tanh: 'ctanh',
       asin: 'casin', acos: 'cacos', atan: 'catan', asinh: 'casinh', acosh: 'cacosh', atanh: 'catanh', exp: 'cexp',
@@ -1700,6 +1701,7 @@ vec2 cx_binom(vec2 a, vec2 b) {
         writers.push((put) => putC(put, cell, constOf(n)));
         return [cell.v, cell.v];
       }
+      if (n.t === 'add' && (L = LogLoop.pair(n, { g, name: () => `${P}_${tmp++}`, line: (s) => lines.push(s), dep, A, writers, rads, theta, bn: Funcs.branchNode }))) return L;
       switch (n.t) {
         case 'var':
           switch (n.n) {
@@ -2165,7 +2167,8 @@ vec2 cx_binom(vec2 a, vec2 b) {
         }
         return inverse;
       },
-      slots,
+      // (slotsOwn: uChain's length in source, slots in sourceJ, which a later plane's shape's program alone embeds)
+      slots, slotsOwn,
       fill(out) { const v = values(); for (let i = 0; i < v.length; i++) out[i] = v[i]; return out; },
       // live d/dz steps (chainIsDeriv), whether the first is the exact chain rule
       derivs: dks, derivExact: exact,
@@ -3383,7 +3386,7 @@ uniform vec4 uIxBox[${N}];   // box: (e, lo, hi), +-1e30 unbounded
     const { lib, walker, nr } = txt;
     let vals = null;
     return {
-      ok: true, key, srcKey, lib, walker, nr, sec, nOps: ops.length, slots: S, rev: revs[0] || null,
+      ok: true, key, srcKey, lib, walker, nr, sec, anc, rept, pre, nOps: ops.length, slots: S, rev: revs[0] || null,
       ops: ops.map((o) => ({ kind: o.kind, step: o.step, node: o.node, j: o.j, cell: o.cell })),
       fill(out) {
         if (!vals) {
@@ -3404,7 +3407,7 @@ uniform vec4 uIxBox[${N}];   // box: (e, lo, hi), +-1e30 unbounded
   const LIB_ACCURATE = LIB.replace(TRIG_BUILTIN, TRIG_ACCURATE).replace(GLSLRoots.KEEP_SC, GLSLRoots.KEEP_SC_ACCURATE);
   return {
     get LIB() { return trigAccurate ? LIB_ACCURATE : LIB; },
-    useRenderer, trigAccurate: () => trigAccurate, build, buildInverse, mobPathData, maxChainSlots, OTHER_UNIFORM_VECS, setUniformVecs, levelGLSL, circleRel: GPU_REL, ZETA_LN_K_COUNT,
+    useRenderer, trigAccurate: () => trigAccurate, build, buildInverse, mobPathData, maxChainSlots, OTHER_UNIFORM_VECS, setUniformVecs, uniformLimit: () => uniformVecs || SPEC_UNIFORM_VECS, levelGLSL, circleRel: GPU_REL, ZETA_LN_K_COUNT,
     INV_LIB, get SEC_N_MAX() { return Inverse.SEC_N_MAX; }, seriesTrust, FINITE_CAP: SER_GPU_FINITE, LOOP_CAP: SER_GPU_LOOP, TERMS_BUDGET: SER_GPU_TERMS, reptLevels, reptTile,
   };
 })();
@@ -3415,4 +3418,5 @@ import { Inverse } from './inverse.js';
 import { GLSLRoots } from './glslroots.js';
 import { GLSLRev } from './glslrev.js';
 import { ChainJ } from './glslchainj.js';
+import { LogLoop } from './glsllogs.js';
 export { GLChain, glsl, GLChain as 'module.exports' };

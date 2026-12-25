@@ -7,7 +7,7 @@
 // so the normals pass's made of it (nrm), are the same float32 words in both, and so is the frame. Controls: each frame
 // was drawn by the pass it names (api._gridRt); and the box's places and heights at one park differ from the park
 // before, so the read-back is that frame's.
-// A command file for a CDP daemon (test/cdp_kit README); CI runs it in the views-3 shard (ci/browser_shards.js)
+// A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names
 // Prints {pass, fails, info}.
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };

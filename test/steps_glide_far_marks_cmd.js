@@ -58,8 +58,8 @@ const BAR = {
 // 2026-12-24, #3952), judged at loads 2.4 to 4.0: six runs of the far-marks shard, 3477.8, 3219.5, 4164.7, 4914.9, 5760.6 and
 // 3587.9 ms, and four runs of the suite alone, 4991.1, 5589.7, 3871.5 and 4966.5 ms. Their largest is 5760.6 ms and their
 // sample SD 907.42 ms: 5760.6 + 2 x 907.42 = 7575.44, rounded down to 5 ms. Paired against the code before
-// the lever's far-rough fix and the integration merge (6 ABA rounds), the frame is the same within the noise: the median
-// of with minus before -100 ms, the A/A SD 1057 ms. Without the lever the pairs' medians are 1.6 to 7.0 s longer. The bar
+// the lever's far-rough fix and the integration merge (5 ABA rounds, every run judged), the frame is the same within the
+// noise: the median of with minus before +207 ms, the A/A SD 839 ms. Without the lever the pairs' medians are 1.6 to 7.0 s longer. The bar
 // is a regression ceiling: the old marking's median, 4158.7 ms, is below it, so the 8 count rows and the pair are what
 // catch the old marking)
 const BAR_PLAY_MS = 7575;
