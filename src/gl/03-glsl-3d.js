@@ -1056,9 +1056,6 @@ ${clip ? glsl`  // the polygon: (grid x, grid y in 16ths of a cell, height), nor
   emitV(Q[vi], Nn[vi], vi < 3 ? Wv[vi] : vec2(0.0), boxE, k, c, s0, L, combo);
 ` : ''}}
 `;
-  // (albedo: the surface's colour at w by uMaterial: plaster (2), the colour plot's (1, Tiles) or the wheel's (0, Plain).
-  // A w that is not finite (noFin) takes the colour plot's in Plain too, dcolorAt's #F5F5F5 for an infinite part and the
-  // no-value hatch for a NaN with none, so the overflow region is one colour in every style and on every renderer, #4142)
   const LAND_COMMON = NO_FIN + glsl`
 uniform int uMaterial; uniform vec3 uPlaster; uniform vec3 uModLine; uniform vec3 uArgLine; uniform vec3 uFogCol; uniform float uSea;
 uniform vec3 uEye; uniform float uFogNear; uniform float uFogFar;
@@ -1081,7 +1078,7 @@ float noValueAt(vec2 z) {
 }
 vec3 albedo(vec2 w) {
   if (uMaterial == 2) return uPlaster;
-  if (uMaterial == 1) return dcolor(w);
+  if (uMaterial == 1 || noFin(w)) return dcolor(w);
   float th = wang(w);
   float r = wabs(w);
   float t = hueW(w, r);
@@ -1220,14 +1217,14 @@ ${lite ? `  vec2 w0 = ${carry === true || sheet ? 'landWq()' : 'landW(vZ)'}, w =
   float pw = max(max(length(dFdx(vPos)), length(dFdy(vPos))), 1e-9);
   vec2 ht = heightW(w);
   float la = ht.y > 0.5${sheet ? ' && uCarryCol == 0' : ''} ? 1.0 - smoothstep(1.0, 3.0, abs(ht.x - vPos.z) / pw) : 1.0;`}
-  float r = ${carry || sheet || plain ? 'wabs' : 'wabs'}(w);
+  float r = ${carry || sheet || plain ? 'wabs' : 'rimAbs'}(w);
   float q = TAU / max(uSectors, 1.0);
   // (the lines' widths: the smaller of w's and F's as it is. On a silhouette the helper fragments of a quad sit off the
   // triangle, where the facet's height runs past the surface's, and w's alone made dots of the sea-level line there;
   // on a coarse wall F's alone runs across the whole wall within a facet and smeared its lines, r3; the arg lines' footprint is also
   // widened by the argument's quantization error near float32's floor, argFoot, as dcolorAt's, so that a flushed w draws no lines of a
   // quantized argument)
-  float lr = log(clamp(r, 1e-37, 3e38)), flr = min(fwidth(lr), fwidth(log(clamp(${carry || sheet || plain ? 'wabs' : 'wabs'}(w0), 1e-37, 3e38))));
+  float lr = log(clamp(r, 1e-37, 3e38)), flr = min(fwidth(lr), fwidth(log(clamp(${carry || sheet || plain ? 'wabs' : 'rimAbs'}(w0), 1e-37, 3e38))));
   float xm = lr / q, fm = flr / q;
   float xp = wang(w) / q, fp = argFoot(min(argWidth(w), argWidth(w0)), r, 1.0) / q;
   vec3 fb = fwidth(vBary);

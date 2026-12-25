@@ -6,26 +6,26 @@
 // read as NaN and ln |w| as its floor, and the switch inside a triangle was taken at each pixel's centre alone
 // (03-glsl-3d-rim.js).
 // The row reads each column of a window over the rim: from the first wall pixel (top) down to the first pixel of the
-// overflow region (yb: light, and within HARD_TOL levels of each of the 6 pixels below it, so that a wall whose colours
-// repeat every few pixels is not read as the region); the region's colour there is ob, the pixel 3 below yb. The column
-// is hard when the pixel above yb lies over 80 % of the way from ob to the wall's colour (the pixel 3 above yb): no
-// mixed pixel between. Rows at dpr 1 and 2:
+// overflow region (yb: light, not wall-coloured, so that a wall whose colours repeat every 3 pixels is not read as the
+// region, and within HARD_TOL levels of the pixels 3 and 6 further down); the region's colour there is ob, the pixel 3
+// below yb. The column is hard when the pixel above yb lies over 80 % of the way from ob to the wall's colour (the pixel
+// 3 above yb): no mixed pixel between. Rows at dpr 1 and 2:
 // - control: the rim is found in at least COLS_MIN of the window's columns (Tiles and Plain);
 // - Tiles: at most HARD_MAX of those columns are hard (integration: 145 of 205 at dpr 1, 205 of 410 at dpr 2; now 30
-//   and 50);
+//   and 51);
 // - Plain's region: its colour (ov, each channel's median of ob over the columns) within OV_TOL levels of Tiles' (the
 //   wheel at a NaN argument, which Plain drew there before, read 240,186,182 on llvmpipe; Tiles' region 246,250,252);
 // - Plain's white pixels: none (each channel over WHITE_MIN, spread at most WHITE_SAT, and some channel more than HARD_TOL
 //   levels over ob's) from top to yb + 2, the sea-level line's specks between the wall and the overflow region
 //   (integration: 208 at dpr 1, 232 at dpr 2). The region is white itself, and a pixel that mixes it with the wall is
-//   darker than it in some channel: a speck is lighter;
+//   no lighter than it in any channel: a speck is lighter in some;
 // - Plain's specks under the rim: no wall-coloured pixel more than SPECK_FAR levels from ob below the column's first
 //   pixel of the region's colour (within HARD_TOL of ob), down to SPECK_DEPTH CSS pixels below yb (the w with both parts
 //   infinite, which the wheel drew at their argument before: 5 and 86 at dpr 1 and 2). The window's next surface lies
 //   16 CSS pixels below yb.
-// Reported, in info: Plain's hard columns (84 of 205 at dpr 1, 122 of 410 at dpr 2: Plain's wall is the wheel at
-// lightness 0.72, which the reading tells from the region better than Tiles' darker colours, and in a build that draws
-// Plain's wall one grey the cover leaves 79 and 107 hard, so the count is the cover's reach, not the colour); the wall's
+// Reported, in info: Plain's hard columns (84 of 205 at dpr 1, 123 of 410 at dpr 2). They are the cover's reach: a build
+// that draws the finite wall one grey reads 82 of 205 hard at dpr 1 in Tiles and in Plain alike, so Tiles' 30 owes its
+// margin to its own wall colours by the rim, and Plain's finite colours are not this issue's to change; the wall's
 // top silhouette against the background (an MSAA edge), read the same way as a reference, its hard columns in sil
 // (Tiles: 54 or 55 of 205 at dpr 1, 121 of 410 at dpr 2); hardWall, the columns whose pixel above yb is still
 // wall-coloured (saturated or dark: a mix with a saturated colour counts too).
@@ -58,17 +58,16 @@ const count = () => evJson(`JSON.stringify((() => { const c = document.getElemen
   const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
   const wall = (p) => Math.max(...p) - Math.min(...p) > 25 || Math.min(...p) < 170;
   const dpr = Math.round(W / c.clientWidth), x0 = Math.round(${WIN[0]} * W), x1 = Math.round(${WIN[2]} * W), y0 = Math.round(${WIN[1]} * H), y1 = Math.round(${WIN[3]} * H);
-  let cols = 0, hard = 0, hardWall = 0, sil = 0, white = 0, speck = 0; const obs = [], wd = [];
+  let cols = 0, hard = 0, hardWall = 0, sil = 0, white = 0, speck = 0; const obs = [];
   for (let x = x0; x < x1; x++) {
     let top = -1; for (let y = y0; y < y1; y++) if (wall(px(x, y))) { top = y; break; }
     if (top < 0) continue;
-    let yb = -1; for (let y = top + 1; y < y1 - 6; y++) { const p = px(x, y); if (Math.min(...p) > ${OV_MIN} && [1, 2, 3, 4, 5, 6].every((k) => far(p, px(x, y + k)) <= ${HARD_TOL})) { yb = y; break; } }
+    let yb = -1; for (let y = top + 1; y < y1 - 6; y++) { const p = px(x, y); if (Math.min(...p) > ${OV_MIN} && !wall(p) && far(p, px(x, y + 3)) <= ${HARD_TOL} && far(p, px(x, y + 6)) <= ${HARD_TOL}) { yb = y; break; } }
     if (yb < 0) continue;
     cols++;
     const ob = px(x, yb + 3), wb = px(x, yb - 3);
     obs.push(ob);
     for (let y = top; y < yb + 3; y++) { const p = px(x, y); if (Math.min(...p) > ${WHITE_MIN} && Math.max(...p) - Math.min(...p) <= ${WHITE_SAT} && p.some((v, k) => v > ob[k] + ${HARD_TOL})) white++; }
-    for (let y = top; y < yb + 3; y++) { const p = px(x, y); if (Math.min(...p) > 200 && Math.max(...p) - Math.min(...p) <= 30 && far(p, ob) > 3 && wd.length < 60) wd.push(x + '@' + (y - yb) + ':' + p.join(',')); }
     let under = false; for (let y = top; y < Math.min(yb + ${SPECK_DEPTH} * dpr, y1); y++) { const p = px(x, y); if (far(p, ob) <= ${HARD_TOL}) under = true; else if (under && wall(p) && far(p, ob) > ${SPECK_FAR}) speck++; }
     if (dist(px(x, yb - 1), ob) > 0.8 * dist(wb, ob)) hard++;
     if (wall(px(x, yb - 1))) hardWall++;
@@ -76,7 +75,7 @@ const count = () => evJson(`JSON.stringify((() => { const c = document.getElemen
     if (far(px(x, top - 1), bg) <= ${HARD_TOL} && dist(px(x, top), bg) > 0.8 * dist(wl, bg)) sil++;
   }
   const med = (k) => { const v = obs.map((p) => p[k]).sort((a, b) => a - b); return v.length ? v[v.length >> 1] : -1; };
-  return { W, H, dpr, of: x1 - x0, cols, hard, hardWall, sil, white, speck, ov: [med(0), med(1), med(2)], wd };
+  return { W, H, dpr, of: x1 - x0, cols, hard, hardWall, sil, white, speck, ov: [med(0), med(1), med(2)] };
 })())`);
 let renderer = null;
 for (const [name, plain] of [['tiles', false], ['plain', true]]) {
@@ -92,8 +91,6 @@ for (const [name, plain] of [['tiles', false], ['plain', true]]) {
     ok(`the overflow region (Plain, dpr ${r.dpr}): its colour within ${OV_TOL} levels of Tiles' region, ${t}`, r.ov.every((v, k) => Math.abs(v - t[k]) <= OV_TOL), r);
     ok(`the rim against the overflow region (Plain, dpr ${r.dpr}): no white pixel between the wall and the overflow region`, r.white === 0, r);
     ok(`the overflow region under the rim (Plain, dpr ${r.dpr}): no wall-coloured speck`, r.speck === 0, r);
-  }
-  if (plain) continue;
-  ok(`the rim against the overflow region (Tiles, dpr ${r.dpr}): at most ${HARD_MAX * 100} % of its columns step from the wall's colour to the overflow colour with no mixed pixel`, r.hard <= HARD_MAX * r.cols, r);
+  } else ok(`the rim against the overflow region (Tiles, dpr ${r.dpr}): at most ${HARD_MAX * 100} % of its columns step from the wall's colour to the overflow colour with no mixed pixel`, r.hard <= HARD_MAX * r.cols, r);
 }
 return { pass: fails.length === 0, fails, noCheck, info };
