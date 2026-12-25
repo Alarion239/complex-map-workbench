@@ -5,7 +5,6 @@
   const I18 = typeof I18N !== 'undefined' ? I18N : null;
   const $t = I18 ? I18.t : (s, p) => (p ? s.replace(/%\{(\w+)\}|\{(\w+)\}/g, (m, a, b) => { const k = a || (!/[$\\]/.test(s) && b); return k && k in p ? String(p[k]) : m; }) : s);
   const $tx = I18 ? I18.tx : (c, s, p) => $t(s, p);
-  const $tn = I18 ? I18.tn : (one, many, n, p) => $t(n === 1 ? one : many, Object.assign({ n }, p));
   const using = (l, fn) => (I18 && l ? I18.using(l, fn) : fn());
   const uiLang = () => (I18 ? I18.lang : 'en');
   // a number in TeX in the current language (0{,}5 in Russian); English: as it is

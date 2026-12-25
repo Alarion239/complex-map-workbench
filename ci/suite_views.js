@@ -20,6 +20,7 @@ const VIEWS = {
   'example_lane_cut_cmd.js': steps(),
   'example_blurb_title_cmd.js': steps(),
   'example_blurb_first_cmd.js': steps(),
+  'example_about_cmd.js': steps(),
   'head_key_order_cmd.js': steps(),
   'sv_cut_curve_cmd.js': steps(),
   'sv_cut_drag_both_cmd.js': steps(),
@@ -66,6 +67,7 @@ const VIEWS = {
   'steps_glide_track_hop_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
   'steps_polar_behind_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
   'steps_fix_cap_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
+  'steps_glide_far_marks_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
   'steps_glide_cut_entry_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
   'steps_rim_inverse_cmd.js': steps(),
   'steps_fill_points_cmd.js': steps(),
@@ -77,6 +79,7 @@ const VIEWS = {
   'gl_uniform_units_cmd.js': steps(),
   'gl_uniform_redundant_cmd.js': steps(),
   'glchain_slot_cap_cmd.js': steps(),
+  'inverse_uniform_need_cmd.js': steps(),
   'gl_scratch_sweep_cmd.js': steps(),
   'steps_refused_seam_cmd.js': steps(),   // (a refused chain's status card, the seam's handle and θ chip clear of it, #2330)
   'steps_region_centre_cmd.js': steps(),
@@ -123,6 +126,7 @@ const VIEWS = {
   'steps_idle_forced_cmd.js': steps(),
   'steps_idle_err_cmd.js': steps({ pin: true }),   // (loadView('steps', …) asks for the view)
   'steps_choice_held_cmd.js': steps(),
+  'steps_scope_save_cmd.js': steps({ pin: true }),
   'steps_land_glide_cmd.js': steps(),
   'steps_glide_arrive_frame_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
   'steps_negpow_glide_cmd.js': steps({ pin: true }),
@@ -146,6 +150,7 @@ const VIEWS = {
   'steps_glide_trig_first_cmd.js': steps({ pin: true }),
   'steps_glide_half_cmd.js': steps({ pin: true }),
   'steps_half_warm_cmd.js': steps(),
+  'steps_half_engage_cmd.js': steps(),
   'steps_glide_cut_line_cmd.js': steps({ pin: true }),
   'steps_glide_arrive_cmd.js': steps({ pin: true }),
   'steps_glide_arrive_alpha_cmd.js': steps({ pin: true }),
@@ -190,6 +195,7 @@ const VIEWS = {
   'steps_land_plaster_cmd.js': steps({ pin: true }),
   'steps_land_poles_cmd.js': steps(),
   'steps_land_find_cmd.js': steps(),
+  'steps_land_torn_cmd.js': steps(),
   'steps_land_sing_cmd.js': steps(),
   'steps_land_far_cmd.js': steps(),
   'steps_land_near_cmd.js': steps({ pin: true }),
@@ -460,6 +466,7 @@ const VIEWS = {
   'steps_stage_handles_cmd.js': steps(),
   'steps_sphere_glide_cmd.js': steps(),
   'steps_sphere_holes_cmd.js': steps(),
+  'steps_sphere_copies_mask_cmd.js': steps({ pin: true }),
   'steps_sphere_depth_cmd.js': steps(),
   'steps_globe_paths_still_cmd.js': steps(),
   'steps_paths_pan_keep_cmd.js': steps(),
@@ -647,6 +654,7 @@ const VIEWS = {
   'svready_cmd.js': steps({ pin: true }),
   'svready_inverse_cmd.js': steps({ pin: true }),
   'steps_ready_mask_cmd.js': steps({ pin: true }),
+  'steps_delete_keep_cmd.js': steps({ pin: true }),
   'svplay_gate_cmd.js': steps({ pin: true }),
   'steps_gate_failed_cmd.js': steps({ pin: true }),
   'svplay_gate_mask_cmd.js': steps({ pin: true }),
@@ -696,6 +704,9 @@ const VIEWS = {
   'smoke_cmd.js': steps({ pin: true }),
   'zeta_logk_cmd.js': steps(),
   'warm_bar_cmd.js': steps({ pin: true }),
+  'steps_key_fade_lens_cmd.js': steps(),
+  'steps_key_fade_play_cmd.js': steps(),
+  'steps_tie_cross_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
 };
 
 // the entries' faults against the runnable suites: a suite with no entry, an entry for no runnable suite, a bad entry,

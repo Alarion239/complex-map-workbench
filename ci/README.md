@@ -221,6 +221,12 @@ PR's head (`node ci/gate.js`, [The gate on this machine](#the-gate-on-this-machi
 wave PR; the wave merges into `main` when the gate is green, and Alexander then pushes the tag (CLAUDE.md, section 4). A GPU gate run (every chain with *force*; *machines*
 `both` for a Windows result) is by hand, when Alexander asks for one.
 
+**The release table of program-text hashes** (`ci/program_hashes.json`, #4047): the hashes of the prestart and first-glide program texts, built offline
+by `tools/prog_hashes.js`, which returning visitors' shader caches are keyed by. `test/t_program_hashes.js` fails when the table's `head` differs from the
+source; an edit that is meant to change those texts runs `node tools/prog_hashes.js --write` and commits the table. When the wave is merged, before the tag,
+`node tools/prog_hashes.js --release TAG` records the head under the release, with the rows that changed since the release before; the test
+prints when `GLChain.LIB` or the inverse program's shared text changed since the last recorded release.
+
 `ci/glsl.js --tier core|deep|all` runs one tier locally. A page whose browser uses no CPU for `CMW_GLSL_STALL_MIN`
 minutes (the GPU gate: 20) is stuck (a lost GPU, a hung driver): it fails as *stalled* then, not at the job's
 timeout. The Gate (`gate.yml`) runs on GitHub's machines only and never waits for one of ours; the GPU gate's pull
@@ -484,8 +490,14 @@ machines (`ci/perf_shard.js` without `--advisory`; GitHub's machines are never i
    BUSY, `compare_perf.py` and the shard exit **3**, "invalid: machine busy": no verdict either way; run again on a
    quiet machine.
 
-`test/t_perf_busy.js` (the wait, with a fake load source) and `test/regress/test_compare.py` (BUSY, the two clean
-passes, exit 3) test it.
+The browser suites that time a section (`standin_clock_cmd.js`, `steps_fix_cap_cmd.js`, `steps_hue_fade_cmd.js` and the
+other suites that call `quietWait`) judge it on the load the same way: `quietWait` waits for a quiet start and begins the section's
+watch, which reads the 1-minute load every second, and the suite reads `sectionLoad()` at its end: the largest load read
+since the start, so a lint run between two quiet readings makes the section loaded (#3970). The load is still the 1-minute
+average, which lags a burst of seconds; a machine's instantaneous CPU use is not read.
+
+`test/t_perf_busy.js` (the wait and the section's watch, with a fake load source and timer, and the mutant that reads the
+two ends only) and `test/regress/test_compare.py` (BUSY, the two clean passes, exit 3) test it.
 
 ### The glide-work ratchet (#2785)
 
@@ -532,6 +544,39 @@ lint and layout ratchets do: it may not grow beyond `ci/glide_baseline.json`, an
   `update <result> --init --why '<reason>'`; the entry keeps the reason and the old setup (`setup`).
 - **Red first:** checked against a baseline made on beta.22 (9df8dbac0), beta.24 (ca68253c4) fails on the pull-back and
   poly glides: `drawColorPlot` 0 → 1.94 calls per frame, median draws 7 → 10, full-buffer draws 17.11 → 19.44.
+
+### The rational ops' cost bars (#2558)
+
+The rationals of degree 13 to 16 glide by Aberth's roots (`InvOps.NEWT_RAT_MAX`), whose sweep at each pixel costs about
+n². `tools/rat_bars.js`, run by hand, measures `tools/glide_perf.js`'s scenes `rat`, `rat12` and `rat16` on lavapipe, at
+dpr 1 with `--sync 1`: six rounds, the order alternating, each scene alone in a fresh browser profile. A round runs the
+three scenes warm, on a `MESA_SHADER_CACHE_DIR` filled first, and rat12 and rat16 cold, each on an empty one.
+
+A run counts when the half-resolution governor drew most of its frames at half size. A run it left at full size, or a
+`glide_perf` failure, is a miss: it is kept beside the round's files as `<run>.miss<N>.json` and the run is tried again,
+three tries in all. When they run out the tool exits 2 and prints the command that resumes it (the same `--out`), which
+keeps the counted runs and the misses. A directory from before miss-keeping has no `misses.kept` marker (a resume into it
+leaves it unmarked), and the verdict says its misses are not recorded rather than counting none.
+
+The verdict takes exactly six rounds, or twelve pooled (`--judge DIR,DIR2`); any other count exits 2. It exits 1 when a
+bar fails:
+- row 4, rat16's GPU p50 over rat12's, warm: the median of 6 rounds at most 1.70. A round over 1.78 is reported on #2558;
+  the largest round plus 2 SD is printed as a record;
+- the cold press, the ratio of medians: the median of rat16's cold first waits over the median of rat12's. At most 1.70 is
+  green, up to 2.0 lands with a report on #2558, over 2.0 is not ready (one re-measure of six more rounds, judged on the
+  twelve pooled). Both medians print beside the last pair posted on #2558, and rat16's over 4475 ms is reported there.
+  The press verdict prints "provisional" until the spread of rat16's cold first wait is explained;
+- the anchor, rat12's GPU p50 over `rat`'s, warm: the median at most 6.80;
+- the governor's misses (#3966): any. The count prints as "governor misses: n of N runs", each miss with its reason, and
+  each counted run with more than 2 full-size frames.
+
+A bar on the median of n rounds is the median + 3 × the median's spread (1.2533 × SD / √n), rounded up to 0.01; the
+verdict prints that bound for row 4 and the anchor. The anchor's 6.80 is #2558's six rounds by that rule.
+
+Run it for a change to the RAT ops (`InvOps.opRatN`, GLSLRoots' `RAT<n>`), Aberth's sweep (`aberthFns`) or
+`NEWT_ABERTH_IT`, on an otherwise idle machine. A bar is re-pinned only with a measurement posted on #2558. A change that
+makes rat12 faster may raise row 4's ratio when rat16 did not slow, by a paired check: at least 5 alternating pairs of
+rat16 on both builds, the median difference at most 0.
 
 ## Reading the results
 
@@ -603,6 +648,21 @@ those out).
 - **The renderer** is the machine's: lavapipe or SwiftShader on Linux (Locally, below), Metal on a Mac, Direct3D 11
   on Windows. A Linux machine with no sandbox for Chrome needs `CMW_CHROME_ARGS=--no-sandbox`, as the Gate's Linux
   jobs set it.
+
+### Judging a red: the flake ladder and the harness set
+
+A red on a trial is judged by the flake rule in [CLAUDE.md](../CLAUDE.md) §4: solo runs of the red suite on the runner
+where it went red, base and trial interleaved (`git checkout -q --detach <sha> && npm run -s build` at each switch, then
+`node ci/browser.js --no-build --only '^<suite>$'`), 3 each, extended by 3 each at 6 and 9 while the trial's fails
+exceed the base's by 2 or 3, to at most 12 each. The runner reports each run's result and measured values; the
+orchestrator applies the thresholds.
+
+**The harness set** is what decides how a row is run and timed without being part of the page or the suite itself. A
+PR that touches it never passes by construction:
+- `ci/browser.js`, `ci/browser_suites.js`, `ci/browser_shards.js`, `ci/browser_no_check.js` (the runner, the suites'
+  variants, the shards and their order, the rows that make no check);
+- `ci/perf_busy.js` (the load guard) and `ci/run_lock.js`;
+- every `test/lib/` helper the red suite imports.
 
 ## Locally
 

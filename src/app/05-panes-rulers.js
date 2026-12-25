@@ -98,6 +98,8 @@
   function renderLeft() {
     const pane = paneL;
     mfDrawn = null; mfGlobeDrawn = null;
+    // (the steps view's arrival of a glide or a Play, read before the frame at rest is drawn: svHalfRest)
+    svHalfRest(pane);
     // (each full draw timed, its blit included, for the refinement gate: refineDrawn)
     svHandOver(pane, () => {
       const t0 = performance.now();
@@ -762,9 +764,13 @@
     const view = { yaw: cam.yaw, pitch: cam.pitch, dist: cam.dist, tx: cam.tx, ty: cam.ty, tz: geo.center[2], fov: CAM3.fov };
     // (the carried grid: over plane s's block)
     const src = carry ? landBox(carry.vs) : null;
-    const cells = warm || (S.meshN >= 1920 ? 512 : S.meshN >= 480 ? 384 : 256);   // spec 6.9: 256² vertices, 384² at Fine and above, 512² at Max
+    let cells = warm || (S.meshN >= 1920 ? 512 : S.meshN >= 480 ? 384 : 256);   // spec 6.9: 256² vertices, 384² at Fine and above, 512² at Max
+    // TEST-HOOK (dropped from the published page by build.py)
+    // (a test's carried grid at this many times the cells a side, __cmwLandCells: a finer reference of the same frame)
+    if (!warm && window.__cmwLandCellsX) cells *= window.__cmwLandCellsX;
+    // TEST-HOOK
     // (the carried grid's patches about the glide map's poles and branch points and the height map's far poles: svLandPatches)
-    const polar = carry ? svLandPatches(carry.map, src, cells, cpuMap(carry.hmap), 'h' + carry.s + ':' + carry.hT, landBox(carry.vb || carry.vs), !!warm) : null, far = carry ? svLandFar(src, carry) : null;
+    const polar = carry ? svLandPatches(carry.map, src, cells, cpuMap(carry.hmap), 'h' + carry.s + ':' + carry.hT, landBox(carry.vb || carry.vs), !!warm, carry.lim) : null, far = carry ? svLandFar(src, carry) : null;
     // (the steps view's Inside regions: the carried region set of the surface's plane, over its box; drawn before the
     // landscape's frame begins, as it takes a GL frame of its own)
     const mask = carry ? (carry.plain ? svLandPlainMask() : svLandMask(carry.s, src)) : svLandMask(svStage(), box);
@@ -1281,9 +1287,9 @@
       regions: imageMode ? regions : o.carryRegions || [], maskRegions: o.maskRegions ? regions : null, maskPre: o.maskRegions ? stagePreList(o.stage) : null, maskOver: o.maskRegions && !hideStrokes ? stagePreList(o.stage, true) : null, lines, plane: !!o.plane, probe: o.plane && o.probeW ? { w: o.probeW } : null, pre: o.pre || null,
       post: (o.post || []).filter(Boolean), net: o.net || 'plain', carried: o.carried || null, carriedCopies: o.carried && o.carriedCopies ? o.carriedCopies : null,
     });
-    // a program that waits for its first draw is warmed at a quiet moment (as drawScene); a deferred preparation draws
-    // inverse on the next frame
-    if (recs && live && GLR.inverseColdWaiting) scheduleWarm(interacting() ? 100 : 0);
+    // a program that waits for its first draw is warmed at a quiet moment (as drawScene), the carried copies' cover's
+    // too (GLR.warmInverse); a deferred preparation draws inverse on the next frame
+    if ((recs || o.carriedCopies) && live && GLR.inverseColdWaiting) scheduleWarm(interacting() ? 100 : 0);
     if (recs && live && prepDeferred) { prepDeferred = false; requestRender(role); }
     GLR.blit(pane.ctx);
     pane.ctx.setTransform(pane.dpr, 0, 0, pane.dpr, 0, 0);

@@ -302,7 +302,10 @@ for (const t of TYPES) {
 // ---- the tail rule and the next-member bound in the shader text (13.14) ----
 {
   const head = GLR._src.INV_HEAD(8, '');
-  check('INV_HEAD: ixDKTail returns the buffer\'s last key only with uIxTail, K > B for the own alpha, a full buffer and U final', /if \(uIxTail == 0 \|\| !\(uKall > 0 && uKsat > IX_B\) \|\| nb < IX_B \|\| !\(U >= 1\.0\)\) return 1e38;\s*return bD\[IX_B - 1\];/.test(head));
+  check('INV_HEAD: ixDKTail returns the buffer\'s last key only with uIxTail, K > B for the own alpha, a full buffer and U final', /if \(uIxTail == 0 \|\| !\(uKall > 0 && uKsat > IX_B\) \|\| nb < IX_B \|\| !\(U >= 1\.0\)\) return 1e38;\s*return IX_FADE_DK\(bD\[IX_B - 1\]\);/.test(head));
+  // (IX_FADE_DK: the key itself, or in a carried colour's pass with a glide's fading poles (uSingF) no smaller than the
+  // start front's smallest key, ixSDm, so the walk stops only past it; #3267)
+  check('INV_HEAD: IX_FADE_DK is the key itself, with fading poles in a carried pass at least the start front\'s smallest key', /#ifdef IX_CARRY[^]*#define IX_FADE_DK\(dk\) \(uSingF != 0 \? max\(dk, ixSDm\) : \(dk\)\)[^]*#else[^]*#define IX_FADE_DK\(dk\) dk\n[^]*#endif/.test(head));
   check('INV_HEAD: the AFF bound starts at the next member', /ixAddStopLB\(ixLastZ, goUp \? q : -q\)/.test(head) && /ac = zm \+ v - /.test(head));
   check('INV_HEAD: the log bound starts at the next member', /z = za \+ \(ixLastZ - za\) \* exp\(dir \* S\.x\)/.test(head));
   const steps = [St('exp')], w = build(steps).inverse.walker;

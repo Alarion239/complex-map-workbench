@@ -57,7 +57,7 @@ const { execFileSync } = require('child_process');
 
 const ROOT = path.resolve(__dirname, '..');
 const BASELINE = process.env.CMW_GLIDE_BASELINE || path.join(__dirname, 'glide_baseline.json');   // (the env: test/t_glide_ratchet.js)
-const SCENES = ['poly', 'rat', 'def', 'defin', 'pull', 'land', 'gamma', 'zeta'];
+const SCENES = ['poly', 'rat', 'def', 'defin', 'pull', 'land', 'gamma', 'zeta', 'cbsinall'];
 const CLOCK = 50, REPS = 2, PLACES = 4;
 // how long the steps view's idle job may take to end before the warm glides, and again before the measured ones, ms
 const IDLE_MS = 600000;
@@ -303,8 +303,8 @@ async function measure(o) {
   const made = commitOf({ dist: o.dist, url: o.url, made: o.made, head });
   if (made.error) throw new Error(made.error);
   const { base, close } = await P.pageBase(o);
-  const B = await launch({ inject: COUNT + '\n' + WORK + '\n' + INJECT, dpr: 1 });
-  const renderer = await B.ev('(() => { try { const g = document.createElement("canvas").getContext("webgl2"), e = g.getExtension("WEBGL_debug_renderer_info"); return String(g.getParameter(e.UNMASKED_RENDERER_WEBGL)); } catch (x) { return "unknown"; } })()');
+  const B = await launch({ inject: COUNT + '\n' + WORK + '\n' + INJECT, dpr: 1, kit: true });
+  const renderer = await B.renderer('unknown');
   const res = resultOf(renderer, made);
   try {
     for (const key of o.scenes) {

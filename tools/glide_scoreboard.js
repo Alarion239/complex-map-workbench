@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 'use strict';
-// The glide scoreboard (#3434): the six scenes of #2737 (tools/glide_perf.js's default set), each glide's frame times at
-// each zoom, against Alexander's bar of 16.7 ms a frame, as one markdown table and its JSON.
+// The glide scoreboard (#3434): the six scenes of #2737 and #2558's rationals of degree 12 and 16 (tools/glide_perf.js's
+// default set), each glide's frame times at each zoom, against Alexander's bar of 16.7 ms a frame, as one markdown table
+// and its JSON.
 //
 //   node tools/glide_scoreboard.js [--head SHA] [--md FILE] [--json FILE] RUN.json [RUN.json ...]
 //
@@ -31,7 +32,7 @@ const fs = require('fs');
 const { DEFAULT_SCENES } = require('./glide_perf.js');
 const { isSoftwareGL } = require('../test/lib/software_gl');
 
-const NAMES = { poly: 'poly', rat: 'rat', def: 'default, Everywhere', pull: 'pull', land: 'default, Landscape', defin: 'default, Inside regions' };
+const NAMES = { poly: 'poly', rat: 'rat', def: 'default, Everywhere', pull: 'pull', land: 'default, Landscape', defin: 'default, Inside regions', rat12: 'rational 12', rat16: 'rational 16' };
 const BAR = 16.7;
 
 // the bar's verdict for a row's shown interval p50 and p95
