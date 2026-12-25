@@ -65,9 +65,9 @@ const appGlobals = (file) => {
   return out;
 };
 
-// errors: likely bugs (eslint:recommended, unused code, loose equality); warnings: style and size, to shrink over time
+// errors: likely bugs (eslint:recommended, unused code, loose equality) and file size (max-lines); warnings: style and function size, to shrink over time
 // max-lines' options: its severity, the limit, and blank and comment lines left out of the count
-const maxLines = (max, level = 'warn') => [level, { max, skipBlankLines: true, skipComments: true }];
+const maxLines = (max, level = 'error') => [level, { max, skipBlankLines: true, skipComments: true }];
 const rules = {
   'no-unused-vars': ['error', { args: 'none', caughtErrors: 'none' }],
   eqeqeq: ['error', 'smart'],
@@ -75,8 +75,7 @@ const rules = {
   'no-control-regex': 'off',     // control characters are used on purpose as markers (i18n.js, tour.js, app.js)
   'no-shadow': 'warn',
   'prefer-const': 'warn',
-  // size budget (issue #20): max-lines is the aim, a warning (a file over it either has a SIZE_BUDGET entry, below, or
-  // is listed by the warnings); max-lines-per-function sits at today's largest function, so only growth past it is
+  // size budget (issue #20): max-lines is the aim, an error (a file over it has a SIZE_BUDGET entry, below); max-lines-per-function sits at today's largest function, so only growth past it is
   // flagged. Both only go down: never raise them.
   'max-lines': maxLines(1500),
   'max-lines-per-function': ['warn', { max: 1443, skipBlankLines: true, skipComments: true }],   // src/constr.js; IIFEs (the closures) are not counted
@@ -85,12 +84,13 @@ const rules = {
 // blank and comment lines left out), at error severity, so a change that grows the file past it fails the lint
 // ratchet (ci/lint_ratchet.js counts errors): such a change moves code out of the file in the same PR. A file may
 // shrink, never grow: lower its number when it shrinks, never raise one (test/t_size_budget.js, which also holds the
-// budget's one reset, RESET), and drop it once the file is under 1,500, where the aim above, a warning, applies again.
+// budget's one reset, RESET), and drop it once the file is under 1,500, where the aim above applies again.
 // Moving code out into a new file is how a number goes down.
 const SIZE_BUDGET = {
   'src/glsl.js': 2840,
   'src/app/19-steps-view.js': 2576,
   'src/inverse.js': 1730,
+  'test/t_inverse.js': 1536,
 };
 
 // the parts of a split file: each is linted as the joined file (its own text in its place, as the editor holds it), and

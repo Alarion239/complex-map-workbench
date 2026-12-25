@@ -114,6 +114,25 @@ const git = (...a) => { try { return execFileSync('git', a, { cwd: ROOT, encodin
     if (size <= AIM) console.log(`note: ${file} is ${size} lines, under the ${AIM}-line aim: drop it from SIZE_BUDGET`);
     else if (size < max) console.log(`note: ${file} is ${size} lines, under its limit ${max}: lower the limit to ${size}`);
   }
+  // growth past the aim is an error, so the lint ratchet (which counts errors) fails it: the real config on made-up growth
+  // (lines of code put before a file's text). A split file's part is measured on its own text; the file under the aim and
+  // the file within its SIZE_BUDGET entry are not red
+  const maxLinesErrors = async (file, extra) => {
+    const [r] = await eslint.lintText('void 0;\n'.repeat(extra) + fs.readFileSync(path.join(ROOT, file), 'utf8'), { filePath: path.join(ROOT, file) });
+    return r.messages.filter((m) => m.ruleId === 'max-lines' && m.severity === 2);
+  };
+  const PART = 'src/gl/07-inverse-api.js';
+  // (a part is a function body: its count is made on its text parsed as commonjs, as the config's size check does)
+  const partSize = (file) => {
+    const m = linter.verify(fs.readFileSync(path.join(ROOT, file), 'utf8'), { languageOptions: { sourceType: 'commonjs' }, rules: { 'max-lines': ['warn', { max: 1, skipBlankLines: true, skipComments: true }] } }).find((x) => x.ruleId === 'max-lines');
+    return m ? +/\((\d+)\)/.exec(m.message)[1] : 1;
+  };
+  check(`${PART} as it is is under the aim (no max-lines error)`, (await maxLinesErrors(PART, 0)).length === 0);
+  check(`${PART} grown past ${AIM} counted lines is a max-lines error`, (await maxLinesErrors(PART, AIM - partSize(PART) + 1)).length === 1);
+  check(`${PART} grown to exactly ${AIM} counted lines is not red`, (await maxLinesErrors(PART, AIM - partSize(PART))).length === 0);
+  check('src/parse.js (a single file with no entry) grown past the aim is a max-lines error', (await maxLinesErrors('src/parse.js', AIM)).length === 1);
+  check('src/inverse.js (over the aim, within its entry) is not red as it is', (await maxLinesErrors('src/inverse.js', 0)).length === 0);
+  check('src/inverse.js grown past its entry is a max-lines error', (await maxLinesErrors('src/inverse.js', (now || {})['src/inverse.js'] - sizeOf('src/inverse.js') + 1)).length === 1);
   // against each base's numbers
   for (const ref of BASES(process.env)) {
     const base = git('merge-base', 'HEAD', ref);
