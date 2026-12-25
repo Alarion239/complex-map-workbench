@@ -767,22 +767,22 @@
   // drawn once in the states a glide draws them in and the plane at rest does not (GLR.warmColorPlot: into one pixel of the
   // GL canvas, which no pane shows until a frame copies it), in an idle moment as svWarmCarry's: a renderer that builds a
   // pipeline at its first draw in a state builds it then, not in the glide's first frame, whose copy would wait for it
-  // (#3531). Not while the view moves, nor while a program links: the links ready waits for go first, as the one idle
-  // queue of #3065 has them. Made once GLR.gpuDone's fence has passed; once a chain, place, colour plane, look and pane
-  // (svWarmPlotsSig)
-  let svWarmPlotsSig = null;
+  // (#3531). First-press work: made once the page has read ready (svWarmPlotsReady), which does not wait for it, never while a
+  // press waits behind the gate (its glide links and draws its own; neither wait is a try), the view moves or a program links
+  // (the links ready waits for go first). Made once GLR.gpuDone's fence has passed; once a chain, place, colour plane, look and pane (svWarmPlotsSig)
+  let svWarmPlotsSig = null, svWarmPlotsReady = false;
   const svWarmPlotsKey = () => JSON.stringify([chainSig[nSteps()], SV.g.x, svT(), S.dc, S.sectors, dcGridStep(), TH.dark,
     paneL ? [paneL.pw, paneL.ph, paneL.dpr] : 0]);
   function svWarmPlots(n, t0) {
     if (SV.surf !== 'plane' || svWarmPlotsSig === svWarmPlotsKey() || n > SV_WARM_TRIES || !GLR.ok || !GLR.warmColorPlot) return;
     svWarmWhenIdle(svWarmPlots, n, t0, () => {
       if (SV.surf !== 'plane' || !paneL || !paneL.view || svMoving() || GLR.pendingLinks > 0) return false;
+      if (!svGateWaiting() && !svWarmPlotsReady) svWarmPlotsReady = svReady(null, true).ready;
+      if (svGateWaiting() || !svWarmPlotsReady) { setTimeout(() => svWarmPlots(n, t0), SV_WARM_RETRY_MS); return true; }
       const key = svWarmPlotsKey(), P = svPlanes(), x = Math.round(SV.g.x);
       const ks = [P[x - 1], P[x], P[x + 1]].filter((k) => k !== undefined && svColoured(k));
-      if (ks.length) {
-        GLR.begin(paneL.pw, paneL.ph);
-        if (!ks.map((k) => GLR.warmColorPlot(svPlotSt(paneL, svColourMap(k)))).every(Boolean)) return false;
-      }
+      if (ks.length) GLR.begin(paneL.pw, paneL.ph);
+      if (ks.length && !ks.map((k) => GLR.warmColorPlot(svPlotSt(paneL, svColourMap(k)))).every(Boolean)) return false;
       const made = () => { if (svWarmPlotsKey() === key) svWarmPlotsSig = key; };
       if (ks.length && GLR.gpuDone) GLR.gpuDone().then(made); else made();
       return true;
