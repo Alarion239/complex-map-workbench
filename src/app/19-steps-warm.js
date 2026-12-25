@@ -179,13 +179,11 @@
   // under Inside regions when a plane either side of the one shown has a visible region of an earlier plane, with no d/dz
   // step between, whose image the mask's pass draws there by the tiling's inverse program at opacity 1
   // (GLR.inverseRequest); else [], and [] where the jobs make no glide ready (G, svInvGlides'). When Play lands on the colour
-  // plane (svInvMaskLand), or past it where the landing's frame keeps the colour inside the regions (svMaskPushLand), the
-  // job is that landing's too: land, which svReady counts (the program, or the landing mask's warm that waits for it) and a
-  // press behind the gate does not put off, on the last plane (b)
+  // plane (svInvMaskLand) the job is that landing's too: land, which svReady counts, on the last plane (b)
   function svMaskJobs(G) {
     if (!svMaskOn() || !GLR.inverseRequest || !G.length) return [];
     const P = svPlanes(), j = svPlaneShown(P), areas = visibleAreas();
-    if (svInvMaskLand() || svMaskPushLand() != null) return [{ mask: true, land: true, b: P[P.length - 1] }];
+    if (svInvMaskLand()) return [{ mask: true, land: true, b: P[P.length - 1] }];
     return svMaskDrawnAt(P[j + 1], areas) || svMaskDrawnAt(P[j - 1], areas) ? [{ mask: true }] : [];
   }
   // whether plane k's frame draws the regions of an earlier plane by the regions' mask's program (not across a d/dz step)
@@ -398,7 +396,7 @@
       const globe = SV.surf === 'sphere', all = [], P = svPlanes(), G = svInvGlides();
       svInvSteps = [...new Set(G.map((g) => g.b))];
       for (const g of G) { const f = svInvFrame(g.b, g.u, globe); if (f) for (const st of f.sts) all.push({ b: g.b, st }); }
-      const late = [], queued = (k) => svInvJobs.some((j) => j.land && j.u == null && !j.scope && !j.mask && j.b === k);
+      const late = [], queued = (k) => svInvJobs.some((j) => j.land && j.u == null && !j.scope && j.b === k);
       for (const k of svRestWarmPlanes(svInvLandOffsets(G))) {
         const sts = svRestWarmFrame(k).sts;
         if (!sts.length && queued(k)) late.push(k);
@@ -938,8 +936,7 @@
       const w = GLR.inverseWarmup(f.sts);
       if (w.done < w.total) return null;
     }
-    // (past the colour plane svMask's fills draw that variant themselves)
-    if (!push) GLR.warmVariant(e, { mask: all ? null : [false, false, false, true], fence: false });
+    GLR.warmVariant(e, { mask: all ? null : [false, false, false, true], fence: false });
     try {
       if (push) svMaskedRestDraw(k, f);
       else withSolidRegions(() => drawScene(svWarmPane(), stageMap(k), 'L', { noGrid: true, fills: true, domain: k === 0, plane: k,
