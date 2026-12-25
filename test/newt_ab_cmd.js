@@ -56,7 +56,12 @@ const SCENES = [
   { name: 'rat4', step: { type: 'poly', params: { co: '1, -3, -3, 11, -6' }, on: true }, shapes: [], scope: 'all', view: { cx: 0, cy: 0, s: 60 }, xs: U },
 ];
 // (the record's sizes; the waits below say how they are used)
-const PASSES = 3, STABLE_FRAMES = 6, DETOUR_W = 1280, FRAME_MIN = 64;
+// (DETOUR_W: the detour's window width, near enough the first one's (1440) that the clip window stays the first width's: a pass
+// draws its range and cut tests in that window (uWin), which a resize re-centres 200 ms after it (sourceViewChanged) only when
+// the pane's box moved or resized past its thresholds (recentreClip: an aspect change of 0.15, a zoom of WIN_RETAKE_ZOOM). The
+// pane is 848 px wide at 1440 and 768 at 1360, an aspect change of 0.09; at 1280 (688 px, 0.20) the first passes back drew in
+// the detour's window and the later ones in the first's, so the pass that switched depended on timing)
+const PASSES = 3, STABLE_FRAMES = 6, DETOUR_W = 1360, FRAME_MIN = 64;
 // (the hash of a target's raw bits, in the hook and in the float record of the trigonometric series below)
 const HASH = `const hash = (u) => { let a = 0x811c9dc5 | 0, b = 0x01000193 | 0; for (let i = 0; i < u.length; i++) { a = Math.imul(a ^ u[i], 0x01000193); b = Math.imul(b + u[i] | 0, 0x85ebca6b) ^ (b >>> 13); } return (a >>> 0).toString(16) + (b >>> 0).toString(16); };`;
 // Installed once per page: the hook of the draw calls; rec, the last hash of each target; seq, the hashes of each
@@ -105,7 +110,8 @@ const HOOK = `(() => {
 const stateOf = (sc) => Object.assign({ shapes: sc.shapes, steps: [sc.step], rightMode: 'image', srcView: sc.view }, sc.sheets === false ? { sheets: false } : {});
 // (waits: the page's load, the scope's prestart, the page quiet once the hook is installed (no pane frame pending), the
 // glide's frame at its place (u within GLIDE_U_TOL) with its programs warm (__cmwSteps().ready.ready, the wait for a held
-// frame), the glide drawn at DETOUR_W and back, then each pass asked for, until every frame-sized target has PASSES;
+// frame), no re-centre of the clip window pending (__cmwViewsBusy), the glide drawn at DETOUR_W and back, then each pass
+// asked for, until every frame-sized target has PASSES, and again no re-centre pending;
 // parked, STABLE_FRAMES animation frames in which no target changed. A target of at least FRAME_MIN × FRAME_MIN pixels is
 // frame-sized)
 const LOAD_MAX_MS = 60000, WARM_MAX_MS = 120000, GLIDE_MAX_MS = 90000, PASS_MAX_MS = 30000, GLIDE_U_TOL = 1e-9;
@@ -141,6 +147,9 @@ const record = async (sc, x) => {
     await settled({ max: GLIDE_MAX_MS, until: '__cmwSteps().ready.ready' });
     // (from a cold pass: the frame at DETOUR_W is a pass of another key, and the first frame-sized draw back at the first
     // width clears seq, so each frame-sized target's hashes start at that pass)
+    // (the clip window, once no re-centre is pending: the same after the passes, else a pass drew in another window)
+    await settled({ max: GLIDE_MAX_MS, until: '!__cmwViewsBusy()' });
+    const win0 = await ev('JSON.stringify(__cmwClipWin().win)');
     const w0 = await ev('__cmwSteps().glide.w');
     await ev('window.__ab.st.on = true, 1');
     await view(DETOUR_W, 900, false);
@@ -155,6 +164,9 @@ const record = async (sc, x) => {
       const drawn = await settled({ max: PASS_MAX_MS, until: `${fewest} > ${n}` });
       if (!drawn.ok) { ok(`${sc.name}@${x}: pass ${n + 1} of ${PASSES} is drawn`, false, drawn.busy); break; }
     }
+    await settled({ max: GLIDE_MAX_MS, until: '!__cmwViewsBusy()' });
+    const win1 = await ev('JSON.stringify(__cmwClipWin().win)');
+    ok(`${sc.name}@${x}: the passes draw in the clip window of the first width (the detour does not re-centre it)`, win1 === win0, { before: win0, after: win1 });
     r = await ev(`JSON.stringify(Object.assign({}, ...Object.entries(window.__ab.rec).filter(([k]) => { const m = /\\|(\\d+)x(\\d+)$/.exec(k); return m && (+m[1] < ${FRAME_MIN} || +m[2] < ${FRAME_MIN}); }).map(([k, v]) => ({ [k]: v })), ...Object.entries(window.__ab.seq).map(([k, q]) => ({ [k]: { h: q.slice(0, ${PASSES}).map((e) => e.h).join(','), blank: q.slice(0, ${PASSES}).every((e) => e.blank) } })), window.__ab.rec.error ? { error: window.__ab.rec.error } : {}))`);
   } else {
     await ev('Object.keys(window.__ab.rec).forEach((k) => delete window.__ab.rec[k]), window.__ab.st.on = true, 1');
