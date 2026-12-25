@@ -45,6 +45,13 @@ for (const d of Object.values(base.Funcs.DEFS)) {
   if (b && b.domain) corpus.add(b.domain('z'));
 }
 const tree = (E, s, o) => { try { return JSON.stringify(E.parse(s, o)); } catch (e) { return 'ERR ' + e.message + ' @' + e.pos; } };
+// a refused formula that the current code parses is written with a Russian form: a Russian name as a whole word, a decimal comma, or
+// a Russian connective; or a Russian name at the start of a run of letters ("three" reads tanh(r e e), "she" sinh(e)), which counts
+// when the base reads the same literal with the name spelled in English ("tanhree") as the current code reads it
+const RU_NAME = { tg: 'tan', ctg: 'cot', cth: 'coth', sh: 'sinh', ch: 'cosh', th: 'tanh', arctg: 'arctan', arsh: 'asinh', arch: 'acosh', arth: 'atanh', cosec: 'csc', Ln: 'log' };
+const RU_WORD = /\b(tg|ctg|cth|sh|ch|th|arctg|arsh|arch|arth|cosec|Ln)\b|\{,\}|\\text\{(или|и|не)\}/;
+const inEnglish = (s) => s.replace(/(^|[^A-Za-z])(arctg|arsh|arch|arth|cosec|ctg|cth|tg|sh|ch|th|Ln)/g, (m, before, name) => before + RU_NAME[name]);
+const ruExplains = (s, o, now) => RU_WORD.test(s) || (inEnglish(s) !== s && !now.startsWith('ERR') && tree(base.Expr, inEnglish(s), o) === now);
 let parsed = 0, refused = 0;
 const newly = new Set();   // refused by the base, parsed by the current code: written with a Russian form
 const round = new Set();
@@ -54,10 +61,10 @@ for (const s of corpus) {
     if (a.startsWith('ERR')) {
       refused++;
       // a refused formula keeps its English message, unless it is written with a Russian form and parses
-      const ruForm = /\b(tg|ctg|cth|sh|ch|th|arctg|arsh|arch|arth|cosec|Ln)\b|\{,\}|\\text\{(или|и|не)\}/.test(s);
+      const ruForm = ruExplains(s, o, b);
       // (issue #4: Γ, ζ, ψ; issue #5: sums, products, n!, binom; issue #6: iter: new syntax, so their messages are new too)
       const special = /Γ|ζ|\\Gamma|\\zeta|Gamma|gamma|zeta|digamma|\\psi|\\sum|\\prod|[Σ∑∏]|\\binom|\b(?:sum|prod|binom|iter)\s*\(|\\operatorname\{iter\}|[\w)}]!/.test(s);
-      ok(b === a || (ruForm && !b.startsWith('ERR')) || special, `English message for ${JSON.stringify(s)}: base ${a}, now ${b}`);
+      ok(b === a || (ruForm && !b.startsWith('ERR')) || special, `English message for ${JSON.stringify(s)}: base ${a}, now ${b}${inEnglish(s) !== s ? `; its Russian name spelled in English, ${JSON.stringify(inEnglish(s))}, reads ${tree(base.Expr, inEnglish(s), o)} in the base` : ''}`);
       if (ruForm && !b.startsWith('ERR')) newly.add(s);
       ok(c.startsWith('ERR') === b.startsWith('ERR') && (!b.startsWith('ERR') || c === tree(ru.Expr, s, o)), `Russian refuses what English refuses: ${JSON.stringify(s)}: ${c}`);
     } else {
@@ -73,6 +80,16 @@ for (const s of round) for (const o of [undefined, { allowRel: true }]) {
   const a = tree(base.Expr, s, o), b = tree(en.Expr, s, o);
   ok(b === a, `printed TeX ${JSON.stringify(s)}`);
 }
+// a plain word that starts with a Russian name is no formula of the tests, and is no failure: the base refuses it, the current code reads
+// its Russian name and what follows as arguments, and that is the base's reading of the name spelled in English (#3798)
+for (const w of ['three', 'there', 'she', 'charge', 'cherry', 'thr', 'tgx', 'shx', 'chx', 'thx']) {
+  const a = tree(base.Expr, w), b = tree(en.Expr, w);
+  ok(a.startsWith('ERR') && !b.startsWith('ERR') && !RU_WORD.test(w) && ruExplains(w, undefined, b), `${JSON.stringify(w)}: refused by the base, read now through its Russian name, as ${JSON.stringify(inEnglish(w))} reads in the base`);
+}
+// and a reading that is not the English spelling's is still caught: a changed tree, and a word the current code refuses like the base
+ok(!ruExplains('three', undefined, tree(en.Expr, 'x')), 'a changed reading of "three" is not explained by its Russian name');
+ok(!ruExplains('this', undefined, tree(en.Expr, 'this')), '"this" (refused now as in the base) is not explained by a Russian name');
+ok(!ruExplains('four', undefined, tree(en.Expr, '2')), 'a word with no Russian name is not explained by one');
 console.log('refused by the base, read now (Russian forms):', [...newly].map((x) => JSON.stringify(x)).join(' '));
 ok(parsed > 800 && refused > 1000, `corpus: ${corpus.size} literals, ${parsed} parses, ${refused} refusals, ${round.size} printed`);
 // the Russian spellings, in either language, evaluate as the English ones

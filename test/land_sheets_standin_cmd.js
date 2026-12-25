@@ -23,7 +23,7 @@ await loadView('steps', ns, {
 if (!(await go(`http://localhost:${PORT}/test.html?ns=${ns}&glhold&view=steps`))) throw new Error('no load event');
 await settled({ max: LOAD_WAIT, panes: false, until: loaded });
 await ev(`__cmwSteps({ surf: 'land', T: 1 }); 1`);
-const w = await settled({ only: true, max: JOB_WAIT, panes: false, until: "!!__cmwStandIn() && __cmwStandIn().land && __cmwStandIn().end !== null" });
+const w = await settled({ only: true, max: JOB_WAIT, panes: false, until: K.STANDIN_ENDED('land') });
 await settled({ only: true, max: JOB_WAIT, panes: false, until: '__cmwLandStandIn()' });
 const si = await ev('__cmwStandIn()');
 const held = await K.look();

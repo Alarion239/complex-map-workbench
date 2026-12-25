@@ -112,10 +112,15 @@ for (const [show, z0] of [['both', [0.55, 0.3]], ['both', [1.9, 0.45]], ['out', 
 // identity's, so every frame past z shows the points of SWITCH_PTS (outside the circle, where the Cauchy colour 1/z is not the
 // stages' colour z) in their final colour: the glide's frames and plane 1 at rest, never a blank plane. While the programs
 // link the glide waits on plane z (svLinkHold), whose frames are the late-link stand-in (svCarryRegions' standIn: plane z's
-// meshes in the phase of their points) or the final picture, and are drawn (not blank).
-const LATE_LINK_MS = 2500, SWITCH_FRAMES = 40, SWITCH_MS = 60000, SWITCH_REC_MAX = 900;
+// meshes in the phase of their points) or the final picture, and are drawn (not blank). The points lie off the final
+// picture's edges (the checker's and the sectors'): a glide frame the cost guard draws at half resolution (svHalfOn,
+// steps_glide_half) is the same picture, softer, which reads the same at a point where the colour is smooth but up to
+// half an edge's step off on an edge. A control row checks it: at rest on plane 1, each point's colour is within PIXEL_TOL
+// of the pixels SMOOTH_PX px away from it across, along and diagonally (a half-resolution frame's upsample reads
+// up to about 2.8 px away, diagonally).
+const LATE_LINK_MS = 2500, SWITCH_FRAMES = 40, SWITCH_MS = 60000, SWITCH_REC_MAX = 900, SMOOTH_PX = [1, 2];
 const { installLateLinks } = process.mainModule.require(path.join(DIR, '..', 'lib', 'late_links_kit.js'));
-const SWITCH_PTS = [[1.6, 0.4], [-1.5, -0.6], [0.3, -1.4], [1.3, 1.1], [-1.2, 1.2]];
+const SWITCH_PTS = [[1.45, 0.4], [-1.5, -0.6], [0.3, -1.4], [1.4, 1.2], [-1.3, 1.3]];
 await installLateLinks(send, LATE_LINK_MS);
 const HOLD_TOL = 6, far = (p, q) => Math.max(Math.abs(p[0] - q[0]), Math.abs(p[1] - q[1]), Math.abs(p[2] - q[2]));
 // (from several previous styles: the held picture is the one the plane had, whichever style it was in)
@@ -146,6 +151,12 @@ for (const prev of ['phase', 'classic', 'grid', 'enhanced']) {
   await settled({ until: '!__cmwSteps().moving && __cmwSteps().i === 1 && __cmwSteps().ready.ready && !GLR.pendingLinks', max: SWITCH_MS });
   const seen = JSON.parse(await ev('window.__recOn = false, JSON.stringify(window.__rec)'));
   const finalOut = await pixels(SWITCH_PTS);
+  // (each point's neighbours SMOOTH_PX px away on plane 1 at rest, across, along and diagonally, in the view's own px: a
+  // device px of the screenshot is one of the view's)
+  const px1 = 1 / (await ev('__cmwSteps().win[2]')), AROUND = [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [-1, 1], [1, -1], [1, 1]];
+  const around = await pixels(SWITCH_PTS.flatMap(([x, y]) => SMOOTH_PX.flatMap((k) => AROUND.map(([a, b]) => [x + a * k * px1, y + b * k * px1]))));
+  const per = AROUND.length * SMOOTH_PX.length;
+  const rough = SWITCH_PTS.map((_, k) => Math.max(...around.slice(per * k, per * (k + 1)).map((q) => far(q, finalOut[k]))));
   await parkAt(0);
   const plotOut = await pixels(SWITCH_PTS);
   const blankAt = (f) => f.px.every((p) => !coloured(p));
@@ -158,6 +169,7 @@ for (const prev of ['phase', 'classic', 'grid', 'enhanced']) {
   // (frames: how many were recorded, the first of each, and every frame that is not what it must be)
   info.switch = { phaseOut, finalOut, plotOut, links: await ev('JSON.stringify(window.__lateLinks || null)'), frames: { recorded: seen.length, onZ: onZ.length, pastZ: pastZ.length, firstPastZ: pastZ.slice(0, 3).map(sketch), firstOnZ: sketch(seen[0]), notFinalPastZ: pastZ.filter((f) => !finalAt(f)).slice(0, 6).map(sketch), blankOnZ: onZ.filter(blankAt).length } };
   ok('switch: the links were late (the control: a link reads not complete for a while)', /"early":[1-9]/.test(info.switch.links), info.switch.links);
+  ok(`switch: the points lie off plane 1's edges (each within ${PIXEL_TOL} of the pixels ${SMOOTH_PX.join(' and ')} px away across, along and diagonally, at rest; the control of the frames below)`, rough.every((r) => r <= PIXEL_TOL), { rough, finalOut });
   ok('switch: plane 1 at rest is plane z\'s Cauchy plot at the points outside the circle', SWITCH_PTS.every((_, k) => !differ(finalOut[k], plotOut[k])), info.switch);
   ok('switch: negative control: those points\' colour before the switch (the stages\' colour) is not the Cauchy colour', SWITCH_PTS.some((_, k) => differ(phaseOut[k], finalOut[k])), info.switch);
   ok('switch: the recorder reads plane 1 as the screenshot does, and tells the late-link stand-in from the final picture (the controls of the frames below)', SWITCH_PTS.every((_, k) => !differ(restOut[k], finalOut[k])) && SWITCH_PTS.some((_, k) => differ(standIn.px[k], restOut[k])) && onZ.length > 0, info.switch.frames);
@@ -213,8 +225,10 @@ for (const prev of ['phase', 'classic', 'grid', 'enhanced']) {
   ok(`no-press switch from ${prev}: while the picture is held the LED's tip says the previous picture is shown, never a quick preview`, held.every((f) => f.tip !== QUICK) && held.some((f) => f.tip === PREV), info['hold ' + prev]);
 }
 // A Cauchy compile that fails does not leave the held picture on the plane for good: the programs linked after the switch fail (a shim
-// over LINK_STATUS, for programs whose link began after window.__failLinks), the frame says why (GLR.frameStatus().error), and plane z
-// shows something other than the picture it held while the link was pending.
+// over LINK_STATUS, for programs whose link began after window.__failLinks), the pane says why (__cmwPaneStatus('L').error: the left pane's
+// own last frame, which is also what its LED and tip read; GLR.frameStatus().error is the one context's last begin, which any draw off the
+// pane clears, as the colour plots' warm draw does once its links have landed), and plane z shows something other than the picture it
+// held while the link was pending.
 {
   const fail = await send('Page.addScriptToEvaluateOnNewDocument', { source: `(() => { const P = WebGL2RenderingContext.prototype, lp = P.linkProgram, gp = P.getProgramParameter, bad = new WeakSet(); P.linkProgram = function (p) { if (window.__failLinks) bad.add(p); return lp.call(this, p); }; P.getProgramParameter = function (p, k) { return k === 0x8B82 && bad.has(p) ? false : gp.call(this, p, k); }; })();` });
   try {
@@ -225,11 +239,15 @@ for (const prev of ['phase', 'classic', 'grid', 'enhanced']) {
     await ev('(window.__failLinks = true, 1)');
     await ev(`(() => { let b = document.querySelector('[id="dcSeg"] [data-v="cauchy"]'); if (!b || !b.getClientRects().length) { document.querySelector('#leftFoot .opts-btn').click(); b = document.querySelector('.opts-pop [data-v="cauchy"]'); } b.click(); return 1; })()`);
     await settled({ until: '!GLR.pendingLinks', max: SWITCH_MS });
-    const w = await settled({ until: '!!GLR.frameStatus().error', max: SWITCH_MS });
-    const gone = await pixels(SWITCH_PTS), err = await ev('String(GLR.frameStatus().error || "")');
+    const w = await settled({ until: "!!__cmwPaneStatus('L').error", max: SWITCH_MS });
+    // (the off-pane draw svWarmPlots makes once the links have failed: its GLR.begin clears the context's one frame error, at any moment of the
+    // reads below. Only the begin, and the context's error read in the same task: a link that fails later (the next batch's) sets it again)
+    const cleared = await ev('(GLR.begin(canvasL.width, canvasL.height), String(GLR.frameStatus().error || ""))');
+    const gone = await pixels(SWITCH_PTS), err = await ev(`String(__cmwPaneStatus('L').error || "")`);
     const tip = await ev("document.getElementById('leftLed').getAttribute('data-tip')"), ledErr = await ev("/\\berr\\b/.test(document.getElementById('leftLed').className)"), noteBox = await ev("__cmwNoteBox('L')");
-    info.failed = { before, gone, err: err.slice(0, 200), wait: w, tip, ledErr, noteBox: !!noteBox };
-    ok('failed Cauchy compile: the frame says it failed (the control: the link did fail)', w.ok && err.length > 0, info.failed);
+    info.failed = { before, gone, err: err.slice(0, 200), cleared, wait: w, tip, ledErr, noteBox: !!noteBox };
+    ok('failed Cauchy compile: the pane says it failed (the control: the link did fail)', w.ok && err.length > 0, info.failed);
+    ok('failed Cauchy compile: the off-pane draw cleared the context\'s one frame error, and the pane\'s status and tip did not move (the control for the reads above)', cleared === '' && err.length > 0 && tip.startsWith(err), info.failed);
     ok('failed Cauchy compile: the note, the red LED and its tip say why and what to do: choose another colour style', !!noteBox && ledErr && tip === `${err} Choose another colour style.`, info.failed);
     ok('failed Cauchy compile: plane z does not show the picture it held while the link was pending', !gone.every((p, i) => far(p, before[i]) <= HOLD_TOL), info.failed);
   } finally {

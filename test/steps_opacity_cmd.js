@@ -14,8 +14,10 @@
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT) || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const fails = [], info = {};
+const READY_MS = 90000;     // the longest the page takes to be ready on plane z (a cold shader cache on lavapipe: about 25 s)
 const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }); };
 const { lpx } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'carry_kit.js'), 'utf8'));
+const { restOn } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'sv_rest.js'), 'utf8'))({ ev, settled, sleep });
 await view(1200, 800, false, false);
 // the page on plane z³ with the colour popover open; alpha: the saved state's opacity (none: the default)
 let ns = '';
@@ -30,8 +32,11 @@ const openPopover = async (alpha) => {
   await settled({ max: 30000, until: `typeof __cmwSteps === 'function' && !!document.querySelector('#svStrip .sv-wholemap')` });
   await ev(`document.querySelector('.sv-cp').click(); 1`);
   await settled({});
+  // (the press once the glide's programs and warm-ups are ready, svReady: a press before it waits behind the Play gate,
+  // svplay_gate_cmd.js's case, and with a cold shader cache that wait runs past the bound below)
+  await settled({ max: READY_MS, until: '__cmwSteps().ready.ready' });
   await ev(`document.querySelector('#svStrip .sv-plane[data-i="1"]').click(); 1`);
-  await settled({ max: 15000, until: `__cmwSteps().stage === 1 && !__cmwSteps().moving && __cmwSvFixed()` });
+  await restOn(1, 15000, 'openPopover, after the click on plane 1');
   await ev(`document.querySelector('#svHead .sv-scope [data-v="in"]').click(); 1`);
   await settled({ max: 15000, until: '__cmwSvFixed()' });
   await ev(`document.querySelector('.pane-head .opts-btn').click(); 1`);
@@ -79,7 +84,7 @@ ok('and from 100 %', !!saved4.three && diff(saved4.three, full.three) >= 3, info
 ok('and leaves a point covered once as it was', !!saved4.one && diff(saved4.one, full.one) === 0, info);
 // the Landscape: the slider is enabled, at the Landscape's own opacity, with a tip of its own
 const planeTip = await ev(`document.querySelector('.opts-pop input.sv-opacity').closest('label').dataset.tip`);
-await ev(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); 1`);
+await key('Escape');
 await settled({ floor: 300 });
 await ev(`__cmwSteps({ scope: 'all', surf: 'land', go: 0, now: true }); 1`);
 await settled({ max: 30000, until: `!!document.querySelector('.pane-head .opts-btn[aria-label="Display options"]')` });

@@ -27,7 +27,7 @@ const head = async () => {
   const more = await ev(`(() => { const b = document.querySelector('.pane-head .opts-btn[aria-label="Display options"]'); if (b) b.click(); return !!b; })()`);
   await settled({ floor: 300 });
   const folded = more ? await ev(`[...document.querySelectorAll('#popHost .opts-pop > *')].filter((e) => e.matches('label.check, .seg, .scrub, #unitBox')).map((e) => ${read('e')})`) : [];
-  if (more) { await ev(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); 1`); await settled({ floor: 200 }); }
+  if (more) { await key('Escape'); await settled({ floor: 200 }); }
   return { heads: hs, inline, kids: [...inline, ...folded] };
 };
 const ids = (a) => JSON.stringify(a.map((k) => k.id).sort());
@@ -76,7 +76,7 @@ const geo = await ev(`(() => { const r = document.querySelector('.ph-sheet').get
 ok('the sheet is at most 60 % of the viewport', geo.h <= 0.6 * geo.vh + 1, geo);
 ok('opening moves focus to the current style, with no tooltip', geo.focus === 'style' && !geo.tip, geo);
 ok('the disabled Outlines is dimmed', +geo.dim <= 0.45, geo);
-const sh = await ev(`(() => { const o = document.querySelector('.ph-vopts #outlineChk'), k = [...document.querySelectorAll('.ph-vopts > .ph-grp > :not(h3)')]; return { title: (document.querySelector('.ph-sh .ph-t, .ph-sh .ttl') || {}).textContent || document.querySelector('.ph-sheet').getAttribute('aria-label'), first: k[0] && k[0].id, scopeFirst: !!k[0] && k[0].classList.contains('sv-sheet-scope') && k[1] && k[1].id, outDis: !!o && o.disabled && o.getAttribute('aria-description') || '' }; })()`);
+const sh = await ev(`(() => { const o = document.querySelector('.ph-vopts #outlineChk'), k = [...document.querySelectorAll('.ph-vopts > .ph-grp > :not(h3)')]; return { title: (document.querySelector('.ph-sh .ph-t, .ph-sh .ttl') || {}).textContent || document.querySelector('.ph-sheet').getAttribute('aria-label'), first: k[0] && k[0].id, scopeFirst: !!k[0] && k[0].classList.contains('sv-sheet-scope') && k[1] && k[1].id, outDis: !!o && o.getAttribute('aria-disabled') === 'true' && o.getAttribute('aria-description') || '' }; })()`);
 ok('the sheet names the colour panel and the shown plane', /Colour · w/.test(sh.title || ''), sh);
 ok('the sheet lists the scope switch, then the style row', sh.scopeFirst === 'dcSeg', sh);
 ok('Outlines in the sheet is disabled with its reason past the colour plane', /colour plane/.test(sh.outDis), sh);

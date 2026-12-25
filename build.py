@@ -194,5 +194,7 @@ test = """<!doctype html><html><head><meta charset="utf-8"><meta name="viewport"
 </head><body>
 """ + body + "</body></html>\n"
 save(dist / 'test.html', test)
+# the commit this dist was built from (ci/glide_ratchet.js records an entry's `made` from it): a file beside the pages, in none of them
+subprocess.run([sys.executable, str(root / 'tools' / 'build_stamp.py'), str(root), str(dist)], check=True)
 print('built', len(body), 'bytes; Russian and Italian data blocks', len(data.encode()), 'bytes')
 print('published page', len(pub.encode()), 'bytes; offline page', off_bytes, 'bytes (MathJax, the PDF library and', len(fonts.encode()), 'bytes of faces inline)')

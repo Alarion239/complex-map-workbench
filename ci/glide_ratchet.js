@@ -5,13 +5,21 @@
 // more than any tolerance, so the work is counted, not timed: the glide's clock is fixed (__cmwSteps({ clock: CLOCK }):
 // the same frames at the same places on any machine), render-ahead is held live (ahead cost 1: no probe, no frames drawn
 // ahead), the colour layer is held at full resolution (half: false, not the frame governor's choice, #2386) and the
-// background jobs are held during the measured glides (holdJobs, warmInv off: they are idle work, not the frame's). Per scene of tools/glide_perf.js (SCENES), over REPS measured glides 0 -> last -> 0 after a warm pair,
+// background jobs are held during the measured glides (holdJobs, warmInv off: they are idle work, not the frame's); the
+// warm glides and the measured ones each start once the steps view's idle job has ended with no work left (what it
+// makes ahead for the glides is made before them, on any machine). Per scene of tools/glide_perf.js (SCENES), over REPS
+// measured glides 0 -> last -> 0 after a warm pair,
 // the frames on the move are counted with tools/glide_kit.js's WORK:
 //   frames         the frames on the move (the fixed clock's; a steps-view scene's must equal its entry's exactly)
 //   draws          WebGL draws per frame: the median (draws50) and the mean (draws)
 //   verts, mpx     vertices drawn (count x instances) and the megapixels the draws' viewports cover, per frame (mean)
 //   full           draws per frame that cover the whole drawing buffer (a full-screen pass each)
 //   uni            uniform calls per frame
+//   gp             getParameter reads per frame that go to the GPU process (a synchronous wait each; the names Chrome
+//                  answers in the page, tools/glide_kit.js's PAGE_SIDE_PARAMS, and the timer poll's GPU_DISJOINT_EXT,
+//                  read as often as timing results arrive, are not counted); an entry without it is 0
+//   err, fbs       getError and checkFramebufferStatus calls per frame (a synchronous call to the GPU process each); an
+//                  entry without them is 0
 //   pass.<name>    per GPU-layer pass (GLR.<name>, drawInverse split .colour .edge .fill): its calls per frame, and the
 //                  draws made inside it per frame (passDraws.<name>); a pass that makes no draw (a CPU step of the GL
 //                  layer, such as the warm bar's) is reported, not gated
@@ -21,9 +29,16 @@
 // either way fails (the clock did not hold).
 // A pass the entry lacks is a rise from 0. The entry is the renderer's (keyed by the WebGL renderer's name; a renderer
 // with no entry fails, and one that could not be read never gets one).
-//   node ci/glide_ratchet.js run [--dist DIR | --url URL] [--scenes a,b] [--out FILE] [--check]
+//   node ci/glide_ratchet.js run [--dist DIR | --url URL] [--made SHA] [--scenes a,b] [--out FILE] [--check] [--prep-log FILE]
 //                                 measure (a built dist/: python3 build.py; the default is this checkout's) and write
-//                                 the result (default .ci/glide/result.json); --check: then check it (exit 1 on a rise)
+//                                 the result (default .ci/glide/result.json); --check: then check it (exit 1 on a rise);
+//                                 --prep-log: also write, per scene, each measured frame's carried-colour layers as the GL
+//                                 layer was asked for them, and what changed from the frame before (prepLog), to FILE;
+//                                 the counts are the same with it or without it; the result's commit, which update stores as an
+//                                 entry's `made`, is the one in the dist's BUILD_COMMIT (build.py writes it; the checkout's own dist/ is
+//                                 ROOT/dist); --made SHA names it for a dist with no such file (and must agree with one there);
+//                                 update refuses a commit that is unknown (a --dist or --url run with neither), taken from HEAD (the
+//                                 own dist/ with no stamp: rebuild), or dirty (-dirty: uncommitted changes to tracked files)
 //   node ci/glide_ratchet.js check RESULT.json        exit 1 when a metric rose
 //   node ci/glide_ratchet.js update RESULT.json [--init] [--raise '<scene> <metric>'... --why '<reason>']
 //                                 write the result as its renderer's entry: lower what went down (a PR that made a glide
@@ -44,9 +59,29 @@ const ROOT = path.resolve(__dirname, '..');
 const BASELINE = process.env.CMW_GLIDE_BASELINE || path.join(__dirname, 'glide_baseline.json');   // (the env: test/t_glide_ratchet.js)
 const SCENES = ['poly', 'rat', 'def', 'defin', 'pull', 'land', 'gamma', 'zeta'];
 const CLOCK = 50, REPS = 2, PLACES = 4;
-// a steps-view scene's gated metrics besides uni and the passes
+// how long the steps view's idle job may take to end before the warm glides, and again before the measured ones, ms
+const IDLE_MS = 600000;
+// how much of a scene's error is kept in its result and printed, characters: room for a failed idle wait's reading (IDLE_READ)
+const ERROR_CHARS = 2000;
+// what the page reads when that wait runs out, none of it changing the page: the idle job's state without starting it (busy: running,
+// mesh: its meshes still to make, left: whether it has work left), the ready gauge, whether the view moves or animates, the programs still
+// linking, the frame's status and the left pane's, each read on its own so one that fails does not hide the others
+const IDLE_READ = `(() => {
+  const at = (f) => { try { return f(); } catch (e) { return 'unreadable: ' + String(e).slice(0, 60); } };
+  const s = at(() => __cmwSteps());
+  return JSON.stringify({
+    idle: at(() => __cmwSvIdle()),
+    moving: s && s.moving,
+    anim: s && !!s.anim,
+    pendingLinks: at(() => GLR.pendingLinks),
+    ready: s && s.ready,
+    frame: at(() => GLR.frameStatus()),
+    pane: at(() => __cmwPaneStatus('L')),
+  }).slice(0, 1500);
+})()`;
+// a steps-view scene's gated metrics besides uni, gp, err, fbs and the passes
 const METRICS = ['frames', 'draws50', 'full', 'draws', 'verts', 'mpx'];
-const ABOUT = 'ci/glide_ratchet.js: per WebGL renderer, per glide scene, the work of a steps-view glide frame at a fixed clock (frames, draws, vertices, megapixels, full-screen draws, uniform calls, and each GLR pass\'s calls and draws per frame); it only goes down';
+const ABOUT = 'ci/glide_ratchet.js: per WebGL renderer, per glide scene, the work of a steps-view glide frame at a fixed clock (frames, draws, vertices, megapixels, full-screen draws, uniform calls, getParameter reads that go to the GPU process, getError and checkFramebufferStatus calls, and each GLR pass\'s calls and draws per frame); it only goes down';
 
 // the means' rounding: PLACES decimals, so one count more in a scene of up to 10,000 frames still shows (1/144 per frame
 // is 0.0069); an entry made before places were recorded has 2
@@ -61,15 +96,52 @@ const knownRenderer = (r) => typeof r === 'string' && r.trim() !== '' && r.trim(
 function summarize(frames) {
   const n = frames.length, mean = (f) => (n ? round(frames.reduce((s, x) => s + f(x), 0) / n) : 0);
   const names = (k) => [...new Set(frames.flatMap((x) => Object.keys(x[k])))].sort();
-  const m = { frames: n, draws: mean((x) => x.draws), draws50: median(frames.map((x) => x.draws)), verts: mean((x) => x.verts), mpx: mean((x) => x.px / 1e6), full: mean((x) => x.full), uni: mean((x) => x.uni), pass: {}, passDraws: {} };
+  const m = { frames: n, draws: mean((x) => x.draws), draws50: median(frames.map((x) => x.draws)), verts: mean((x) => x.verts), mpx: mean((x) => x.px / 1e6), full: mean((x) => x.full), uni: mean((x) => x.uni), gp: mean((x) => x.gp || 0), err: mean((x) => x.err || 0), fbs: mean((x) => x.fbs || 0), pass: {}, passDraws: {} };
   for (const k of names('pass')) m.pass[k] = mean((x) => x.pass[k] || 0);
   for (const k of names('passDraws')) m.passDraws[k] = mean((x) => x.passDraws[k] || 0);
   return m;
 }
 
+// the frames of a scene with WORK's why lists -> the prep log: { frames, prepFrames, prepCalls, changes: [{ i, prep, pre,
+// stand, changed }] } for each frame whose layers differ from the frame before's (the first frame is listed whole).
+// A frame's layers: each carryPrep's mesh with the state it was asked with (prep: 'm<id> n<points> L<l> ...: <what it
+// chose>, <draws> draws'), the meshes drawn pre-mapped (pre) and the stand-ins looked up (stand). changed says how:
+// a mesh prepared that was drawn pre-mapped the frame before (was pre), or not drawn at all (new), a mesh no longer
+// prepared (now pre, or gone), a mesh prepared again in the same frame (its layers retried), a field of its state, or a mesh drawn
+// pre-mapped that was not drawn the frame before (pre, new) or is no longer drawn (pre, gone)
+function prepLog(frames) {
+  const field = (e) => `L${e.L}${e.peel ? ' peel' : ''}${e.skip ? ' skip' : ''}${e.sc ? ` sc${e.sc}` : ''}${e.depth ? ` ${e.depth}` : ''}: ${e.got}`;
+  const out = { frames: frames.length, prepFrames: 0, prepCalls: 0, changes: [] };
+  let prev = null;
+  frames.forEach((fr, i) => {
+    const w = fr.why || [], preps = w.filter((e) => e.k === 'prep'), pres = w.filter((e) => e.k === 'pre');
+    if (preps.length) { out.prepFrames++; out.prepCalls += preps.length; }
+    const now = new Map(), times = new Map();
+    for (const e of preps) { times.set(e.m, (times.get(e.m) || 0) + 1); if (!now.has(e.m)) now.set(e.m, field(e)); }
+    const preNow = new Set(pres.map((e) => e.m));
+    const sig = JSON.stringify([[...now], [...times].filter(([, t]) => t > 1), [...preNow].sort()]);
+    if (prev && sig === prev.sig) return;
+    const changed = [];
+    if (prev) {
+      for (const [m, f] of now) {
+        if (!prev.now.has(m)) changed.push(`+m${m} ${prev.pre.has(m) ? 'was pre' : 'new'}`);
+        else if (prev.now.get(m) !== f) changed.push(`m${m} ${prev.now.get(m)} -> ${f}`);
+      }
+      for (const m of prev.now.keys()) if (!now.has(m)) changed.push(`-m${m} ${preNow.has(m) ? 'now pre' : 'gone'}`);
+      for (const [m, t] of times) if (t > 1 && (prev.times.get(m) || 0) !== t) changed.push(`m${m} prepared ${t} times`);
+      for (const m of preNow) if (!prev.pre.has(m) && !prev.now.has(m)) changed.push(`+m${m} pre, new`);
+      for (const m of prev.pre) if (!preNow.has(m) && !now.has(m)) changed.push(`-m${m} pre, gone`);
+    }
+    out.changes.push({ i, prep: preps.map((e) => `m${e.m} n${e.n} ${field(e)}, ${e.draws} draws`),
+      pre: pres.map((e) => `m${e.m}${e.drawn ? '' : ' (not drawn)'}`), stand: w.filter((e) => e.k === 'stand').map((e) => `b${e.b} ${e.got}`), changed });
+    prev = { sig, now, times, pre: preNow };
+  });
+  return out;
+}
+
 // a scene's gated metrics (a pass: when it makes a draw)
 function keysOf(m) {
-  return [...METRICS, 'uni', ...Object.keys(m.pass).filter((k) => m.passDraws[k] > 0).map((k) => `pass.${k}`), ...Object.keys(m.passDraws).map((k) => `passDraws.${k}`)];
+  return [...METRICS, 'uni', 'gp', 'err', 'fbs', ...Object.keys(m.pass).filter((k) => m.passDraws[k] > 0).map((k) => `pass.${k}`), ...Object.keys(m.passDraws).map((k) => `passDraws.${k}`)];
 }
 const valueOf = (m, key) => { if (!m) return undefined; const [a, b] = key.split(/\.(.*)/s); return b !== undefined ? (m[a] || {})[b] : m[a]; };
 const setValue = (m, key, v) => { const [a, b] = key.split(/\.(.*)/s); if (b === undefined) m[a] = v; else { m[a] = m[a] || {}; if (v) m[a][b] = v; else delete m[a][b]; } };
@@ -143,6 +215,19 @@ function apply(base, res, o = {}) {
     const bad = Object.entries(res.scenes).filter(([, m]) => m.error).map(([k, m]) => `${k}: ${m.error}`);
     if (bad.length) refuse.push(`scenes that did not run: ${bad.join('; ')}`);
   }
+  // (an entry is made at the commit its dist was built from, which only a clean stamp or a --made on a dist with none says)
+  if (res.commitFrom === 'unknown') {
+    refuse.push('the result\'s commit is unknown (a --dist or --url run with no BUILD_COMMIT): '
+      + 'measure again with --made <sha>, the commit the dist was built from');
+  } else if (res.commitFrom === 'head') {
+    refuse.push('the dist has no BUILD_COMMIT, so its commit is not known (HEAD is only where the checkout\'s own dist/ was built): '
+      + 'rebuild it with python3 build.py, or measure again with --made <sha>');
+  } else if (res.commitFrom === 'stamp-dirty') {
+    refuse.push('the dist was built from a tree with uncommitted changes to tracked files (BUILD_COMMIT ends in -dirty), '
+      + 'which is made at no commit: commit them, rebuild and measure again');
+  } else if (!res.commit) {
+    refuse.push('the result has no commit: measure again with --made <sha>');
+  }
   const stray = raise.filter((n) => !names.includes(n));
   if (stray.length) refuse.push(`--raise names no rise: ${stray.join('; ')}`);
   const named = new Set(names), scenes = {};
@@ -168,18 +253,59 @@ const report = (c, res) => {
   ];
 };
 
+// The commit an entry is `made` at: the commit the measured dist was built from. The sha on the one line of its BUILD_COMMIT (build.py
+// writes it: HEAD's sha, and -dirty after it where a tracked file differed from HEAD) when that file is there (the checkout's own dist/
+// is ROOT/dist); a --made <sha> beside a stamp must agree with it (one a prefix of the other); a dist with no stamp takes --made; else the
+// checkout's HEAD for the checkout's own dist/ ('head'), and nothing ('unknown') for another dist or a --url.
+// -> { commit, from: 'stamp' | 'stamp-dirty' | 'flag' | 'head' | 'unknown' } or { error }
+const SHA = /^[0-9a-f]{7,40}$/i, STAMP = /^([0-9a-f]{7,40})(-dirty)?$/i;
+function madeCommit({ made, stamp, ownDist, head }) {
+  if (made != null && !SHA.test(made)) return { error: `--made ${JSON.stringify(made)} is no commit (7 to 40 hex digits)` };
+  if (stamp != null) {
+    const t = stamp.trim(), m = STAMP.exec(t);
+    if (!m) return { error: `BUILD_COMMIT is no commit (7 to 40 hex digits, then -dirty or nothing): ${JSON.stringify(t.slice(0, 60))}` };
+    const sha = m[1].toLowerCase();
+    if (made != null && !sha.startsWith(made.toLowerCase()) && !made.toLowerCase().startsWith(sha)) {
+      return { error: `--made ${made} is not the commit the dist records (BUILD_COMMIT: ${t}): `
+        + 'the stamp is the dist\'s own record, --made is for a dist without one' };
+    }
+    return { commit: m[1], from: m[2] ? 'stamp-dirty' : 'stamp' };
+  }
+  if (made != null) return { commit: made, from: 'flag' };
+  return ownDist ? { commit: head, from: 'head' } : { commit: null, from: 'unknown' };
+}
+// madeCommit for the run's options (dist: a directory, url: a served page, made: --made, head: the checkout's HEAD, root: the checkout)
+function commitOf({ dist, url, made, head, root = ROOT }) {
+  const dir = dist || (url ? null : path.join(root, 'dist')), file = dir ? path.join(dir, 'BUILD_COMMIT') : null;
+  const stamp = file && fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null;
+  return madeCommit({ made, stamp, ownDist: !dist && !url, head });
+}
+
+// the result before its scenes: the setup it was measured at and the commit it is made at (madeCommit's)
+const resultOf = (renderer, made) => ({ renderer, clock: CLOCK, reps: REPS, places: PLACES, commit: made.commit, commitFrom: made.from, scenes: {} });
+// the options of `run` from the command line
+function runOptions(argv) {
+  const opt = (k, d) => { const i = argv.indexOf('--' + k); return i >= 0 ? argv[i + 1] : d; };
+  const scenes = opt('scenes', SCENES.join(',')).split(',');
+  // (a --made with no value after it is the empty string: madeCommit refuses it as it does any other that is no sha)
+  const made = argv.includes('--made') ? (opt('made', null) ?? '') : null;
+  return { dist: opt('dist', null), url: opt('url', null), made, scenes, prepLog: opt('prep-log', null) };
+}
+
 // measures the scenes on a built page -> the result
 async function measure(o) {
   const P = require('../tools/glide_perf.js');
   const { COUNT, WORK } = require('../tools/glide_kit.js');
   const { launch } = require('../test/regress/perf/cdp.js');
   const INJECT = fs.readFileSync(path.join(ROOT, 'test', 'regress', 'perf', 'inject.js'), 'utf8');
+  let head = null;
+  try { head = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: ROOT, encoding: 'utf8' }).trim(); } catch (e) { /* no git */ }
+  const made = commitOf({ dist: o.dist, url: o.url, made: o.made, head });
+  if (made.error) throw new Error(made.error);
   const { base, close } = await P.pageBase(o);
-  const B = await launch({ inject: COUNT + '\n' + WORK + '\n' + INJECT, dpr: 1 });
-  const renderer = await B.ev('(() => { try { const g = document.createElement("canvas").getContext("webgl2"), e = g.getExtension("WEBGL_debug_renderer_info"); return String(g.getParameter(e.UNMASKED_RENDERER_WEBGL)); } catch (x) { return "unknown"; } })()');
-  let commit = null;
-  try { commit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: ROOT, encoding: 'utf8' }).trim(); } catch (e) { /* no git */ }
-  const res = { renderer, clock: CLOCK, reps: REPS, places: PLACES, commit, scenes: {} };
+  const B = await launch({ inject: COUNT + '\n' + WORK + '\n' + INJECT, dpr: 1, kit: true });
+  const renderer = await B.renderer('unknown');
+  const res = resultOf(renderer, made);
   try {
     for (const key of o.scenes) {
       try {
@@ -188,23 +314,40 @@ async function measure(o) {
         // ignores)
         await B.ev(`__cmwSteps({ ahead: { cost: 1 }, clock: ${CLOCK}, half: false }), 1`);
         await P.settle(B);
+        // (the steps view's idle job ended with no work left, started where it has some, as a frame of the view would
+        // start it: what it makes ahead for the glides near the thread (the preimage grids, ring sizes and meshes, which
+        // the ready gauge does not wait for) is made before the warm glides, and what the warm glides left to it before
+        // the measured ones, not inside them on a machine that gave it less time; a job that has not ended after IDLE_MS
+        // fails the scene, its error saying which scene, how long the wait took and what the page read last, IDLE_READ)
+        const idleEnded = async (when) => {
+          const t0 = Date.now();
+          try {
+            await B.until('(() => { const i = __cmwSvIdle({ watch: true }); return !i.busy && !i.left; })()', IDLE_MS, 250);
+          } catch (e) {
+            const read = await B.ev(IDLE_READ).catch((x) => 'unreadable: ' + String(x).slice(0, 80));
+            throw new Error(`the steps view's idle job did not end in ${IDLE_MS} ms ${when} (scene ${key}, waited ${Date.now() - t0} ms; the page read last: ${read})`);
+          }
+        };
+        await idleEnded('before the warm glides');
         const glide = async (to) => { await go(to); await B.until(`!(${P.MOVING})`, 120000, 16); await P.settle(B, 10000); };
         await glide('last'); await glide(0);
         await B.until('(() => { const s = __cmwSteps(); return !s.ready || s.ready.ready; })()', 90000, 250).catch(() => {});
+        await idleEnded('before the measured glides');
         // (the jobs held for the measured glides; the Play gate, which would wait for them, off: the chain is ready)
         await B.ev('__cmwSteps({ holdJobs: true, warmInv: false, gate: false }), 1');
         await P.settle(B);
         await B.ev('__gw.passes()');
-        await B.ev(`__gw.start(() => ${P.MOVING})`);
+        await B.ev(`__gw.start(() => ${P.MOVING}, { why: ${!!o.prepLog} })`);
         for (let i = 0; i < REPS; i++) { await glide('last'); await glide(0); }
         const frames = await B.ev('__gw.stop()');
         await B.ev('__cmwSteps({ holdJobs: false, warmInv: true, gate: true }), 1');
         res.scenes[key] = summarize(frames);
+        if (o.prepLog) o.prepLog[key] = prepLog(frames);
         const m = res.scenes[key];
-        console.log(`${key}: ${m.frames} frames; draws ${m.draws} (median ${m.draws50}), verts ${m.verts}, ${m.mpx} Mpx, full ${m.full}, uniforms ${m.uni}; passes ${Object.entries(m.pass).map(([k, v]) => `${k} ${v}`).join(', ')}`);
+        console.log(`${key}: ${m.frames} frames; draws ${m.draws} (median ${m.draws50}), verts ${m.verts}, ${m.mpx} Mpx, full ${m.full}, uniforms ${m.uni}, GPU-process reads ${m.gp}, getError ${m.err}, checkFramebufferStatus ${m.fbs}; passes ${Object.entries(m.pass).map(([k, v]) => `${k} ${v}`).join(', ')}`);
       } catch (e) {
-        res.scenes[key] = { error: String(e).slice(0, 300) };
-        console.log(`${key}: ERROR ${String(e).slice(0, 300)}`);
+        res.scenes[key] = { error: String(e).slice(0, ERROR_CHARS) };
+        console.log(`${key}: ERROR ${String(e).slice(0, ERROR_CHARS)}`);
       }
     }
   } finally {
@@ -219,8 +362,15 @@ async function main(argv) {
   const mode = argv[0];
   const base = fs.existsSync(BASELINE) ? JSON.parse(fs.readFileSync(BASELINE, 'utf8')) : { renderers: {} };
   if (mode === 'run') {
-    const scenes = opt('scenes', SCENES.join(',')).split(',');
-    const res = await measure({ dist: opt('dist', null), url: opt('url', null), scenes });
+    const ro = runOptions(argv);
+    const logFile = ro.prepLog, log = logFile ? {} : null;
+    const res = await measure(Object.assign({}, ro, { prepLog: log }));
+    if (logFile) {
+      fs.mkdirSync(path.dirname(path.resolve(logFile)), { recursive: true });
+      fs.writeFileSync(logFile, JSON.stringify({ renderer: res.renderer, commit: res.commit, scenes: log }, null, 1) + '\n');
+      for (const [k, l] of Object.entries(log)) console.log(`${k}: carryPrep in ${l.prepFrames} of ${l.frames} frames (${l.prepCalls} calls), ${l.changes.length} changes of layers`);
+      console.log(`prep log: ${logFile}`);
+    }
     const out = opt('out', path.join(ROOT, '.ci', 'glide', 'result.json'));
     fs.mkdirSync(path.dirname(out), { recursive: true });
     fs.writeFileSync(out, JSON.stringify(res, null, 1) + '\n');
@@ -249,9 +399,11 @@ async function main(argv) {
     console.log('baseline written');
     return 0;
   }
-  console.error("usage: node ci/glide_ratchet.js run [--dist DIR] [--scenes a,b] [--out FILE] [--check] | check RESULT.json | update RESULT.json [--init] [--raise '<scene> <metric>'... --why '<reason>']");
+  console.error("usage: node ci/glide_ratchet.js run [--dist DIR] [--scenes a,b] [--out FILE] [--check] [--prep-log FILE] | check RESULT.json | update RESULT.json [--init] [--raise '<scene> <metric>'... --why '<reason>']");
   return 2;
 }
 
-module.exports = { SCENES, CLOCK, REPS, PLACES, METRICS, ABOUT, summarize, compare, apply, report, knownRenderer };
+module.exports = {
+  madeCommit, commitOf, resultOf, runOptions, SCENES, CLOCK, REPS, PLACES, METRICS, ABOUT, summarize, prepLog, compare, apply, report, knownRenderer,
+};
 if (require.main === module) main(process.argv.slice(2)).then((c) => process.exit(c), (e) => { console.error(e); process.exit(2); });

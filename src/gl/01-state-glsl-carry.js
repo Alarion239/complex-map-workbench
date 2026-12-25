@@ -21,17 +21,25 @@
   // by uCT, and the curve's edges and poles are those of the plot on plane z. Without cz the program has none of it
   // (w, with pre: the colour plane's point comes with the mesh, vW in the form vWm gives (PRE_VS's w option), mapped on
   // the CPU: a stage without the chain, the stand-in while its programs link)
-  const CARRY_FS = (id, key = true, pre = false, clip = false, centroid = false, cz = false, w = false) => `
-uniform int uGs; uniform int uGt;${cz ? ' uniform int uCT; uniform vec2 uEdgeO;' : ''}${LIP_YIELD_DECL}
+  // (tri: the lip of the meshes' yield to the strips from the triangle's side, vLipS, REGION_VS's carry option's, where it is
+  // not from sa's side: LIP_YIELD_AT, LIP_SIDE_DECL)
+  const CARRY_FS = (id, key = true, pre = false, clip = false, centroid = false, cz = false, w = false, tri = false) => `
+uniform int uGs; uniform int uGt;${cz ? ' uniform int uCT; uniform vec2 uEdgeO;' : ''}${LIP_YIELD_DECL}${tri ? LIP_SIDE_DECL : ''}
 ${key ? PRE_KEY_DECL + PRE_KEY_RES : ''}${centroid ? 'centroid in vec2 vP; in vec2 vPk;' + CARRY_CENTRE_DECL : 'in vec2 vP;'}${w ? ' in vec2 vW; flat in float vWm;' : ''}
-${cz ? CAUCHY_CORE('sw', 'uCEdges') + CARRY_W : ''}${pre ? 'uniform int uPreZ; flat in float vCart;\n' + PRE_SRC : ''}${w ? CINV : ''}${clip ? 'in float vSide;\nflat in float vSideTol;\n' : ''}out vec4 o;
+${cz ? CAUCHY_CORE('sw', 'uCEdges') + CARRY_W : ''}${pre ? 'uniform int uPreZ; flat in float vCart;' + (key ? ' ' + PRE_FAR_DECL : '') + '\n' + PRE_SRC : ''}${w ? CINV : ''}${clip ? 'in float vSide;\nflat in float vSideTol;\n' : ''}out vec4 o;
 void main() {
-${clip ? '  if (vSide < -vSideTol) discard;\n' : ''}  vec2 sa = ${pre ? 'uPreZ == 1 || (vCart > 0.5 && vCart < 1.5) ? vP : vCart > 1.5 ? preInv(vP) : preSrc(vP)' : 'vP'};${centroid ? CARRY_CENTRE_FS : ''}${LIP_YIELD_AT(centroid ? 'vPk' : 'sa')}
-${key ? (centroid ? '  {\n  vec2 sa = vPk;\n' : '') + PRE_KEY + '  if (uKRes.x == 1) { o = vec4(sa - 0.5 * (uKWin.xy + uKWin.zw), 0.0, 0.0); return; }\n' + (centroid ? '  }\n' : '') : ''}${cz ? `  bool cz = uCT >= 0;
+${clip ? '  if (vSide < -vSideTol) discard;\n' : ''}  vec2 sa = ${pre ? 'uPreZ == 1 || (vCart > 0.5 && vCart < 1.5) ? vP : vCart > 1.5 ? preInv(vP) : preSrc(vP)' : 'vP'};${centroid ? CARRY_CENTRE_FS : ''}${tri ? LIP_YIELD_AT(centroid ? 'vPk' : 'sa', 'vLipS') : LIP_YIELD_AT(centroid ? 'vPk' : 'sa')}
+${key ? (pre ? PRE_FAR_EARLY(FAR_CARRY_O) : '') + (centroid ? '  {\n  vec2 sa = vPk;\n' : '') + PRE_KEY + (pre ? PRE_FAR(FAR_CARRY_O) : '') + '  if (uKRes.x == 1) { o = vec4(sa - 0.5 * (uKWin.xy + uKWin.zw), 0.0, 0.0); return; }\n' + (centroid ? '  }\n' : '') : ''}${cz ? `  bool cz = uCT >= 0;
   vec2 sw = carryW(sa);
   o = vec4(cz ? cauchyCol(sa, sa - uEdgeO, sw) : dcolor(sw), 1.0);` : `  o = vec4(${centroid ? `dcolorK(${id ? 'sa' : 'chainRange(sa, uGs, uGt)'}, sa, ext)` : `dcolor(${w ? 'vWm > 1.5 ? cinv(vW) : vWm > 0.5 ? vW : preSrc(vW)' : id ? 'sa' : 'chainRange(sa, uGs, uGt)'})`}, 1.0);`}
 }
 `;
+  // TEST-HOOK (dropped from the published page by build.py)
+  // (05-frames-2d-draws.js' source readback, srcVariant) a $src variant of a CARRY_FS program: CARRY_SRC_DECL after its
+  // output's declaration, CARRY_SRC_OUT the last line of its main: the fragment's source point sa (plane s), its depth and
+  // the draw's index (uSrcI, from 1) in place of the colour
+  const CARRY_SRC_DECL = 'uniform float uSrcI;', CARRY_SRC_OUT = '  o = vec4(sa, gl_FragCoord.z, uSrcI);\n';
+  // TEST-HOOK
   // the carried colour on the globe: the whole sphere of plane s as a grid of uN cells in (phi, theta), z =
   // tan(theta / 2) e^(i phi) from z = 0 (theta 0) to |z| = 1 / uPole (theta near pi; infinity itself has no finite
   // point), each cell two triangles, drawn without buffers. A vertex places its triangle's three corners by mapPoint
@@ -112,5 +120,105 @@ void main() {
   }
   if (!on) discard;
 ${key ? '  vec2 sa = vPk;\n' + PRE_KEY : ''}  o = vec4(0.0);
+}
+`;
+  // The map cache's pass as a fragment pass (tfRegion where floats can be drawn into; runPts, 04-tex-pass.js): pixel i
+  // of the W x H RG32F target, row by row, is the point TF_REGION_VS's point pass writes there (TF_EMIT: template point
+  // i % uP of instance i / uP), its triangle's corners (aAB, aC) from the mesh's texture (two RGBA32F texels an instance,
+  // uRtW wide, as the target: meshTexOf) and its template point from the template's (uTpl), mapped by the same arithmetic: the same
+  // places as the point pass (bit for bit on llvmpipe). A pixel past the mesh's points is never read, as a point pass's
+  // texel past its count; one whose instance the mesh's texture does not hold writes 0
+  const TF_REGION_FS = `
+uniform highp sampler2D uMesh; uniform highp sampler2D uTpl; uniform int uP; uniform int uRtW;
+vec4 aAB; vec2 aC;
+${SRC}
+${BARY}
+out vec4 o;
+void main() {
+  int i = int(gl_FragCoord.y) * uRtW + int(gl_FragCoord.x);
+  int n = i / uP, j = i - n * uP, m = 2 * n;
+  ivec2 sz = textureSize(uMesh, 0);
+  if (m + 1 >= sz.x * sz.y) { o = vec4(0.0); return; }
+  aAB = texelFetch(uMesh, ivec2(m % uRtW, m / uRtW), 0);
+  aC = texelFetch(uMesh, ivec2((m + 1) % uRtW, (m + 1) / uRtW), 0).xy;
+  o = vec4(mapPoint(srcOf(bary(texelFetch(uTpl, ivec2(j, 0), 0).xy))), 0.0, 1.0);
+}
+`;
+  // The fill's point pass as a fragment pass (fillPts where floats can be drawn into; fillPoints): pixel i of the W x H
+  // RGBA32F target, row by row, is the point FILL_PTS_VS writes there (point v = i % uP of instance n = i / uP: point
+  // k = v % 4 of sub-triangle t = v / 4), by the same cull and arithmetic, its triangle's corners from the mesh's
+  // texture (meshTexOf) and its skip flag from the skip's (uSkipT, skipTexOf), both uRtW wide as the target: the same values as
+  // the point pass (bit for bit on llvmpipe). A point the cull drops, and a pixel past the uCount points, write 0
+  const FILL_PTS_FS = glsl`
+uniform highp sampler2D uMesh; uniform highp sampler2D uSkipT; uniform int uCount;
+vec4 aAB; vec2 aC;
+uniform vec2 uSub[12];
+uniform vec4 uSubI[4];
+uniform float uKPx; uniform float uKLim; uniform vec4 uKWin;
+uniform highp sampler2D uW; uniform int uCW; uniform int uCStride;
+uniform int uP; uniform int uRtW;
+uniform int uFPass; uniform highp sampler2D uFA;
+${SRC}
+${BARY}
+${VALID}
+int inst;
+vec2 WC(float k) { int i = inst * uCStride + int(k + 0.5); return texelFetch(uW, ivec2(i % uCW, i / uCW), 0).xy; }
+vec4 FA(int i) { return texelFetch(uFA, ivec2(i % uRtW, i / uRtW), 0); }
+${ON_CENTRE}${IN_KWIN}${FILL_DRAWN}out vec4 o;
+void main() {
+  int i = int(gl_FragCoord.y) * uRtW + int(gl_FragCoord.x);
+  o = vec4(0.0);
+  if (i >= uCount) return;
+  inst = i / uP;
+  int v = i - inst * uP, t = v / 4, k = v - 4 * t, m = 2 * inst;
+  aAB = texelFetch(uMesh, ivec2(m % uRtW, m / uRtW), 0);
+  aC = texelFetch(uMesh, ivec2((m + 1) % uRtW, (m + 1) / uRtW), 0).xy;
+  float aSkip = texelFetch(uSkipT, ivec2(inst % uRtW, inst / uRtW), 0).x;
+  vec4 I = uSubI[t];
+  vec2 s0 = bary(uSub[3 * t]), s1 = bary(uSub[3 * t + 1]), s2 = bary(uSub[3 * t + 2]);
+  if (aSkip > 0.5 || fillDrawn(WC(I.x), WC(I.y), WC(I.z), WC(I.w), inKWin(srcOf(s0), srcOf(s1), srcOf(s2)))) return;
+  vec2 zc = srcOf((s0 + s1 + s2) / 3.0);
+  if (uFPass == 1) {
+    int b = inst * uP + 4 * t;
+    vec4 a0 = FA(b), a1 = FA(b + 1), a2 = FA(b + 2);
+    float te = uKPx + 0.25 * longest(a0.xy, a1.xy, a2.xy);
+    bool o0 = !(len2(a0.xy - WC(I.x)) <= te), o1 = !(len2(a1.xy - WC(I.y)) <= te), o2 = !(len2(a2.xy - WC(I.z)) <= te);
+    if (a0.w < 0.5 || !(o0 || o1 || o2)) return;
+    zc = srcOf(o0 ? s0 : (o1 ? s1 : s2));
+  }
+  float side;
+  vec2 w = onCentreSheet(zc, k == 0 ? s0 : (k == 1 ? s1 : (k == 2 ? s2 : (s0 + s1 + s2) / 3.0)), side);
+  o = vec4(w, side, 1.0);
+}
+`;
+  // the carried colour's layers (GLR.carryLayers): uL's layers 0 .. uN-1 front to back, alpha a layer's cover of the pixel
+  // (1 where it covers it, a strip's share across a cut's image, #2916), composited as the exact pass does: each layer at
+  // uA, the farthest opaque, each by its cover (comp(n): the first n layers so). A frame mid-fade (a frame at rest after a
+  // moving one, a moving frame at the press or before it arrives) is the mix of a base and all uN's composite by
+  // uSettle (0: the base, colour and alpha): the composite of uM of them, or with uW0 in (0, 1) the mix of uM's and
+  // uM + 1's by uW0 (a frame at rest after a moving frame that was itself mid-fade)
+  const CARRY_LAYERS_FS = `
+uniform highp sampler2DArray uL; uniform int uN, uM; uniform float uA, uSettle, uW0;
+out vec4 o;
+vec4 comp(ivec2 p, int n) {
+  vec3 C = vec3(0.0);
+  float T = 1.0;
+  vec4 cur = texelFetch(uL, ivec3(p, 0), 0);
+  for (int j = 0; j < 8; j++) {
+    if (j >= n || !(cur.a > 0.0)) break;
+    vec4 nxt = j + 1 < n ? texelFetch(uL, ivec3(p, j + 1), 0) : vec4(0.0);
+    float a = (nxt.a > 0.0 ? uA : 1.0) * cur.a;
+    C += T * a * cur.rgb;
+    T *= 1.0 - a;
+    cur = nxt;
+  }
+  return vec4(C, 1.0 - T);
+}
+void main() {
+  ivec2 p = ivec2(gl_FragCoord.xy);
+  vec4 r = comp(p, uN);
+  if (!(uM < uN && uSettle < 1.0)) { o = r; return; }
+  vec4 b = comp(p, uM);
+  o = mix(uW0 > 0.0 ? mix(b, comp(p, uM + 1), uW0) : b, r, uSettle);
 }
 `;

@@ -193,6 +193,7 @@
     };
     TH.inkRGB = GLR.hexRGB(TH.ink);
     TH.axisRGB = GLR.hexRGB(TH.axis);
+    GLR.setFarRGB(TH.well);
     inkCache.clear();
     // a system theme change (Auto) restyles the chrome before we hear of it: settle its color transitions at once
     try { if (document.getAnimations) for (const a of document.getAnimations()) if (/color/.test(/** @type {any} */ (a).transitionProperty || '')) a.finish(); } catch (e) { /* ignore */ }
@@ -300,6 +301,13 @@
   const regionLook = () => solidKeep || { pattern: S.pattern, alpha: S.alpha, lines: S.lines };
   // the steps view's Opacity sliders' least, the plane's (svOpacity) and the Landscape's (svLandOpacity, a saved landAlpha)
   const SV_OPACITY_MIN = 0.3;
+  // (tests) the arrival rows' mutants, set only by the test hooks (21-test-hooks.js, __cmwSvAlphaTest); false in the published
+  // page, where svCarryAlpha's look(k) takes 1 up to T (svLookSliderTest: the slider there too) and the Landscape's glide frames
+  // take svLandOpacity (svLandOpaqueTest: opaque instead)
+  let svLookSliderTest = false, svLandOpaqueTest = false;
+  // (tests) set only by the test hooks (21-test-hooks.js, __cmwCutsHidden); false in the published page, where every pane
+  // draws the cuts' curves (drawCutCurvesAt; svCutsHiddenTest: none, so that a test grades the band beneath)
+  let svCutsHiddenTest = false;
   // the zoom (a window's size against its previous one, either way) past which a view's window is taken again: the clip window of the
   // planes (recentreClip, stageWins) and the steps view's key and mesh window (svSrcWin) change together; WIN_RETAKE_SHIFT: the share of the
   // smaller window its centre may move before the clip window is taken again
@@ -885,6 +893,18 @@
   const focusDeriv = () => S.focus > 0 && isDeriv(S.focus);
   // (the steps view shows one plane of the chain: its stage, 19; a glide that waits on a plane drawn as at rest, that plane's)
   const leftStage = () => svStage(SV.restHeld >= 0 ? SV.restHeld : Math.round(SV.g.x));
+  // (the stage the shapes' rest lines are specified for (lineSpec, lineBendKey): leftStage, kept at the plane the thread last rested on
+  // while it is between planes. A frame held or glided between planes is a glide's, drawn by glide polylines that are splits of the rest
+  // lines of that plane: specified for the stage the pane rounds to, they would be refined again and their key would change under the
+  // glide's). A park two or more planes from the last rest keeps that plane's spec too, on purpose: the glide polylines exist only next to
+  // the rest plane, and a far frame's lines are the rest lines under whichever spec: no worse there than with leftStage's (the stray is
+  // equal at 1.4, 2.4 and 3.4 on the Cayley, Γ, sin and exp chains)
+  let lineStageRest = -1;
+  const lineStage = () => {
+    const k = leftStage();
+    if (!svMoving()) { lineStageRest = k; return k; }
+    return lineStageRest >= 0 ? Math.min(lineStageRest, nSteps()) : k;
+  };
   // (while ‹ › have Y on the plane after a step, that step's stage, which every reader of Y's stage then follows: its
   // exports, its variable's name, its overlays; trans.at is -1 except then, 08)
   const rightStage = () => (trans.at >= 0 ? trans.at : S.focus === 0 ? nSteps() : S.focus);

@@ -20,8 +20,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { spawnSync } = require('child_process');
-const { ROOT } = require('./lib');
+const { ROOT, capture: sh, worktreeAt } = require('./lib');
 
 const argv = process.argv.slice(2);
 const opt = (k, d) => (argv.includes(k) ? argv[argv.indexOf(k) + 1] : d);
@@ -49,10 +48,6 @@ const TRIGBITS_SCENE = 'trigbits@';
 // Files the recording needs in a tree that predates them.
 const KIT = ['test/newt_ab_cmd.js', 'ci/suite_views.js', 'ci/browser_shards.js'];
 
-const sh = (cmd, args, cwd, env) => {
-  const r = spawnSync(cmd, args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: Object.assign({}, process.env, env), maxBuffer: 1 << 28 });
-  return { ok: r.status === 0, out: (r.stdout || '') + (r.stderr || '') };
-};
 const tmp = require.main === module ? fs.mkdtempSync(path.join(os.tmpdir(), 'newt_ab-')) : null;
 const trees = [];
 // A tree of `ref` (a worktree), or of the working tree's files when ref is null, the working tree's recording kit copied
@@ -60,9 +55,8 @@ const trees = [];
 const tree = (name, ref, edit) => {
   const dir = path.join(tmp, name);
   if (ref) {
-    const w = sh('git', ['worktree', 'add', '--detach', dir, ref], ROOT);
-    if (!w.ok) throw new Error('worktree ' + ref + ': ' + w.out);
     trees.push(dir);
+    worktreeAt(dir, ref, KIT);
   } else {
     fs.mkdirSync(dir);
     for (const f of sh('git', ['ls-files'], ROOT).out.split('\n').filter(Boolean)) {
@@ -70,9 +64,9 @@ const tree = (name, ref, edit) => {
       fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true });
       fs.copyFileSync(path.join(ROOT, f), path.join(dir, f));
     }
+    fs.symlinkSync(path.join(ROOT, 'node_modules'), path.join(dir, 'node_modules'));
+    for (const f of KIT) fs.copyFileSync(path.join(ROOT, f), path.join(dir, f));
   }
-  fs.symlinkSync(path.join(ROOT, 'node_modules'), path.join(dir, 'node_modules'));
-  for (const f of KIT) fs.copyFileSync(path.join(ROOT, f), path.join(dir, f));
   if (edit) {
     const p = path.join(dir, 'src/glsl.js'), s = fs.readFileSync(p, 'utf8'), t = edit(s);
     if (t === s) throw new Error('the control edit changed nothing');

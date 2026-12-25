@@ -3,7 +3,7 @@
 // URL options: ?parts=N&part=i (run every N-th chain starting at i), ?filter=substr (chain name filter).
 (function () {
   const R = window.__glslTest = {
-    done: false, total: 0, compared: 0, skippedDiscontinuous: 0, skippedNonFinite: 0, skippedF32Range: 0, skippedF32Cancel: 0, skippedTrunc: 0, derivRows: 0, sheetRows: 0, f32RangeExamples: [], f32ByChain: {},
+    done: false, total: 0, compared: 0, skippedDiscontinuous: 0, skippedNonFinite: 0, skippedF32Range: 0, skippedF32Cancel: 0, skippedTrunc: 0, absWorst: {}, comparedByChain: {}, derivRows: 0, sheetRows: 0, f32RangeExamples: [], f32ByChain: {},
     chains: 0, programs: 0, failures: [], failCount: 0, failByChain: {}, errors: [], keyChecks: [], singular: { checked: 0, badCount: 0, bad: [], sphereLimits: 0, sphereByChain: {}, sphereExamples: [] }, ms: 0,
   };
   const t0 = performance.now();
@@ -360,7 +360,9 @@
     const mob = (n) => Array.from({ length: n }, () => S('mobius'));
     const refused = (r) => !!(r && r.err && /exceed the cap of/.test(r.err));
     const big = chains.find((c) => c.name === 'series d/dz e^z 0.2z+1');
-    const perStep = tryBuild(mob(1), LIMIT_BIG).slots;
+    // (a Möbius step's own slots: a chain near the cap goes without chainRangeJ's cells, GLChain's derivative, so they
+    // are measured on a step with conj after it, which has no derivative and no cells, and keeps chainRangeJ off)
+    const perStep = tryBuild([S('mobius'), S('conj')], LIMIT_BIG).slots;
     const capBig = GLChain.maxChainSlots(LIMIT_BIG), over = Math.floor(capBig / perStep) + 1;
     // the page's own GPU limit: one step over its cap is refused, one short builds
     const lg = document.createElement('canvas').getContext('webgl2');
@@ -395,6 +397,22 @@
   addNeg('negpow powa -3/2', [S('powa', { alpha: '-1.5' })]);
   addNeg('negpow formula (z-0.5)^(-2)', [S('custom', { expr: '(z-0.5)^{-2}' })]);
   addNeg('negpow powa -1/2+1/2i', [S('powa', { alpha: '-0.5+0.5i' })]);
+  // 15. ζ up the line Re s = 0 (last, as 14): Re z then 8.4i takes the sample points' |Re z| <= 14 to |Im s| <= 117.6,
+  // where the GPU's ζ (CX_ZETA_TMAX = 120) is within absTol of the CPU's double one at the whole chain; past
+  // CX_ZETA_TMAX it is blank (gpuBlank), |Im s| from 123 to 137, though the CPU's ζ is finite there. That cap is
+  // today's: if #3559 lifts it, the blank chain's red is expected, and a chain of the new range replaces it. absTol,
+  // 5e-4, holds the GPU's ζ along the whole line up to |Im s| = 120 on llvmpipe (4.2e-4 there); at these points
+  // llvmpipe's worst is 5.4e-5 and SwiftShader's 5.1e-5, and it is never raised for them. Renderers with their own sin
+  // and cos (all but SwiftShader) reduce the sums' arguments, t ln k up to about 570 rad, themselves: one whose first
+  // run exceeds absTol is a finding, and gets its own bound, its measured worst (the run's absTol line) x 1.25,
+  // with that reason here
+  {
+    const reZ = () => S('custom', { expr: '\\operatorname{Re} z' }), aff = (a, b) => S('affine', { a, b });
+    add('special zeta line Re s = 0 up to t 117.6 (8.4i Re z)', [reZ(), aff('8.4i', '0'), S('zeta')]);
+    chains[chains.length - 1].absTol = 5e-4;
+    add('special zeta past CX_ZETA_TMAX, t 123 to 137: blank', [reZ(), aff('0.5i', '130i'), S('zeta')]);
+    chains[chains.length - 1].gpuBlank = true;
+  }
   const selected = chains.filter((c, i) => GLSLTiers.keep('glsl', c.name, i) && (!FILTER || c.name.includes(FILTER)));
   Object.assign(R, { partition: GLSLTiers.LEGACY ? 'index' : 'hash', tier: GLSLTiers.TIER, chainMs: {} });
 
@@ -1012,6 +1030,7 @@ void main() {
           if (!(row.mode === 0 && row.a === 0 && row.b === n)) continue;
           const kb = (ri * P + p) * 4;
           R.compared++;
+          R.comparedByChain[ch.name] = (R.comparedByChain[ch.name] || 0) + 1;
           if (Number.isFinite(out[kb]) || Number.isFinite(out[kb + 1])) {
             R.failCount++;
             R.failByChain[ch.name] = (R.failByChain[ch.name] || 0) + 1;
@@ -1020,19 +1039,30 @@ void main() {
           continue;
         }
         R.compared++;
+        R.comparedByChain[ch.name] = (R.comparedByChain[ch.name] || 0) + 1;
         if (stageRow) { if (row.mode === 4) R.comparedSheet = (R.comparedSheet || 0) + 1; else R.comparedDeriv = (R.comparedDeriv || 0) + 1; }
         if (row.mode === 5) R.comparedSheetRange = (R.comparedSheetRange || 0) + 1;
         if (row.mode === 9) R.comparedSheetHom = (R.comparedSheetHom || 0) + 1;
         const k = (ri * P + p) * 4;
         const gw = C(out[k], out[k + 1]);
         const err = Math.hypot(gw.re - e.w.re, gw.im - e.w.im);
-        if (!(err <= TOL * (1 + CX.abs(e.w)))) {
+        // (absTol: the whole chain's row also within that much of the CPU, absolutely; the worst such error is kept
+        // per chain, R.absWorst, for this renderer's record)
+        const whole = row.mode === 0 && row.a === 0 && row.b === n;
+        if (ch.absTol != null && whole) {
+          const aw = R.absWorst[ch.name] || (R.absWorst[ch.name] = { err: 0, tol: ch.absTol, point: null });
+          if (!(err <= aw.err)) Object.assign(aw, { err, point: [Z[p].re, Z[p].im] });
+        }
+        const overAbs = ch.absTol != null && whole && !(err <= ch.absTol);
+        if (!(err <= TOL * (1 + CX.abs(e.w))) || overAbs) {
           R.failCount++;
           R.failByChain[ch.name] = (R.failByChain[ch.name] || 0) + 1;
-          if (R.failures.length < 50) R.failures.push({ chain: ch.name, steps: ch.steps.map((s) => ({ type: s.type, params: s.params, on: s.on })), row: rowName(row), point: [Z[p].re, Z[p].im], cpu: [e.w.re, e.w.im], gpu: [gw.re, gw.im], err });
+          if (R.failures.length < 50) R.failures.push({ chain: ch.name, steps: ch.steps.map((s) => ({ type: s.type, params: s.params, on: s.on })), row: rowName(row), point: [Z[p].re, Z[p].im], cpu: [e.w.re, e.w.im], gpu: [gw.re, gw.im], err, bound: overAbs && err <= TOL * (1 + CX.abs(e.w)) ? `abs ${err.toExponential(2)} > absTol ${ch.absTol}` : undefined });
         }
       }
     });
+    // (a chain held to a bound of its own, gpuBlank or absTol, that compared no point would pass with nothing checked)
+    if ((ch.gpuBlank || ch.absTol != null) && !R.comparedByChain[ch.name]) R.errors.push(`${ch.name}: no point compared`);
   }
 
   // ---------- key properties ----------
