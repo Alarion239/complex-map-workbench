@@ -523,10 +523,10 @@ for (const t of TYPES) {
   const steps = [St('custom', { expr: 'z^3-3z+2', cut: 180 })], inv = GLChain.build(steps, steps.map(Funcs.build)).inverse;
   const src = inv && inv.ok ? inv.lib + inv.walker : '';
   check('the RAT3 op\'s source carries the polish guard', src.includes('!(cx_abs(fv) < cx_abs(f))'), src.length);
-  // (RAT4: ixQuartic's own polish carries it too)
+  // (RAT4: ixQuarticRoot's own polish carries it too)
   const q4 = [St('custom', { expr: 'z^4-3z^3-3z^2+11z-6', cut: 180 })], inv4 = GLChain.build(q4, q4.map(Funcs.build)).inverse;
-  const src4 = inv4 && inv4.ok ? inv4.lib : '', at4 = src4.indexOf('void ixQuartic('), body4 = at4 >= 0 ? src4.slice(at4, src4.indexOf('\n}\n', at4)) : '';
-  check('the RAT4 op\'s ixQuartic polish carries the guard', body4.includes('!(cx_abs(fv) < cx_abs(f))'), src4.length);
+  const src4 = inv4 && inv4.ok ? inv4.lib : '', at4 = src4.indexOf('vec2 ixQuarticRoot('), body4 = at4 >= 0 ? src4.slice(at4, src4.indexOf('\n}\n', at4)) : '';
+  check('the RAT4 op\'s ixQuarticRoot polish carries the guard', body4.includes('!(cx_abs(fv) < cx_abs(f))'), src4.length);
   // (RAT5: its _roots' polish of Aberth's roots)
   const q5 = [St('custom', { expr: '\\frac{z^5+z}{2z^2-1}', cut: 180 })], inv5 = GLChain.build(q5, q5.map(Funcs.build)).inverse;
   const src5 = inv5 && inv5.ok ? inv5.lib + inv5.walker : '', at5 = src5.search(/void ix\d+_roots\(/), body5 = at5 >= 0 ? src5.slice(at5, src5.indexOf('\n}\n', at5)) : '';

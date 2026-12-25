@@ -249,7 +249,6 @@ void ixCubic(vec2 a, vec2 b, vec2 c, vec2 d, int n, out vec2 r[3]) {
     r[k] = ixPolish3(a, b, c, d, rev ? cinv(u) : u);
   }
 }
-// Ferrari's resolvent root m of largest modulus, for a u^4 + b u^3 + c u^2 + d u + e (a not 0)
 vec2 ixFerrariM(vec2 a, vec2 b, vec2 c, vec2 d, vec2 e) {
   vec2 b4 = cdiv(b, a) / 4.0, c1 = cdiv(c, a), d1 = cdiv(d, a), e1 = cdiv(e, a), b42 = cmul(b4, b4);
   vec2 p = c1 - 6.0 * b42, q = d1 - 2.0 * cmul(b4, c1) + 8.0 * cmul(b42, b4), r = e1 - cmul(b4, d1) + cmul(b42, c1) - 3.0 * cmul(b42, b42);
@@ -259,7 +258,6 @@ vec2 ixFerrariM(vec2 a, vec2 b, vec2 c, vec2 d, vec2 e) {
   for (int j = 0; j < 3; j++) if (dot(x[j], x[j]) > dot(m, m)) m = x[j];
   return m;
 }
-// Ferrari on a u^4 + b u^3 + c u^2 + d u + e (a not 0), root k, given its resolvent root m (ixFerrariM)
 vec2 ixFerrari(vec2 a, vec2 b, vec2 c, vec2 d, vec2 e, vec2 m, int k) {
   vec2 b4 = cdiv(b, a) / 4.0, c1 = cdiv(c, a), d1 = cdiv(d, a), e1 = cdiv(e, a), b42 = cmul(b4, b4);
   vec2 p = c1 - 6.0 * b42, q = d1 - 2.0 * cmul(b4, c1) + 8.0 * cmul(b42, b4);
@@ -267,7 +265,6 @@ vec2 ixFerrari(vec2 a, vec2 b, vec2 c, vec2 d, vec2 e, vec2 m, int k) {
   vec2 y = k < 2 ? ixQuadMonic(-s, h + qs, k) : ixQuadMonic(s, h - qs, k - 2);
   return y - b4;
 }
-// root k of a u^4 + ... + e (a not 0) by Ferrari, on the reversed polynomial when rev, given its resolvent root m, polished
 vec2 ixQuarticRoot(vec2 a, vec2 b, vec2 c, vec2 d, vec2 e, bool rev, vec2 m, int k) {
   vec2 u = rev ? cinv(ixFerrari(e, d, c, b, a, m, k)) : ixFerrari(a, b, c, d, e, m, k);
   vec2 f = cmul(cmul(cmul(cmul(a, u) + b, u) + c, u) + d, u) + e;
