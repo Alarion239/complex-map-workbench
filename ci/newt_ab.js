@@ -15,6 +15,9 @@
 // and must change a target of a trig scene, and a run not narrowed requires the base to hold a target of each of them: the trig
 // scenes' record is the canvas, 8 bits a channel, so a change of a few float bits in the series is not seen there (the control is a
 // series taken out).
+// The control build also moves the cube root of unity in the closed forms' Cardano (src/glslroots.js: its imaginary part to the
+// next float32 but one), which every RAT3 and RAT4 root takes (RAT4's through its resolvent), and must change a target of a closed
+// form's scene (RAT_SCENES) when the record has one.
 // verdict(A, B, C, o) is the rule, exported for test/t_newt_ab_verdict.js; the run is the module's main.
 // Needs the browser setup of ci/README.md (CHROME_BIN, CMW_ANGLE, CMW_CHROME_ARGS). CMW_NEWT_AB_ONLY narrows the scenes.
 const fs = require('fs');
@@ -45,14 +48,17 @@ const TRIG = ' < 0.01) return cx_', TRIG_CONTROL = ' < 0.0) return cx_';
 // compared bit for bit like any target, so a change of a few float bits in any one of them is seen, where the scenes' 8-bit canvas
 // shows it only where a scene's pixels reach it.
 const TRIGBITS_SCENE = 'trigbits@';
+// The closed forms' scenes (test/newt_ab_cmd.js: the RAT3 and RAT4 glides) and the control's edit of their Cardano
+const RAT_SCENES = ['rat3@', 'rat4@'];
+const RAT = '0.8660254037844386', RAT_CONTROL = '0.8660255';
 // Files the recording needs in a tree that predates them.
 const KIT = ['test/newt_ab_cmd.js', 'ci/suite_views.js', 'ci/browser_shards.js'];
 
 const tmp = require.main === module ? fs.mkdtempSync(path.join(os.tmpdir(), 'newt_ab-')) : null;
 const trees = [];
 // A tree of `ref` (a worktree), or of the working tree's files when ref is null, the working tree's recording kit copied
-// in, optionally edited by `edit(src/glsl.js text)`.
-const tree = (name, ref, edit) => {
+// in, optionally edited by `edits` ({ file: (its text) => its edited text }).
+const tree = (name, ref, edits = {}) => {
   const dir = path.join(tmp, name);
   if (ref) {
     trees.push(dir);
@@ -67,9 +73,9 @@ const tree = (name, ref, edit) => {
     fs.symlinkSync(path.join(ROOT, 'node_modules'), path.join(dir, 'node_modules'));
     for (const f of KIT) fs.copyFileSync(path.join(ROOT, f), path.join(dir, f));
   }
-  if (edit) {
-    const p = path.join(dir, 'src/glsl.js'), s = fs.readFileSync(p, 'utf8'), t = edit(s);
-    if (t === s) throw new Error('the control edit changed nothing');
+  for (const [f, edit] of Object.entries(edits)) {
+    const p = path.join(dir, f), s = fs.readFileSync(p, 'utf8'), t = edit(s);
+    if (t === s) throw new Error(`the control edit changed nothing in ${f}`);
     fs.writeFileSync(p, t);
   }
   return dir;
@@ -126,12 +132,15 @@ function verdict(A, B, C, o = {}) {
   const trig = Object.keys(A.rec).some((k) => TRIG_SCENES.some((p) => k.startsWith(p))), nTrig = ac ? ac.d.filter((k) => TRIG_SCENES.some((p) => k.startsWith(p))).length : 0;
   const trigSeen = !ac || !trig || nTrig > 0;
   if (!trigSeen) lines.push('control: none of the trigonometric scenes\' targets differ from the base (the comparison cannot see a change in them)');
+  // (the closed forms' scenes: when the base records one, the control moves one of their targets)
+  const ratSeen = !ac || !Object.keys(A.rec).some((k) => RAT_SCENES.some((p) => k.startsWith(p))) || ac.d.some((k) => RAT_SCENES.some((p) => k.startsWith(p)));
+  if (!ratSeen) lines.push('control: none of the closed forms\' scenes\' targets differ from the base (the comparison cannot see a change in them)');
   // (the float record: in the base's record, and moved by the control, else the series' bits are not compared)
   const noBits = !o.narrowed && !Object.keys(A.rec).some((k) => k.startsWith(TRIGBITS_SCENE) && Object.keys(A.rec[k]).length);
   if (noBits) lines.push('the base\'s record holds no float record of the trigonometric series: its bits are not compared');
   const bitsSeen = !ac || !Object.keys(A.rec).some((k) => k.startsWith(TRIGBITS_SCENE)) || ac.d.some((k) => k.startsWith(TRIGBITS_SCENE));
   if (!bitsSeen) lines.push('control: none of the trigonometric series\' float targets differ from the base (the comparison cannot see a change in their bits)');
-  const code = ab.d.length || !ab.n || (ac && !seen) || !A.ok || !B.ok || noTrig.length || !trigSeen || noBits || !bitsSeen ? 1 : 0;
+  const code = ab.d.length || !ab.n || (ac && !seen) || !A.ok || !B.ok || noTrig.length || !trigSeen || !ratSeen || noBits || !bitsSeen ? 1 : 0;
   lines.push(code ? 'FAIL' : ac ? 'PASS: 0 differing bits, and the control is seen' : 'PASS: 0 differing bits (no control run)');
   return { code, lines };
 }
@@ -141,9 +150,12 @@ function main() {
   try {
     const A = record('base', tree('base', BASE));
     const B = record('head', tree('head', null));
-    const C = argv.includes('--no-control') ? null : record('control', tree('control', null, (s) => {
-      if (!s.includes(FD) || !s.includes(DUAL) || !s.includes(TRIG)) throw new Error('the control edit finds no forward difference, no dual step or no trigonometric series threshold');
-      return s.split(FD).join(FD_CONTROL).split(DUAL).join(DUAL_CONTROL).split(TRIG).join(TRIG_CONTROL);
+    const C = argv.includes('--no-control') ? null : record('control', tree('control', null, {
+      'src/glsl.js': (s) => {
+        if (!s.includes(FD) || !s.includes(DUAL) || !s.includes(TRIG)) throw new Error('the control edit finds no forward difference, no dual step or no trigonometric series threshold');
+        return s.split(FD).join(FD_CONTROL).split(DUAL).join(DUAL_CONTROL).split(TRIG).join(TRIG_CONTROL);
+      },
+      'src/glslroots.js': (s) => s.split(RAT).join(RAT_CONTROL),
     }));
     const v = verdict(A, B, C, { narrowed: !!process.env.CMW_NEWT_AB_ONLY });
     console.log(v.lines.join('\n'));
@@ -160,5 +172,5 @@ function main() {
   process.exit(code);
 }
 
-module.exports = { diff, changed, verdict, CONTROL_MIN, DUAL_SCENE, TRIG_SCENES, TRIGBITS_SCENE };
+module.exports = { diff, changed, verdict, CONTROL_MIN, DUAL_SCENE, TRIG_SCENES, TRIGBITS_SCENE, RAT_SCENES };
 if (require.main === module) main();

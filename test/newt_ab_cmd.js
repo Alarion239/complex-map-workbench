@@ -1,7 +1,8 @@
 // Raw readback of the NEWT ops' GPU output, for comparing two builds bit for bit (ci/newt_ab.js runs it on a base build
 // and on a branch build and compares what it records). Scenes: the glide of the zeta step (a pole member), a plain NEWT
 // step (the series), a seeded one (the inverse Joukowski map), a polynomial one (of degree 5: degrees 3 and 4 are the
-// closed forms' RAT3 and RAT4 ops, with no NEWT op), and the Douady-Hubbard map's under Everywhere (seeded, landed down
+// closed forms' RAT3 and RAT4 ops, with no NEWT op, which rat3 and rat4 record under Everywhere: Cardano's and Ferrari's
+// roots, solved once per w), and the Douady-Hubbard map's under Everywhere (seeded, landed down
 // the external ray, with the dual derivative), also zoomed onto the rim of its range, each at several places of its
 // thread (and parked on plane 1), once per fresh page load. Every draw into a framebuffer is read back as it is drawn
 // (the float target as float32; a one-row target, a table upload, is left out), and so is the inverse pass's draw into
@@ -51,6 +52,8 @@ const SCENES = [
   { name: 'tan', step: { type: 'custom', params: { expr: '\\tan z', cut: 180 }, on: true }, shapes: [], scope: 'all', sheets: false, view: { cx: 0, cy: 0, s: 60 }, xs: [0.25] },
   { name: 'sinh', step: { type: 'custom', params: { expr: '\\sinh z', cut: 180 }, on: true }, shapes: [], scope: 'all', sheets: false, view: { cx: 0, cy: 0, s: 60 }, xs: [0.25] },
   { name: 'cosx200', step: { type: 'custom', params: { expr: '\\cos z', cut: 180 }, on: true }, shapes: [], scope: 'all', sheets: false, view: { cx: Math.PI / 2, cy: 0, s: 10400 }, xs: [0.25] },
+  { name: 'rat3', step: { type: 'poly', params: { co: '1, 0, -2, 1' }, on: true }, shapes: [], scope: 'all', view: { cx: 0, cy: 0, s: 60 }, xs: U },
+  { name: 'rat4', step: { type: 'poly', params: { co: '1, -3, -3, 11, -6' }, on: true }, shapes: [], scope: 'all', view: { cx: 0, cy: 0, s: 60 }, xs: U },
 ];
 // (the record's sizes; the waits below say how they are used)
 const PASSES = 3, STABLE_FRAMES = 6, DETOUR_W = 1280, FRAME_MIN = 64;
