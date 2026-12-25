@@ -130,12 +130,13 @@ const sweepExample = async (i) => {
 };
 // (the paths of every glide of the example on the page, glide k (planes k - 1 to k) held at u 0.5: Paths' kept starts
 // once the choice has settled ({ k, src: false } for a glide with no paths, a d/dz step's; ready false: its frame asked
-// for none))
+// for none; held false: the hold did not land, and x is where the thread went))
 const glidePaths = async (what) => {
   const n = (await ev('__cmwSteps().planes.length')) - 1, out = [];
   for (let k = 1; k <= n; k++) {
     await ev(`__cmwRept({ outlineM: 'drop' }), __cmwSteps({ x: ${k - 0.5} }), 1`);
-    await settled({ max: 120000, until: `Math.abs(__cmwSteps().x - ${k - 0.5}) < 1e-9 && ${DRAWN}` });
+    const held = await settled({ max: 120000, until: `Math.abs(__cmwSteps().x - ${k - 0.5}) < 1e-9 && ${DRAWN}` });
+    if (!held.ok) { out.push({ k, held: false, x: await ev('__cmwSteps().x') }); continue; }
     if (!await ev('!!__cmwSteps().paths.src')) { out.push({ k, src: false }); continue; }
     await chosen(`${what}, glide ${k}`);
     const p = await ev('__cmwSteps().paths');
@@ -149,7 +150,7 @@ const glidePaths = async (what) => {
 // changes on purpose)
 const PATHS_BASE = JSON.parse(fs.readFileSync(DIR + '/../fixtures/partzoom_paths_base.json', 'utf8'));
 const PATHS_TOL = 1e-9;
-const samePaths = (a, b) => a.src === b.src && a.ready === b.ready && (!a.ready || (a.kept === b.kept && a.keptZ.length === b.keptZ.length
+const samePaths = (a, b) => a.held !== false && b.held !== false && a.src === b.src && a.ready === b.ready && (!a.ready || (a.kept === b.kept && a.keptZ.length === b.keptZ.length
   && a.keptZ.every((z, j) => z.every((x, c) => Math.abs(x - b.keptZ[j][c]) <= PATHS_TOL * Math.max(1, Math.abs(x))))));
 for (const d of DEVICES) {
   await view(d.w, d.h, false, d.mobile);

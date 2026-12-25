@@ -25,4 +25,7 @@ where its frame asked for no choice, else the kept count and starts `[re, im]` i
 branch's sweep against it, but for example 15's last glide, which the branch changes on purpose.
 
 How it was made: the suite's text up to its device loop, with a loop that sweeps the examples on one desk page and
-returns `info.examples`, run by `node ci/browser.js --only` in a checkout of 76d6f25d1.
+returns `info.examples`, run by `node ci/browser.js --only` in a checkout of 76d6f25d1, three times. The second and third
+runs agree glide for glide; the file is the third run's, with example 16's glide taken from the first run: in the other
+two its hold at u 0.5 did not land on the base (the thread went to plane 1, x 1, so no glide was held), and in the first,
+where it landed, it kept one path, the start the branch keeps.
