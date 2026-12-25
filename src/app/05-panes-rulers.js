@@ -98,6 +98,8 @@
   function renderLeft() {
     const pane = paneL;
     mfDrawn = null; mfGlobeDrawn = null;
+    // (the steps view's arrival of a glide or a Play, read before the frame at rest is drawn: svHalfRest)
+    svHalfRest(pane);
     // (each full draw timed, its blit included, for the refinement gate: refineDrawn)
     svHandOver(pane, () => {
       const t0 = performance.now();

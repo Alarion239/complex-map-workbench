@@ -61,6 +61,11 @@ for (const lang of ['en', 'ru', 'it']) {
     }
   }
 }
+// (#2757) the first scene's Phase plane at 1280 px, in English: the title's role is whole (the head's fold has taken none of it)
+{
+  const r = runs.find((x) => x.n === 'en 1280 plane 0');
+  ok('en 1280 plane 0: the role is whole (none of sv-re, sv-rs, sv-c2)', !!r && !/\bsv-(re|rs|c2)\b/.test(r.bar), r);
+}
 // (rework on #473) the head is not fitted during a glide, and is fitted once it lands: ru at 1024, glide z → w₁ → w₂
 await open(1024, 768, false, 'ru');
 for (const go of [1, 2]) {

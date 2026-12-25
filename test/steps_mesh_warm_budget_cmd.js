@@ -21,7 +21,7 @@
 //   put the cache over it (GLR.carryOver(), whose bytes are at most one frame's). The row guards that bound: on this
 //   page the edits make about as many entries again as they free, so a count of every entry ever freed stays within
 //   a frame here too.
-// A command file for a CDP daemon (test/cdp_kit README); CI runs it in the exact shard (ci/browser_shards.js).
+// A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names.
 // Prints {pass, fails, info}.
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
