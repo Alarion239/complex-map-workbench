@@ -28,8 +28,8 @@
 //   forces start there and run outward, and are not counted. The principal cube root's cut (sg 1 for this step) seams
 //   the rays through 0. Newton's step for z³ + 1 (STEP_PLUS, branch points −1, −ω, −ω², so the rays at 60, 180 and 300°
 //   stop) is read the same way at ×3 and ×5: it has no seam through 0 with either order, and keeps the principal cut.
-//   Control: the rays at 30, 90, …, 330°, which no cut follows, read the same way and within the same bar (the bar is
-//   the crossings of the plane's own edges, which any ray meets); each ray holds samples.
+//   Control: the rays at 30, 90, …, 330°, which no cut follows, read the same way, within SEAM_CONTROL_MAX (the
+//   crossings of the plane's own edges, which any ray meets); each ray holds samples.
 // - the forced cuts are clean lines (#4029; on them |A1| = |A2|, where the solver's larger |A| switches): on the gallery's
 //   T 0 planes at ×3 and ×5, drawn bare (__cmwSteps({ bare }): the colour layer alone, no grid, outlines or paths), and
 //   read from the canvas's lossless PNG:
@@ -98,7 +98,11 @@ const COLOUR_SAMPLES = 30; // covered pixels of a colour row
 // COLOUR_TOL: RGB distance between the plane's colour at a pixel and the region's colour at the member's z. Form: pixel
 // count, "less is better", 2 L. The largest distance over the 30 samples reads 4.36 at ×3 and 7.87 at ×5, the same in
 // 5 runs (llvmpipe, Vulkan 1.4.318, 2026-12-24, #1472; a deterministic frame, SD 0), so 2 × 7.87 = 15.74, rounded
-// up: 16. Halfway check: with the reptWalk child order made (1, 2, 0), 29 of 30 samples are off, the first listed miss
+// up: 16. With the step's cut sign (#4029) ×5 reads 11 and ×3 5.83 (3 runs, 2026-12-25): the ×5 sample at
+// w = (−2.357, 1.5) has its first covering member at z = (0.043, −0.147), near the step's pole 0, where the source
+// plane's colour (its modulus shading) changes fastest, and the plane and the region differ there in lightness alone,
+// (−7, −6, −6). It is not on a forced cut (arg w 147.5°, 27.5° from the 120° ray) or the region's edge (|z| ≪ 2).
+// Halfway check: with the reptWalk child order made (1, 2, 0), 29 of 30 samples are off, the first listed miss
 // at 22.7, so the bar is under the mutant's reading.
 const COLOUR_TOL = 16;
 // COLOUR_ORDER_MIN: samples (of 30) at which another root order's member has a colour more than 2 COLOUR_TOL from the first
@@ -107,7 +111,7 @@ const COLOUR_TOL = 16;
 const COLOUR_ORDER_MIN = 11;
 // the seam rows: px from 0 to the first pair, px between pairs, px from the ray to each pixel of a pair; RGB distance of a
 // seam pair; |w| where the walk stops on the forced cuts' rays
-const SEAM_START = 12, SEAM_STEP = 3, SEAM_SIDE = 2, SEAM_RGB = 40, SEAM_RMAX = 0.9;
+const SEAM_START = 12, SEAM_STEP = 3, SEAM_SIDE = 2, SEAM_RGB = 40, SEAM_RMAX = 0.95;
 // the cut rows: |w| where the profiles across the gallery's forced cuts start, px each side of the ray a profile reads,
 // px from the ray a speck may lie; the glide's rail positions (none a copy's end at ×3 or ×5) and the rail distance to
 // the frames read beside each
@@ -126,14 +130,17 @@ const CUT_DOUBLE_MAX = 4;
 const CUT_MOVE_MAX = 0.81;
 const STEP_PLUS = 'z-(z^3+1)/(3*z^2)';   // Newton's step for z³ + 1: its branch points at −1, −ω, −ω²
 const SEAM_RAYS = [0, 60, 120, 180, 240, 300], SEAM_CONTROL = [30, 90, 150, 210, 270, 330];
-// SEAM_MAX: seam pairs on six rays, the cut rays' and the control's alike (the curved edges of the first covering member
-// and of the colour plane cross any ray a few times). Form: pixel count, max(L + 2SD, 2L), rounded up. The rays at
-// multiples of 60° read 1 (×3) and 1 (×5) for the gallery step, 4 and 1 for STEP_PLUS; the rays at 30 + 60k° 4, 2, 7
-// and 2; the same in 6 runs (llvmpipe, Vulkan 1.4.318, 2026-12-25, #4029; a deterministic frame, SD 0), so L = 7 and
-// 2L = 14. SEAM_RMAX leaves 0.1 of |w| short of the branch points (|w| = 1). Must-fail: with the principal cube root
-// (#4029's base f4754564a) the gallery's rays at multiples of 60° read 266 at ×3 and 388 at ×5, so the bar is under half
-// the smaller reading; STEP_PLUS reads 4 and 1 there too (its order is unchanged).
-const SEAM_MAX = 14;
+// SEAM_MAX: seam pairs on the six rays at multiples of 60° (the curved edges of the first covering member and of the
+// colour plane cross any ray a few times); SEAM_CONTROL_MAX: the same on the control rays at 30 + 60k°. Form: pixel
+// count, max(L + 2SD, 2L), rounded up, each from its own rays. The rays at multiples of 60° read 1 (×3) and 1 (×5) for
+// the gallery step, 4 and 1 for STEP_PLUS, so L = 4 and 2L = 8; the rays at 30 + 60k° 4, 2, 7 and 2, so L = 7 and
+// 2L = 14; the same in 6 runs (llvmpipe, Vulkan 1.4.318, 2026-12-25, #4029; a deterministic frame, SD 0). SEAM_RMAX is
+// the largest stop of 0.9, 0.95 and 0.98 at which every reading equals its 0.9 value: at 0.95 they read 1, 1, 4 and 1
+// again; at 0.98 the gallery's ×5 reads 2 and STEP_PLUS's ×5 reads 2 (the 240° and 60° rays meet their forced cuts).
+// Must-fail: with the principal cube root (#4029's base f4754564a) the gallery's rays at multiples of 60° read 266 at
+// ×3 and 388 at ×5 (at SEAM_RMAX 0.9; a farther stop only adds samples), so the bar is under half the smaller reading;
+// STEP_PLUS reads 4 and 1 there too (its order is unchanged).
+const SEAM_MAX = 8, SEAM_CONTROL_MAX = 14;
 const CUT_DEG = 180;       // the formula step's cut direction
 const BITE_N = 2;          // the bite scene's repeat count: its image is a bounded set the grid resolves
 const BITE = { a: [0.6, -0.5], b: [1.6, 0.5] };
@@ -478,8 +485,8 @@ const seamRows = async (tag, win, lim) => {
   const seamSum = (o) => Object.values(o).reduce((t, r) => t + r.s, 0), seamOn = seamSum(seam.rays);
   info[`${tag}, seams`] = seam;
   ok(`${tag}: at most ${SEAM_MAX} seam pairs on the rays through 0 at multiples of 60°`, seamOn <= SEAM_MAX, { seams: seamOn, rays: seam.rays });
-  ok(`control: ${tag}: the rays at 30 + 60k° read at most ${SEAM_MAX} seam pairs too, and each ray holds samples`,
-    seamSum(seam.control) <= SEAM_MAX && Object.values(seam.rays).concat(Object.values(seam.control)).every((r) => r.n > 0), seam);
+  ok(`control: ${tag}: the rays at 30 + 60k° read at most ${SEAM_CONTROL_MAX} seam pairs, and each ray holds samples`,
+    seamSum(seam.control) <= SEAM_CONTROL_MAX && Object.values(seam.rays).concat(Object.values(seam.control)).every((r) => r.n > 0), seam);
 };
 const dist3 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 for (const reps of COLOUR_NS) {
