@@ -50,8 +50,8 @@ function judge(now, was, reset, wasReset) {
 
 // max-lines' count of a file: blank and comment lines left out
 const linter = new Linter();
-const sizeOf = (file) => {
-  const msgs = linter.verify(fs.readFileSync(path.join(ROOT, file), 'utf8'), { languageOptions: { ecmaVersion: 'latest', sourceType: 'module' }, rules: { 'max-lines': ['warn', { max: 1, skipBlankLines: true, skipComments: true }] } });
+const sizeOf = (file, sourceType = 'module') => {
+  const msgs = linter.verify(fs.readFileSync(path.join(ROOT, file), 'utf8'), { languageOptions: { ecmaVersion: 'latest', sourceType }, rules: { 'max-lines': ['warn', { max: 1, skipBlankLines: true, skipComments: true }] } });
   const m = msgs.find((x) => x.ruleId === 'max-lines');
   return m ? +/\((\d+)\)/.exec(m.message)[1] : 1;
 };
@@ -123,10 +123,7 @@ const git = (...a) => { try { return execFileSync('git', a, { cwd: ROOT, encodin
   };
   const PART = 'src/gl/07-inverse-api.js';
   // (a part is a function body: its count is made on its text parsed as commonjs, as the config's size check does)
-  const partSize = (file) => {
-    const m = linter.verify(fs.readFileSync(path.join(ROOT, file), 'utf8'), { languageOptions: { sourceType: 'commonjs' }, rules: { 'max-lines': ['warn', { max: 1, skipBlankLines: true, skipComments: true }] } }).find((x) => x.ruleId === 'max-lines');
-    return m ? +/\((\d+)\)/.exec(m.message)[1] : 1;
-  };
+  const partSize = (file) => sizeOf(file, 'commonjs');
   check(`${PART} as it is is under the aim (no max-lines error)`, (await maxLinesErrors(PART, 0)).length === 0);
   check(`${PART} grown past ${AIM} counted lines is a max-lines error`, (await maxLinesErrors(PART, AIM - partSize(PART) + 1)).length === 1);
   check(`${PART} grown to exactly ${AIM} counted lines is not red`, (await maxLinesErrors(PART, AIM - partSize(PART))).length === 0);

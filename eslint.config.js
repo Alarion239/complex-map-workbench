@@ -75,8 +75,9 @@ const rules = {
   'no-control-regex': 'off',     // control characters are used on purpose as markers (i18n.js, tour.js, app.js)
   'no-shadow': 'warn',
   'prefer-const': 'warn',
-  // size budget (issue #20): max-lines is the aim, an error (a file over it has a SIZE_BUDGET entry, below); max-lines-per-function sits at today's largest function, so only growth past it is
-  // flagged. Both only go down: never raise them.
+  // size budget (issue #20): max-lines is the aim, an error (a file over it has a SIZE_BUDGET entry, below);
+  // max-lines-per-function sits at today's largest function, so only growth past it is flagged.
+  // Both only go down: never raise them.
   'max-lines': maxLines(1500),
   'max-lines-per-function': ['warn', { max: 1443, skipBlankLines: true, skipComments: true }],   // src/constr.js; IIFEs (the closures) are not counted
 };
