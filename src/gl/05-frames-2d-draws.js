@@ -1392,7 +1392,7 @@
   // sphere of plane s (st.mesh {nx, ny}: cells in phi and theta) moved by st.map (from plane s: its base is s), each
   // fragment the colour plane's colour of its point, G = the stages (s, T] (st.s, st.T); triangles whose chord on the
   // sphere is over st.lim are left out. With st.key (the default framebuffer's depth) the sheet key orders the visible
-  // side's sheets; the depth buffer is left cleared.
+  // side's sheets; the depth buffer is left cleared. st.cover: a sheet copy's, the principal sheet's cover (copyCover).
   // st.net and st.gridMajor draw the globe's graticule over the colour (drawSphere's), unless st.graticule is false. False when the program is not ready
   // whether the last carried globe drew the graticule (null before the first)
   let carriedGlobeGraticule = null;
@@ -1414,6 +1414,7 @@
     dcUniforms(P, st, st.dpr || 1);
     const k = st.key && st.key.win && gl.getParameter(gl.FRAMEBUFFER_BINDING) === null ? st.key : null;
     keyUniforms(P, k);
+    coverUniforms(P, st.cover);
     gl.disable(gl.BLEND);
     gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.clearDepth(1); gl.clear(gl.DEPTH_BUFFER_BIT); gl.depthFunc(gl.LEQUAL);
     gl.bindVertexArray(empty());
