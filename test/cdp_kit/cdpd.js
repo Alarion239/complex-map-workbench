@@ -203,11 +203,12 @@ H.reseed = async () => { const p = H.seeded && H.seeded.pattern; if (!p) return;
 // [#504] H.go(url): navigate and wait for the new page's load event (at most `ms`), instead of a fixed sleep after it.
 // It answers whether the load came in time; a page that did not load says so in the suite's log. A document whose body has stopped
 // arriving (docStalled) after GO_STALL_MS is opened again, at most LOAD_RELOADS times in all, inside the same limit. A link (#cmw=)
-// opens in a second document (the app decodes it, drops the hash, saves its figure and reloads), so a navigation of the same url
-// again lands, once the app has run, on the page that holds that figure and asks whether to open the link instead of opening it:
-// a link's document is opened again only while the page still has the hash, which the app drops first, so the app has not read the
-// link: it is reloaded (the same url again would be a navigation within the stalled document: no new request). A stalled second
-// document (no hash) is waited on for the whole limit, and a document that never arrives says so.
+// is read by the app, which saves its figure and drops the hash in one task: in a page with nothing saved before the app starts,
+// in the same document; over a saved state that does not read, and in builds before #4028, it reloads into a second document. So a
+// navigation of the same url again lands, once the app has run, on the page that holds that figure and asks whether to open the
+// link instead of opening it: a link's document is opened again only while the page still has the hash, so the app has not read
+// the link: it is reloaded (the same url again would be a navigation within the stalled document: no new request). A stalled
+// document without the hash (a second document) is waited on for the whole limit, and a document that never arrives says so.
 const GO_STALL_MS = 5000;
 H.GO_STALL_MS = GO_STALL_MS;   // (for a suite that holds a document back past it)
 H.go = async (url, ms = 15000) => {
@@ -230,10 +231,12 @@ H.go = async (url, ms = 15000) => {
 };
 // H.nav(url): navigate and wait for the new page as H.load does for the app: its load event (H.go), then, for the app's page, its
 // start-up (the app begins after the load event: the plane list answers) and the page quiet (H.settled, at most NAV_QUIET_MS).
-// A page that is not the app's (a helper page, an old build) has no start-up to wait for. A link (#cmw=) opens in a second load:
-// the app decodes it, drops the hash and reloads, so for such a url the wait also goes through that reload (the document that
-// answers is another one, for at most NAV_LINK_MS after the hash is gone), and a call the reload cuts off is asked again of the
-// new page. Answers the start-up wait's answer ({ ok, ms, busy, at }, with loaded: whether the load event came in time): when the
+// A page that is not the app's (a helper page, an old build) has no start-up to wait for. A link (#cmw=): the wait goes on until
+// the app has read it (the hash gone). A page with nothing saved opens it in the same document; a link that reloads into a second
+// document (over a saved state that does not read; every link in builds before #4028) has written its figure under the page's
+// cmw-opened key, which the second document's start-up removes: while that key stands, the wait goes through the reload (the
+// document that answers is another one, for at most NAV_LINK_MS after the hash is gone), and a call the reload cuts off is asked
+// again of the new page. Answers the start-up wait's answer ({ ok, ms, busy, at }, with loaded: whether the load event came in time): when the
 // app did not start in time that answer is a kit fault (H.settled), so the suite fails unless it reads ok and handles it.
 const NAV_QUIET_MS = 8000, NAV_LINK_MS = 2000;
 const navCall = async (f, t0) => { for (;;) { try { return await f(); } catch (e) { if (!NAV_GONE.test(String((e && e.message) || e)) || Date.now() - t0 > NAV_QUIET_MS) throw e; await sleep(100); } } };
@@ -242,8 +245,10 @@ H.nav = async (url) => {
   if (/[#&]cmw=/.test(url)) {
     const first = await navCall(() => H.ev('performance.timeOrigin'), t0);
     await navCall(() => H.settled({ only: true, max: NAV_QUIET_MS, until: `typeof window.__cmwPOpen !== 'function' || !/[#&]cmw=/.test(location.hash)` }), t0);
+    // (the page's own cmw-opened key, ?ns= included: absent, no reload is coming)
+    const reloading = `(() => { const ns = new URLSearchParams(location.search).get('ns'); return sessionStorage.getItem(ns ? 'cmw-opened:' + ns : 'cmw-opened') != null; })()`;
     for (const t1 = Date.now(); Date.now() - t1 < NAV_LINK_MS; await sleep(50)) {
-      try { if (await H.ev('performance.timeOrigin') !== first) break; } catch (e) { if (!NAV_GONE.test(String((e && e.message) || e))) throw e; break; }
+      try { if (await H.ev('performance.timeOrigin') !== first || !(await H.ev(reloading))) break; } catch (e) { if (!NAV_GONE.test(String((e && e.message) || e))) throw e; break; }
     }
   }
   const started = await navCall(() => H.settled({ only: true, max: NAV_QUIET_MS, until: `typeof window.__cmwSteps !== 'function' || (() => { try { return Array.isArray(__cmwSteps().planes); } catch (e) { return false; } })()` }), t0);
@@ -464,8 +469,8 @@ H.LOAD_RELOADS = LOAD_RELOADS;   // (for a suite that checks how often a stalled
 const pageNow = () => H.ev(`(() => { const n = performance.getEntriesByType('navigation')[0], t = n ? Object.fromEntries(['startTime', 'responseStart', 'responseEnd', 'domInteractive', 'domContentLoadedEventEnd', 'loadEventEnd'].map((k) => [k, Math.round(n[k])])) : null; return { readyState: document.readyState, href: location.href, nav: t, scripts: document.scripts.length, sheets: document.styleSheets.length, planes: (() => { try { return __cmwSteps().planes.length; } catch (e) { return null; } })() }; })()`).catch((e) => ({ __exc: String(e && e.message || e) }));
 // docStalled(): the page is still "loading" with its response not finished (its body stopped arriving)
 const docStalled = async () => { const pg = await pageNow(); return pg.readyState === 'loading' && !!pg.nav && pg.nav.responseEnd === 0; };
-// H.reloadIfUnread(): reloads the page if it still has the #cmw= hash, and answers whether it did. The app drops the hash before it saves the
-// figure and reloads, so a page that has it has not read the link; the check and the reload are one call in the page, so the app cannot
+// H.reloadIfUnread(): reloads the page if it still has the #cmw= hash, and answers whether it did. The app saves the figure and drops the
+// hash in one task (and then, where it reloads, reloads), so a page that has it has not read the link; the check and the reload are one call in the page, so the app cannot
 // read the link between them and have the reload load the url without its hash (the page that asks whether to open the link). A call the
 // reload itself cuts off counts as reloaded. The reload is the page's own (location.reload): the same url again, hash included, is a
 // navigation within the document and makes no request; the server's answers are no-store, so the cache is not in it.

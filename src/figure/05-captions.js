@@ -1,6 +1,9 @@
   // =====================================================================================================
   // 4. Captions (journal register, en-US), the build, the LaTeX snippet
   // =====================================================================================================
+  const capFirst = (t) => (t ? t.charAt(0).toUpperCase() + t.slice(1) : t);
+  // "<points of a plane> in the $v$-plane." (the points and shapes a plane's caption names, first letter capitalised)
+  const inPlane = (list, v) => $t('%{cap1} in the $%{lvar}$-plane.', { cap1: capFirst(list), lvar: v });
   const numTex = (v) => (+v.toPrecision(3)).toString();
   // captions are built inside using(lang): $t and I18N.lang give the caption's language
   // a caption language with a decimal comma (Russian, Italian): numbers, points and lists of decimals as GLOSSARY 2.3
@@ -152,6 +155,9 @@
         // (the white line is |F| = 1: the renderer's unit level, on screen as in print)
         else { const n = c.sectors || 12; s += $t(': the color shows $\\arg %{f}$ (key at right), %{lv}, and the shading steps in $|%{f}|$ by factors of $e^{2\\pi/%{n}}\\approx %{x}$; the white line is $|%{f}|=1$.', { f, lv, n, x: tnum(+Math.exp(2 * Math.PI / n).toFixed(2)) }); }
       }
+      // (the steps view's plane 0: the points it draws, named as the other planes' captions name them)
+      const pl = i.points && i.points.length ? A.segsTex(us(c.shapeList || '')) : '';
+      if (pl) s += ' ' + inPlane(pl, c.lvar);
       return s;
     }
     if (view === 'land') {
@@ -176,7 +182,6 @@
     // X's plane: the shapes in it, or past the steps view's colour plane the images of the shapes carried there
     const i = body.info;
     const list = A.segsTex(us(c.shapeList));
-    const cap1 = list ? list.charAt(0).toUpperCase() + list.slice(1) : '';
     const many = c.nShapes > 1, lvar = c.lvar;
     // a carried caption (past the colour plane): the curves and regions of earlier planes are "the image of ... under the map";
     // the points and the shapes drawn on the plane itself are named as the panel draws them, "in the w-plane"
@@ -184,19 +189,19 @@
     const split = (m) => {
       const pv = c.plane || c.lvar;
       if (!c.carried || !c.shapeListIn || !inList) return null;
-      const cap = inList.charAt(0).toUpperCase() + inList.slice(1);
-      if (!imgList) return $t('%{cap1} in the $%{lvar}$-plane.', { cap1: cap, lvar: pv });
+      const cap = capFirst(inList);
+      if (!imgList) return inPlane(inList, pv);
       return c.nImg > 1 ? $t('%{cap1} in the $%{lvar}$-plane, and the images of %{list} under %{map}.', { cap1: cap, lvar: pv, list: imgList, map: m }) : $t('%{cap1} in the $%{lvar}$-plane, and the image of %{list} under %{map}.', { cap1: cap, lvar: pv, list: imgList, map: m });
     };
     if (o.for === 'homework' || o.for === 'slides') {
       if (o.for === 'slides') return '';
       const wmap = c.raw ? MAPTOK : map;
-      let s = list ? (split(wmap) || (!c.carried ? $t('%{cap1} in the $%{lvar}$-plane.', { cap1, lvar }) : many ? $t('The images of %{list} under %{map}.%{pat}', { list: genOf(), map: wmap, pat: '' }) : $t('The image of %{list} under %{map}.%{pat}', { list: genOf(), map: wmap, pat: '' }))) : $t('The map %{wmap}.', { wmap });
+      let s = list ? (split(wmap) || (!c.carried ? inPlane(list, lvar) : many ? $t('The images of %{list} under %{map}.%{pat}', { list: genOf(), map: wmap, pat: '' }) : $t('The image of %{list} under %{map}.%{pat}', { list: genOf(), map: wmap, pat: '' }))) : $t('The map %{wmap}.', { wmap });
       if (i.open && PRESET[o.for].dashOpen) s += $t(' Dashed: boundary not included.');
       if (i.chevrons) s += $t(' Arrowheads: orientation.');
       return s;
     }
-    if (!c.carried) return list ? $t('%{cap1} in the $%{lvar}$-plane.', { cap1, lvar }) : $t('The $%{lvar}$-plane.', { lvar });
+    if (!c.carried) return list ? inPlane(list, lvar) : $t('The $%{lvar}$-plane.', { lvar });
     return list ? (split(map) || (many ? $t('The images of %{list} under %{map}.%{pat}', { list: genOf(), map, pat: '' }) : $t('The image of %{list} under %{map}.%{pat}', { list: genOf(), map, pat: '' }))) : $t('The image under %{map}.%{pat}', { map, pat: '' });
   }
   // a Russian caption as LaTeX: Russian notation (tg, sh, ln), no-break spaces (GLOSSARY 3.6) written as ~
