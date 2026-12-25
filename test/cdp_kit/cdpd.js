@@ -247,7 +247,7 @@ H.nav = async (url) => {
 // animation frames find the document loaded (a document still loading LOAD_GRACE_MS after its DOMContentLoaded, with the app's hooks up,
 // and a request nothing answers, a CDN that hangs where it would refuse: the wait goes on the page's own state then, and the
 // answer's hung says what is unanswered; a document whose every request has answered is slow, not held, and is waited for), neither pane's last GPU frame pending, compiling or awaiting its Landscape refinement, nor the left pane fading a glide's
-// last carried frame into the plane's (__cmwPaneStatus; not
+// last carried frame into the plane's or the deeper mesh's swap in (__cmwPaneStatus; not
 // with o.panes false, for a check that needs no GL frame),
 // no finite animation or transition running (document.getAnimations(); an endless one, a spinner, never ends), and
 // o.until (an expression, e.g. '!__cmwSteps().moving') true. At most o.max ms (default 8000): it then answers why not,

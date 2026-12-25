@@ -105,7 +105,7 @@
       // what lives in memory only: the undo history, the panels as shown, the tool and selection, the
       // planes' views and cameras, the views' memories and the Examples label
       mem: {
-        hist: hist.map((e) => ({ s: e.s, focus: e.focus, sv: e.sv || null })), hi, hideLeft: S.hideLeft, hideRight: S.hideRight,
+        hist: hist.map((e) => ({ s: e.s, focus: e.focus, sv: e.sv || null, sc: e.sc })), hi, hideLeft: S.hideLeft, hideRight: S.hideRight,
         tool, selected, currentExample, exLabel: xl ? xl.textContent : null,
         V: JSON.parse(JSON.stringify(V)), leftAuto, clipWin: Object.assign({}, clipWin),
         viewMem: JSON.parse(JSON.stringify(viewMem)), cams: [cam, camL].map(camKeys), cell: [cellBase, cellKey],
@@ -146,7 +146,7 @@
       setTool(TOOLS.some((t) => t[0] === m.tool) ? m.tool : 'select');
       Object.assign(V.left, m.V.left); Object.assign(V.right, m.V.right); leftAuto = m.leftAuto;
       [cam, camL].forEach((c, i) => { if (m.cams && m.cams[i]) Object.assign(c, m.cams[i], { vyaw: 0, vpitch: 0 }); });
-      hist = m.hist.map((e) => ({ s: e.s, focus: e.focus, sv: e.sv || null })); hi = Math.max(0, Math.min(hist.length - 1, m.hi));
+      hist = m.hist.map((e) => ({ s: e.s, focus: e.focus, sv: e.sv || null, sc: e.sc })); hi = Math.max(0, Math.min(hist.length - 1, m.hi));
       currentExample = m.currentExample;
       if (xl && m.exLabel != null) { xl.textContent = m.exLabel; xl.title = m.exLabel; }
       if (m.selected && (S.shapes.some((s) => s.id === m.selected) || S.targets.some((s) => s.id === m.selected))) selected = m.selected;
