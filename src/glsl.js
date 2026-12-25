@@ -932,9 +932,12 @@ ${inner.map((x) => '  ' + x).join('\n')}
 
   // ---- [issue #4] Γ, ψ, ζ and ζ′ in float32, after CX.lgamma, CX.digamma, CX.zeta, CX.zetaDeriv: put in front of a
   // chain's (or a region formula's) source only when it calls them, so no other program compiles them (specialLib)
+  // sin(πz) and sin(πs/2) with the real part reduced first (float32 keeps the phase). cx_pimod: π(z − n), n the integer
+  // nearest Re z (z − n is exact near n, so a small offset from a pole of Γ keeps its bits); for sine, times (−1)^n, so
+  // that its sine is sin(πz) (without, its tangent is tan(πz))
   const GAMMA_LIB = glsl`
-// sin(πz) and sin(πs/2) with the real part reduced first (float32 keeps the phase). cx_pimod: π(z − n), n the integer nearest Re z (z − n is exact near n, so a small offset from a pole of Γ keeps its bits); for sine, times (−1)^n, so that its sine is sin(πz) (without, its tangent is tan(πz))
-vec2 cx_pimod(vec2 z, bool sine) { float n = floor(z.x + 0.5); return CX_PI * vec2(z.x - n, z.y) * (sine && fract(0.5 * n) != 0.0 ? -1.0 : 1.0); }
+vec2 cx_pimod(vec2 z, bool sine) { float n = floor(z.x + 0.5);
+  return CX_PI * vec2(z.x - n, z.y) * (sine && fract(0.5 * n) != 0.0 ? -1.0 : 1.0); }
 vec2 cx_halfpimod(vec2 s) { return vec2(CX_HALF_PI * (s.x - 4.0 * floor(0.25 * s.x)), CX_HALF_PI * s.y); }
 // log sin w, some branch, without overflow for large |Im w|
 vec2 cx_logsin(vec2 w) {
