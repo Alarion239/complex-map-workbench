@@ -152,8 +152,10 @@
   // on a few points of the box first: the budget and the starting grid are scaled to fit ms, and a hard deadline
   // (3 ms + 40) aborts the search. A search cut short finds fewer solutions, never false ones: the result then has
   // .incomplete (with nothing found when it was aborted, .stopped too), so callers say "at least" or "stopped early".
+  // hardAt: a time on the performance clock that the hard deadline is not later than (a retry's total budget, updatePre;
+  // -Infinity: the search stops at once, as on a machine too busy to finish it, under a test's __cmwPreStop)
   const ZP_STOP = { stop: true };
-  function zerosPolesTimed(F, box, opts, ms) {
+  function zerosPolesTimed(F, box, opts, ms, hardAt = Infinity) {
     const b = box, t0 = performance.now();
     let n = 0;
     for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) { F(C(b.x0 + (b.x1 - b.x0) * (i + 0.37) / 3, b.y0 + (b.y1 - b.y0) * (j + 0.41) / 3)); n++; }
@@ -162,9 +164,16 @@
     const budget = Math.max(300, Math.min(600000, Math.floor(ms / per)));
     // the first pass costs about 3·grid² calls whatever the budget: a coarser starting grid for a costly map
     const grid = Math.max(8, Math.min(32, Math.floor(Math.sqrt(0.4 * ms / (3 * per)))));
-    const hard = t0 + 3 * ms + 40;
-    let k = 0;
-    const G = (z) => { if ((++k & 7) === 0 && performance.now() > hard) throw ZP_STOP; return F(z); };
+    const hard = Math.min(t0 + 3 * ms + 40, hardAt);
+    let k = 0, call = F;
+    // TEST-HOOK (dropped from the published page by build.py)
+    // (a test's __cmwPreSlow: each call of F made slower by a busy wait, as on a loaded machine after the cost was measured)
+    if (preSlowMs) call = (z) => { const e = performance.now() + preSlowMs; while (performance.now() < e); return F(z); };
+    // TEST-HOOK
+    const G = (z) => {
+      if ((++k & 7) === 0 && performance.now() > hard) throw ZP_STOP;
+      return call(z);
+    };
     let out;
     try { out = Calc.zerosPoles(G, box, Object.assign({}, opts, { budget, grid, deadline: t0 + ms })) || []; } catch (e) {
       if (e !== ZP_STOP) throw e;
@@ -447,7 +456,27 @@
   // dots move with it and no search runs mid-motion. A press on a dot in X drags it: the point goes where the dot's
   // image lands (a point bound to a free number moves the number), unless a step between uses that number
   const PRE_SHOW = 4, PRE_TRACK_MS = 4;
-  const preOf = { L: { key: '', want: '', timer: 0, sig: '', list: [], hits: [] }, R: { key: '', want: '', timer: 0, sig: '', list: [], hits: [] } };
+  const preSlot = () => ({ key: '', want: '', timer: 0, sig: '', list: [], hits: [], tryKey: '', tries: 0, retryAt: 0, stopChain: '' });
+  const preOf = { L: preSlot(), R: preSlot() };
+  // A search stopped by time (a point's result .stopped, or none: its search threw; a busy main thread meets the hard
+  // deadline) is drawn but not kept as final (P.key stays unset): the next updatePre for the same window and points
+  // (P.tryKey) searches again once, PRE_RETRY_MS after it ends and only at rest (preHeld), for the stopped points alone
+  // and within PRE_RETRY_HARD_MS in all, so a press waits at most that long behind it. A point the retry stops again
+  // keeps the first search's solutions where the retry found fewer; the retry's result is kept as final. A retry that
+  // stops again ends the retries of its chain (P.stopChain) until the chain changes, so a map too costly for the budget
+  // pays one retry, not one after every pan or zoom. The cap is per chain and not per plane: a stopped retry means the
+  // chain's search is too heavy for the retry budget on this machine, and the planes of a chain share its functions, so a cap
+  // per plane would pay the same retry cost again on each plane after every move; it errs toward less cost (a light plane
+  // whose first search was stopped stays partial until the chain changes). A result .incomplete but not .stopped (a count that could not be
+  // confirmed, the work budget spent) is final at once: a retry with no more time finds the same
+  const PRE_RETRY_MS = 300, PRE_RETRY_HARD_MS = 100, PRE_REARM_MS = 150;
+  // a retry waits while a glide or a Play is under way, a press waits behind the Play gate or the deformation plays
+  const preHeld = () => svGliding() || svGateWaiting() || morph.playing;
+  // TEST-HOOK (dropped from the published page by build.py)
+  // how many of the next searches updatePre runs stop at once (a test's __cmwPreStop), and the busy wait added to each
+  // call of F in zerosPolesTimed, in ms (a test's __cmwPreSlow)
+  let preStop = 0, preSlowMs = 0;
+  // TEST-HOOK
   const prePoints = (j) => S.shapes.filter((s) => s.visible !== false && s.kind === 'point' && !s._atInf && shapeStage(s) > j);
   const preSig = (j) => JSON.stringify([j, chainSig[nSteps()], prePoints(j).map((s) => [s.id, shapeStage(s)])]);
   // the solutions follow their points' moves (an entry keeps the p it was solved for)
@@ -499,21 +528,43 @@
     if (key === P.key || key === P.want) return;
     if (P.sig === sig) trackPre(P, j, box);
     P.want = key;
+    if (P.tryKey !== key) { P.tryKey = key; P.tries = 0; P.retryAt = 0; }
     clearTimeout(P.timer);
     P.timer = setTimeout(function run() {
-      if (interacting()) { P.timer = setTimeout(run, 150); return; }
+      if (interacting() || (P.tries && preHeld())) { P.timer = setTimeout(run, PRE_REARM_MS); return; }
       if (P.want !== key) return;
-      const out = [], ms = Math.max(40, Math.min(200, 600 / pts.length));
+      const t0 = performance.now(), retry = P.tries > 0, chain = chainSig[nSteps()], prev = retry ? P.list : [];
+      const out = [], ms = Math.max(40, Math.min(200, 600 / pts.length)), end = retry ? t0 + PRE_RETRY_HARD_MS : Infinity;
+      // (a retry searches the points the first search stopped on: their number, for the share of the budget left)
+      const old = (s) => prev.find((e) => e.id === s.id);
+      let left = retry ? pts.filter((s) => { const e = old(s); return !e || e.stopped; }).length : 0, stopped = false;
       for (const s of pts) {
+        const was = old(s);
+        if (retry && was && !was.stopped) { out.push(was); continue; }
         const st = shapeStage(s), F = rangeF(j, st), ex = exactPre(j, st, s.p);
-        if (ex) { out.push({ id: s.id, s: st, p: s.p.slice(), sols: ex.zs.map((z, i) => ({ z, mult: ex.mult[i] })), more: false, exact: true }); continue; }
-        let sols = null;
-        try { sols = zerosPolesTimed(F, box, { target: { re: s.p[0], im: s.p[1] }, max: 40 }, ms); } catch (e) { sols = null; }
-        out.push({ id: s.id, s: st, p: s.p.slice(), sols: (sols || []).filter((r) => r && r.z && CX.isFin(r.z) && r.kind !== 'pole').map((r) => ({ z: r.z, mult: r.mult || 1 })), more: !sols || !!(sols.truncated || sols.incomplete) });
+        if (ex) { out.push({ id: s.id, s: st, p: s.p.slice(), sols: ex.zs.map((z, i) => ({ z, mult: ex.mult[i] })), more: false, exact: true }); if (retry) left--; continue; }
+        let sols = null, hardAt = end;
+        // TEST-HOOK (dropped from the published page by build.py)
+        if (preStop > 0) { preStop--; hardAt = -Infinity; }
+        // TEST-HOOK
+        const share = retry ? (end - performance.now()) / Math.max(1, left--) : ms;
+        if (share > 0) try { sols = zerosPolesTimed(F, box, { target: { re: s.p[0], im: s.p[1] }, max: 40 }, share, hardAt); } catch (e) { sols = null; }
+        const cut = !sols || !!sols.stopped;
+        const e = { id: s.id, s: st, p: s.p.slice(), sols: (sols || []).filter((r) => r && r.z && CX.isFin(r.z) && r.kind !== 'pole').map((r) => ({ z: r.z, mult: r.mult || 1 })), more: !sols || !!(sols.truncated || sols.incomplete), stopped: cut };
+        out.push(cut && was && was.sols.length > e.sols.length ? was : e);
+        stopped = stopped || cut;
       }
-      P.list = out; P.key = key; P.want = ''; P.sig = sig;
+      if (retry && stopped) P.stopChain = chain;
+      const again = stopped && !retry && P.stopChain !== chain;
+      P.list = out; P.key = again ? '' : key; P.want = ''; P.sig = sig;
+      if (again) { P.tries = 1; P.retryAt = performance.now() + PRE_RETRY_MS; }
+      // TEST-HOOK (dropped from the published page by build.py)
+      P.runs = (P.runs || 0) + 1;
+      (P.log = P.log || []).push({ at: t0, ms: performance.now() - t0, retry, stopped, n: pts.length });
+      if (P.log.length > 32) P.log.shift();
+      // TEST-HOOK
       requestRender(side);
-    }, 100);
+    }, Math.max(100, P.retryAt - performance.now()));
   }
   // the regions of later planes seen in plane j are pulled back per pixel (stagePullbacks), and a piece of a preimage
   // that lies outside the window shows nothing: "+n off view" says how many there are. A region's pieces are counted
@@ -723,7 +774,12 @@
   // TEST-HOOK (dropped from the published page by build.py)
   // the regions' off-window counts drawn in the last frame
   /** @type {any} */ (window).__cmwPullOff = () => pullOffDrawn.map((e) => Object.assign({}, e));
-  /** @type {any} */ (window).__cmwPre = (side = 'L') => ({ sig: preOf[side].sig, list: preOf[side].list.map((e) => ({ id: e.id, s: e.s, p: e.p, sols: e.sols.map((r) => [r.z.re, r.z.im]), more: e.more, exact: !!e.exact })), trackMs: preOf[side].trackMs, hits: preOf[side].hits.map((h) => ({ id: h.id, x: h.x, y: h.y })) });
+  /** @type {any} */ (window).__cmwPre = (side = 'L') => ({ sig: preOf[side].sig, list: preOf[side].list.map((e) => ({ id: e.id, s: e.s, p: e.p, sols: e.sols.map((r) => [r.z.re, r.z.im]), more: e.more, exact: !!e.exact })), trackMs: preOf[side].trackMs, hits: preOf[side].hits.map((h) => ({ id: h.id, x: h.x, y: h.y })), runs: preOf[side].runs || 0, retryMs: PRE_RETRY_MS, rearmMs: PRE_REARM_MS, retryHardMs: PRE_RETRY_HARD_MS, log: (preOf[side].log || []).slice() });
+  // the next n searches of the preimages stop at once, as at their hard deadline on a busy machine; the kept results, the
+  // retries' count and the chain whose retries ended are dropped, so the planes search again at their next frame
+  /** @type {any} */ (window).__cmwPreStop = (n) => { preStop = n; for (const P of [preOf.L, preOf.R]) { clearTimeout(P.timer); P.key = P.want = P.tryKey = P.stopChain = ''; } requestRender('L', 'R'); };
+  // each call of F in the searches of zerosPolesTimed made ms slower (a busy wait), as on a loaded machine; 0: as it is
+  /** @type {any} */ (window).__cmwPreSlow = (ms) => { preSlowMs = ms; };
   // TEST-HOOK
 
   // the shapes' names as their rows show them ("Circle 1")
