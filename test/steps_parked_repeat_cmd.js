@@ -20,7 +20,9 @@
 //   compared with it (a member within a pixel of a change of that colour is no sample) at the first covering member of
 //   the CPU twin (__cmwRept({ ws }).first: the first leaf that covers in full), at Repeat ×3 and ×5, each within COLOUR_TOL; controls: the same chains searched in the test's own Durand–Kerner
 //   root order, and in its reverse, name another member at the samples, and the colour there differs by more than
-//   2 COLOUR_TOL at least COLOUR_ORDER_MIN of them, so a plane that took any other order than the solver's fails.
+//   2 COLOUR_TOL at least COLOUR_ORDER_MIN of them, so a plane that took either of those orders fails. A cyclic shift of
+//   the children, (1, 2, 0), fails this row at ×3 but not at ×5; the coverage, hatch, tiles, Landscape, bite and cut
+//   control rows catch it there.
 // - no seam of the root order through 0 (#4029): on the same T 0 planes, along each ray from 0 at 0, 60, …, 300°, from
 //   SEAM_START px out at SEAM_STEP px steps to the sample margin, the pixels SEAM_SIDE px each side of the ray: a pair
 //   farther than SEAM_RGB apart is a seam pixel, at most SEAM_MAX of them on the six rays. On the rays toward the branch
