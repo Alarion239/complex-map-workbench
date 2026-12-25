@@ -2636,20 +2636,21 @@ ${newtOneB(P, NB, c, NOR, bk.ray)}`;
   }
   // GLSL of a polynomial NEWT op of degree D (InvOps.opNewt with deg): uInv[c] = (t, de), H_t's degree at t; then its
   // coefficients a_0 ... a_D, two to a cell from uInv[c + 1] (a_k: .xy for even k, .zw for odd), and the zoom's
-  // certificate (newtCertCell: inside it _one_b takes the continuing root alone, InvOps.opNewt's cert). _a, a_k with w taken off
-  // a_0; _ev, _start and _aberth, Aberth's iteration (GLSLRoots' evFns and sweepFns, the walks between them); _poly,
-  // H_t(u) = a(u); _find, every root for w, polished and checked by Newton
+  // certificate (newtCertCell: _one_b gives a root born at infinity, |u − p| >= Rz, the range level |w − p| − Rw,
+  // InvOps.opNewt's cert, so the disc's rim is a coverage ramp). _a, a_k with w taken off a_0; _ev, _start and _aberth,
+  // Aberth's iteration (GLSLRoots' evFns and sweepFns, the walks between them); _poly, H_t(u) = a(u); _find, every root
+  // for w, polished and checked by Newton
   // on H_t itself (newtCoreFns on _poly: the op's own polynomial, which is the homotopy of the step or of a recognised
   // formula's sub-step it inverts, where the formula's chainHom at the op's t is another map), in their order and kept
   // when it differs from every earlier one (orderFns), once per w; _roots, _find under the other kits' signature
-  // (newtRootsHead), which the probes' mains call with b = -1, returning vec2(0.0); _one_b, a root from _find, the
-  // certificate's test and H_t' there by the kit's _d. With the NEWT roots pass
+  // (newtRootsHead), which the probes' mains call with b = -1, returning vec2(0.0); _one_b, a root from _find, its
+  // certificate level and H_t' there by the kit's _d. With the NEWT roots pass
   // (IX_NR_N, 07-inverse-api.js; nr of buildInverse): that pass (IX_NR_PASS) starts Aberth's sweeps from the previous
   // frame's roots of its pixel (uNrPrev*), from the circle when they do not all settle, and writes the kept roots, two
   // to a target (IX_NR_NONE where none); the inverse program reads them (uNrTex*) where the op's input is the pixel's
   // own w, and finds them itself elsewhere and where a root read misses w
   function newtPolyFns(o, j, c, D, rd) {
-    const P = `ix${j}`, NOR = `false, ${NEWT_NO_LEVEL}, IX_NOLG, false, vec2(0.0), vec2(0.0)`, T = Math.ceil(D / 2);
+    const P = `ix${j}`, T = Math.ceil(D / 2);
     const fetch = (tex) => Array.from({ length: T }, (_, k) => `#if IX_NR_N > ${k}
     { vec4 q = texelFetch(${tex}${k}, ixNrTexel, 0); z[${2 * k}] = q.xy;${2 * k + 1 < D ? ` z[${2 * k + 1}] = q.zw;` : ''} }
 #endif`).join('\n');
@@ -2706,9 +2707,9 @@ bool ${P}_one_b(inout Lf L, int b) {
   ${P}_find(w, t);
   if (!${P}_k[b]) return false;
   vec2 u = ${P}_r[b];
-  vec4 cz = uInv[${newtCertCell(c, D)}];
-  if (cz.z > 0.0 && length(w - cz.xy) < cz.z && !(length(u - cz.xy) < cz.w)) return false;
-  return ixApply(L, u, cinv(${P}_d(u, t)), ${NOR});
+  vec4 cz = uInv[${newtCertCell(c, D)}]; vec2 e = w - cz.xy; float r = length(e);
+  bool born = cz.z > 0.0 && !(length(u - cz.xy) < cz.w);
+  return ixApply(L, u, cinv(${P}_d(u, t)), false, born ? r - cz.z : ${NEWT_NO_LEVEL}, born && r > 0.0 ? e / r : IX_NOLG, false, vec2(0.0), vec2(0.0));
 }
 `;
   }
