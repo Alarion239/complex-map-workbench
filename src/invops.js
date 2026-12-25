@@ -865,6 +865,17 @@ const InvOps = (() => {
   // front member (the smallest D) that a chain without Repeat shows: the front cannot be certified at 10 or 20 copies
   // (every pixel of the gallery square exceeds a 10^4-node budget, and tighter bounds on D do not help). Which pixels are
   // covered does not depend on the rule; where the root order switches the first covering member, the colour can jump there.
+  // The root order (reptSolve): Cardano's root C0 = sg cbrt(sg A) (cbrt the principal cube root), then C0 om and C0 om^2
+  // (om = e^(2 pi i / 3)), A the larger-modulus of -q/2 +- sqrt(q^2/4 + p^3/27) on the scaled depressed cubic. The order is
+  // continuous in v except where A crosses the cube root's cut (arg A = pi for sg = 1, arg A = 0 for sg = -1) and where
+  // |A1| = |A2| (the larger one switches). sg is the step's own (reptCutSign, from P and Q alone, the same for a glide
+  // frame's head): -1 when A at the step's branch points (the finite critical values of P/Q) lies on average left of the
+  // imaginary axis, so the cut lies away from them. Only a cut that starts at a branch point and runs outward is forced
+  // (going round two branch points permutes the roots in a 3-cycle); with the region's edge it is the only place the
+  // colour may jump. Newton's step for z^3 - 1 (the gallery) has A = -(1 + u)^2 / 8, u = sqrt(1 - v^3), Re u >= 0: with
+  // sg = -1 its order jumps on the rays from om and om^2 outward alone (sg = 1 would add the six rays through 0 at
+  // multiples of 60 deg, #4029); Newton's step for z^3 + 1 keeps sg = 1. Where A at the branch points lies near the
+  // imaginary axis (Newton's step for z^3 - i, z^3 / (z + 2)) neither sign keeps every seam on a forced cut.
   // The forward image of a bounded region, enclosed rigorously level by level (reptEnclose), prunes a branch whose point
   // cannot be reached: a pixel outside the n-th enclosure is empty without a solve.
   const REPT_DEG = 3;                // the step's degree (the solver is the closed-form cubic)
@@ -894,6 +905,9 @@ const InvOps = (() => {
   const REPT_FIN = 1e30;             // a certificate's value (coefficient, root, radius) is finite below this magnitude
   const REPT_VIETA = 64;             // ulps of the roots' sum and product beyond the discs' slack
   const REPT_POL = 2;                // Newton steps polishing each closed-form root
+  // reptCutSign's: a critical point is a pole where |Q| <= REPT_CUT_POLE |P|, a triple root where s <= REPT_CUT_TRIPLE
+  // (1 + |b/3|) (a double root of P'Q - PQ' splits by about sqrt(EPS)), and the mean's sign counts past REPT_CUT_TIE
+  const REPT_CUT_POLE = 1e-9, REPT_CUT_TRIPLE = 1e-6, REPT_CUT_TIE = 1e-6;
   const REPT_AA_TOL = 0.25;          // px: a leaf whose chain error is wider than this, within it of the region's edge, is unresolved
   const REPT_AA_REACH = 1;           // px of the w plane, times |dv/dw|, added to a prune's margin: the anti-aliasing ramp's half
                                      // pixel with the same again for its second-order part (partial cover at the image's edge)
@@ -916,38 +930,40 @@ const InvOps = (() => {
   }
   // the coefficients of p_v = P - v Q (high-first)
   const reptCoef = (P, Q, v) => P.map((pk, k) => sub(pk, mul(v, Q[k])));
-  // the roots of the cubic a (high-first, a[0] != 0) in the solver's order: the depressed cubic t^3 + p t + q, scaled by
-  // s = max(|p|^(1/2), |q|^(1/3)) (no overflow of q^2, p^3), Cardano's root of the larger |A| as -cbrt(-A) (its cut on A > 0,
-  // off Newton's A < 0, #4029), its turns by the cube roots of unity, then REPT_POL Newton steps on a; glsl.js's REPT too.
-  function reptSolve(a) {
+  // Cardano's steps on the cubic a (high-first, a[0] != 0): the depressed cubic t^3 + p t + q, scaled by s = max(|p|^(1/2),
+  // |q|^(1/3)) (no overflow of q^2, p^3), and A of the larger modulus: {b3, s, ps, A}, A absent where s is 0 or not finite
+  function reptCard(a) {
     const b = div(a[1], a[0]), c = div(a[2], a[0]), d = div(a[3], a[0]), b3 = scale(b, 1 / 3);
     const p = sub(c, mul(b, b3)), q = add(sub(scale(mul(mul(b, b), b), 2 / 27), mul(b3, c)), d);
     const s = Math.max(Math.sqrt(abs(p)), Math.cbrt(abs(q)));
-    const out = [];
-    if (!(s > 0) || !Number.isFinite(s)) { for (let k = 0; k < REPT_DEG; k++) out.push(neg(b3)); }
-    else {
-      const ps = scale(p, 1 / (s * s)), qs = scale(q, 1 / (s * s * s));
-      const h = scale(qs, -0.5), sq = CX.sqrt(add(mul(h, h), scale(mul(mul(ps, ps), ps), 1 / 27)));
-      const A1 = add(h, sq), A2 = sub(h, sq), A = abs(A1) >= abs(A2) ? A1 : A2;
-      const m = -Math.cbrt(abs(A)), th = Math.atan2(-A.im, -A.re) / 3, C0 = C(m * Math.cos(th), m * Math.sin(th));
-      for (const om of OMEGA) {
-        const Ck = mul(C0, om);
-        const t = isZero(Ck) ? ZERO : sub(Ck, div(ps, scale(Ck, 3)));
-        out.push(sub(scale(t, s), b3));
-      }
+    if (!(s > 0) || !Number.isFinite(s)) return { b3, s };
+    const ps = scale(p, 1 / (s * s)), h = scale(q, -0.5 / (s * s * s)), sq = CX.sqrt(add(mul(h, h), scale(mul(mul(ps, ps), ps), 1 / 27)));
+    const A1 = add(h, sq), A2 = sub(h, sq);
+    return { b3, s, ps, A: abs(A1) >= abs(A2) ? A1 : A2 };
+  }
+  // the roots of the cubic a in the solver's order (the section's head): Cardano's root sg cbrt(sg A), sg the step's cut
+  // sign, its turns by the cube roots of unity, then REPT_POL Newton steps on a; glsl.js's REPT does the same steps
+  function reptSolve(a, sg = 1) {
+    const { b3, s, ps, A } = reptCard(a), m = sg * Math.cbrt(abs(A || ZERO)), th = A ? Math.atan2(sg * A.im, sg * A.re) / 3 : 0;
+    return OMEGA.map((om) => {
+      const Ck = mul(C(m * Math.cos(th), m * Math.sin(th)), om), t = !A || isZero(Ck) ? ZERO : sub(Ck, div(ps, scale(Ck, 3)));
+      let z = A ? sub(scale(t, s), b3) : neg(b3);
+      for (let it = 0; it < REPT_POL; it++) { const [pz, dz] = reptEval(a, z), n = isZero(dz) ? null : sub(z, div(pz, dz)); if (!n || !isFin(n)) break; z = n; }
+      return z;
+    });
+  }
+  // the step's cut sign (reptSolve's sg; see the section's head): the critical points of P/Q, the roots of P'Q - PQ'
+  // (W, high-first: P_i Q_j adds (j - i) P_i Q_j at index i + j), each with its value v = P/Q and A at v, a pole (|Q| at
+  // most REPT_CUT_POLE |P|) and a triple root (s at most REPT_CUT_TRIPLE (1 + |b/3|): A is only rounding there) left out
+  function reptCutSign(P, Q) {
+    const W = Array.from({ length: 6 }, () => ZERO);
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) if (i !== j) W[i + j] = add(W[i + j], scale(mul(P[i], Q[j]), j - i));
+    let m = 0;
+    for (const z of CX.polyRoots(W)) {
+      const [pz] = reptEval(P, z), [qz] = reptEval(Q, z), k = isFin(z) && abs(qz) > REPT_CUT_POLE * abs(pz) ? reptCard(reptCoef(P, Q, div(pz, qz))) : {};
+      if (k.A && k.s > REPT_CUT_TRIPLE * (1 + abs(k.b3))) m += k.A.re / abs(k.A);
     }
-    for (let i = 0; i < out.length; i++) {
-      let z = out[i];
-      for (let it = 0; it < REPT_POL; it++) {
-        const [pz, dz] = reptEval(a, z);
-        if (!(dz.re !== 0 || dz.im !== 0)) break;
-        const n = sub(z, div(pz, dz));
-        if (!isFin(n)) break;
-        z = n;
-      }
-      out[i] = z;
-    }
-    return out;
+    return m < -REPT_CUT_TIE ? -1 : 1;
   }
   // the certificate of a root set z of p_v (a: its coefficients as computed from P, Q and v; dv: the chain error of v):
   // the radii rho (each z_i within rho_i of its own root of the true p_v), or null. See the section's head.
@@ -993,8 +1009,8 @@ const InvOps = (() => {
     return rho;
   }
   // one node: the certified roots of p_v with their radii and du/dv = 1 / R'(u) = Q^2 / (P'Q - PQ'), or null
-  function reptNode(P, Q, v, dv) {
-    const a = reptCoef(P, Q, v), z = reptSolve(a), rho = reptCert(P, Q, v, dv, a, z);
+  function reptNode(P, Q, v, dv, sg) {
+    const a = reptCoef(P, Q, v), z = reptSolve(a, sg), rho = reptCert(P, Q, v, dv, a, z);
     if (!rho) return null;
     return { z, rho, d: z.map((u) => { const [pu, dp] = reptEval(P, u), [qu, dq] = reptEval(Q, u); return div(mul(qu, qu), sub(mul(dp, qu), mul(pu, dq))); }) };
   }
@@ -1234,7 +1250,10 @@ const InvOps = (() => {
   // NatPaths' ratzoom), it is the rational map P_h/Q_h of the same degree, P_h(z) = a2 P(a1 z + b1) + b2 Q(a1 z + b1) and
   // Q_h(z) = Q(a1 z + b1), both scaled by the power of 2 that brings the largest coefficient near 1 (reptForm's, for the
   // GPU's float32). -> {P, Q} (high-first, padded to REPT_DEG + 1), or null: another shape of ops, a middle op that is not
-  // P/Q (checked at REPT_HEAD_AT, to REPT_HEAD_TOL relatively), or a head whose degree is not REPT_DEG
+  // P/Q (checked at REPT_HEAD_AT, to REPT_HEAD_TOL relatively), a head whose degree is not REPT_DEG, or an a1 that is not
+  // real and positive. The head's roots are R's at (v - b2) / a2 mapped by z = (y - b1) / a1, so its A is R's over a1^3:
+  // with a1 > 0 (the zoom path's a1 = t) its arg is R's, and the step's own cut sign (reptCutSign) puts its cut at the
+  // same place whatever the frame
   const REPT_HEAD_AT = [C(0.37, 0.21), C(-1.3, 0.8), C(0.9, -1.7)], REPT_HEAD_TOL = 1e-11;
   function reptHead(P, Q, ops) {
     if (!ops || !ops.length || ops.length > 3) return null;
@@ -1243,6 +1262,7 @@ const InvOps = (() => {
     const mid = ops[i], rest = ops.slice(i + 1);
     if (!mid || mid.kind === 'AFF' || rest.length > 1 || (rest.length && rest[0].kind !== 'AFF')) return null;
     if (rest.length) { a2 = rest[0].p.a; b2 = rest[0].p.b; }
+    if (!(a1.im === 0 && a1.re > 0)) return null;
     const R = (z) => { const [p] = reptEval(P, z), [q] = reptEval(Q, z); return div(p, q); };
     for (const z of REPT_HEAD_AT) {
       const v = R(z), u = mid.fwd(z);
@@ -1270,18 +1290,18 @@ const InvOps = (() => {
     if (tP.length - 1 !== REPT_DEG || tQ.length - 1 >= REPT_DEG || isZero(tP[0])) return null;
     return { P: padTo(tP, REPT_DEG + 1), Q: padTo(tQ, REPT_DEG + 1) };
   }
-  // the op: p = {P, Q, n, escR (reptEscR), head, own}; its members come from Inverse.enumerate's search (rept), not from
-  // pre(); pre lists the leaves of a point's search, first certified ones in search order, at most REPT_PRE_CAP (the
-  // singular points' pull-backs). head: null, or {P, Q} (reptHead's), the map of the last of the n copies, so the
+  // the op: p = {P, Q, n, escR (reptEscR), head, own, sg (reptCutSign)}; its members come from Inverse.enumerate's search
+  // (rept), not from pre(); pre lists the leaves of a point's search, first certified ones in search order, at most
+  // REPT_PRE_CAP (the singular points' pull-backs). head: null, or {P, Q} (reptHead's), the map of the last of the n copies, so the
   // search's first level solves P_h - v Q_h and the n - 1 after it P - v Q (a glide frame's). own: the op's map is its
   // step's own (the plane's REPT op, stepOps'), so a member maps to the pixel's own w through the step's stages; false
   // for a glide frame's (Inverse.homOps'), whose map is the copies' homotopy
   const REPT_PRE_CAP = 64;
   function opRept(P, Q, n, fwd, { head = null, own = false } = {}) {
-    const pre = (w) => {
+    const sg = reptCutSign(P, Q), pre = (w) => {
       const out = [];
       const go = (v, dv, depth, J) => {
-        const nd = depth === 0 && head ? reptNode(head.P, head.Q, v, dv) : reptNode(P, Q, v, dv);
+        const nd = depth === 0 && head ? reptNode(head.P, head.Q, v, dv, sg) : reptNode(P, Q, v, dv, sg);
         if (!nd) return;
         for (let i = 0; i < REPT_DEG && out.length < REPT_PRE_CAP; i++) {
           const J2 = mul(J, nd.d[i]);
@@ -1292,7 +1312,7 @@ const InvOps = (() => {
       if (isFin(w)) go(w, 0, 0, ONE);
       return out;
     };
-    return op('REPT', { P, Q, n, escR: reptEscR(P, Q), head, own }, fwd, { fam: { type: 'rept', count: REPT_DEG ** n }, pre });
+    return op('REPT', { P, Q, n, escR: reptEscR(P, Q), head, own, sg }, fwd, { fam: { type: 'rept', count: REPT_DEG ** n }, pre });
   }
 
   // =====================================================================================================
@@ -1955,7 +1975,7 @@ const InvOps = (() => {
     opTan, opSinh, opCosh, opCoshm, opTanh, tanhAnc, tanAnc, P1, PI_, opAsin, opAcos, opAtan, opAsinh, opAcosh, opAcoshm, opAtanh,
     opJouk, opIjouk, opConj, opQuad, opRat2, opRatN, cubicRoots, quarticRoots, ratPoly, RAT_DROP, ROOT_DIR, ROOT_POLISH, ratDeg, opNewt, zoomCert, paneReach: ZoomPane.reach, zoomClosed, setCertOn, newtDH, newtStep, NEWT_K, NEWT_RAY, newtRayStages, newtRimFns: NewtRay.rimFns, newtRimApply: NewtRay.rimApply, NEWT_POL, NEWT_FD, NEWT_DEF, NEWT_SEEDS, NEWT_LAD, NEWT_LADDER, NEWT_SAME, NEWT_SPAN, NEWT_POLY_MAX, NEWT_RAT_MAX, NEWT_ABERTH_IT, NEWT_ABERTH_ROT, newtBackK, newtGridK, newtSeedCounts, newtPolyCoeffs, newtAberthStart, newtAberth, stepOps, rationalForm, ratCritical,
     REPT_DEG, REPEAT_COPIES_MAX, REPEAT_NODES_MAX, REPT_TILE_SOLVES, REPT_FAST_NODES, REPT_U, REPT_GAMMA, REPT_FORM, REPT_ROUND, REPT_FIN, REPT_VIETA, REPT_POL, REPT_AA_TOL, REPT_AA_REACH,
-    REPT_ESC_GROW, reptSolve, reptCert, reptNode, reptEnclose, reptDisc, reptEscF, reptMono, reptForm, reptHead, opRept
+    REPT_ESC_GROW, reptSolve, reptCutSign, reptCert, reptNode, reptEnclose, reptDisc, reptEscF, reptMono, reptForm, reptHead, opRept
   };
 })();
 import { CX } from './cx.js';

@@ -23,11 +23,14 @@
 //   2 COLOUR_TOL at least COLOUR_ORDER_MIN of them, so a plane that took any other order than the solver's fails.
 // - no seam of the root order through 0 (#4029): on the same T 0 planes, along each ray from 0 at 0, 60, …, 300°, from
 //   SEAM_START px out at SEAM_STEP px steps to the sample margin, the pixels SEAM_SIDE px each side of the ray: a pair
-//   farther than SEAM_RGB apart is a seam pixel, at most SEAM_MAX of them on the six rays. The cuts the map forces, out
-//   from 1, ω and ω² along 0, 120 and 240°, are not counted: on those rays the walk stops at |w| = SEAM_RMAX. A root
-//   order whose cube root takes its cut where Newton's cubic puts A for real w³ < 1 (the principal cube root) seams them
-//   all. Control: the rays at 30, 90, …, 330°, which no cut follows, read the same way and within the same bar (the bar
-//   is the plane's own edges' crossings, which any ray meets); each ray holds samples.
+//   farther than SEAM_RGB apart is a seam pixel, at most SEAM_MAX of them on the six rays. On the rays toward the branch
+//   points ω and ω² (and 1), at 0, 120 and 240°, the walk stops at |w| = SEAM_RMAX, short of them: the cuts the map
+//   forces start there and run outward, and are not counted. The principal cube root's cut (sg 1 for this step) seams
+//   the rays through 0. Newton's step for z³ + 1 (STEP_PLUS, branch points −1, −ω, −ω², so the rays at 60, 180 and 300°
+//   stop) is read the same way at ×3 and ×5: it has no seam through 0 with either order, and keeps the principal cut.
+//   Control: the rays at 30, 90, …, 330°, which no cut follows, read the same way and within the same bar (the bar is
+//   the crossings of the plane's own edges, which any ray meets); each ray holds samples. The forced cuts' profiles
+//   (seams' cut) are info: each a single clean line.
 // A sample is coloured when its pixel lies nearer the same plane drawn Everywhere (scope 'all') than the paper (the plane
 // with no region); one within AMBIG_TOL of both (the colour plane's own light rings, near the paper) is ambiguous, not
 // scored, counted, and at most FAINT_MAX_SHARE of a row. Every plane is read with the shapes' strokes hidden: the fill
@@ -89,13 +92,18 @@ const COLOUR_ORDER_MIN = 11;
 // the seam rows: px from 0 to the first pair, px between pairs, px from the ray to each pixel of a pair; RGB distance of a
 // seam pair; |w| where the walk stops on the forced cuts' rays
 const SEAM_START = 12, SEAM_STEP = 3, SEAM_SIDE = 2, SEAM_RGB = 40, SEAM_RMAX = 0.9;
+// the forced cuts' profiles: |w| where they start, and px each side of the ray
+const SEAM_CUT_FROM = 1.1, SEAM_PROFILE = 4;
+const STEP_PLUS = 'z-(z^3+1)/(3*z^2)';   // Newton's step for z³ + 1: its branch points at −1, −ω, −ω²
 const SEAM_RAYS = [0, 60, 120, 180, 240, 300], SEAM_CONTROL = [30, 90, 150, 210, 270, 330];
 // SEAM_MAX: seam pairs on six rays, the cut rays' and the control's alike (the curved edges of the first covering member
-// cross any ray a few times). Form: pixel count, max(L + 2SD, 2L), rounded up. The six rays at multiples of 60° read 1 at
-// ×3 and 1 at ×5, the rays at 30 + 60k° 4 and 2, the same in 6 runs (llvmpipe, Vulkan 1.4.318, 2026-12-25, #4029; a
-// deterministic frame, SD 0), so L = 4 and 2L = 8. Must-fail: with the principal cube root (#4029's base f4754564a) the
-// rays at multiples of 60° read 266 at ×3 and 388 at ×5, so the bar is under half the smaller reading.
-const SEAM_MAX = 8;
+// and of the colour plane cross any ray a few times). Form: pixel count, max(L + 2SD, 2L), rounded up. The rays at
+// multiples of 60° read 1 (×3) and 1 (×5) for the gallery step, 4 and 1 for STEP_PLUS; the rays at 30 + 60k° 4, 2, 7
+// and 2; the same in 6 runs (llvmpipe, Vulkan 1.4.318, 2026-12-25, #4029; a deterministic frame, SD 0), so L = 7 and
+// 2L = 14. SEAM_RMAX leaves 0.1 of |w| short of the branch points (|w| = 1). Must-fail: with the principal cube root
+// (#4029's base f4754564a) the gallery's rays at multiples of 60° read 266 at ×3 and 388 at ×5, so the bar is under half
+// the smaller reading; STEP_PLUS reads 4 and 1 there too (its order is unchanged).
+const SEAM_MAX = 14;
 const CUT_DEG = 180;       // the formula step's cut direction
 const BITE_N = 2;          // the bite scene's repeat count: its image is a bounded set the grid resolves
 const BITE = { a: [0.6, -0.5], b: [1.6, 0.5] };
@@ -126,14 +134,14 @@ const PARKED_SETTLE = SETTLE_LONG, HELD_SETTLE = 3000;
 const { PARKED_DRAWN, loadGallery, parkInside } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'parked_kit.js'), 'utf8'))({ ev, settled, exampleNames });
 const settleParked = (max, panes) => settled({ max, panes, until: PARKED_DRAWN });
 await view(VIEW_W, VIEW_H, false, false);
-const stateFor = (rect, n, extra) => Object.assign({ v3: true, v4: true, v5: true, v6: true, exactImages: true, nextId: NEXT_ID, focus: 0, srcView: { cx: 0, cy: 0, s: VIEW_SCALE },
+const stateFor = (rect, n, extra, expr = STEP_EXPR) => Object.assign({ v3: true, v4: true, v5: true, v6: true, exactImages: true, nextId: NEXT_ID, focus: 0, srcView: { cx: 0, cy: 0, s: VIEW_SCALE },
   shapes: rect === 'paper' ? [] : [{ id: 's1', kind: 'rect', a: rect.a, b: rect.b, ci: 0, visible: true }],
-  steps: [{ type: 'custom', params: { expr: STEP_EXPR, cut: CUT_DEG }, on: true, repeat: { n, len: REPEAT_LEN } }] }, extra);
+  steps: [{ type: 'custom', params: { expr, cut: CUT_DEG }, on: true, repeat: { n, len: REPEAT_LEN } }] }, extra);
 // extra: state keys over the scene's (the colour rows' hidden grid lines, and no step for the region's own colour)
-const open = async (rect, n, extra) => {
+const open = async (rect, n, extra, expr) => {
   const ns = 'sp' + Date.now();
   await go(`http://localhost:${PORT}/gl-helpers.html`); await settled({ panes: false });
-  if (rect) await ev(`localStorage.setItem('complex-map-workbench-v1:${ns}', ${JSON.stringify(JSON.stringify(stateFor(rect, n, extra)))}); 1`);
+  if (rect) await ev(`localStorage.setItem('complex-map-workbench-v1:${ns}', ${JSON.stringify(JSON.stringify(stateFor(rect, n, extra, expr)))}); 1`);
   await go(`http://localhost:${PORT}/test.html?view=steps&ns=${ns}&lang=en`);
   await ready();
   // (the plane's fill read alone: a region's outline, drawn under a REPT plan while its carried boundary stays resolved
@@ -412,26 +420,45 @@ const firstZ = (w, R, n, rev) => {
   const f = search(w, R, -1, n, DK_ITER, rev);
   return f.r === 1 ? f.z : null;
 };
-// the seam pairs along each ray from 0 (deg), on the parked plane at window win: { rays: { a: { s, n } }, control }
-const seams = (win) => ev(`(() => {
+// the seam pairs along each ray from 0 (deg), on the parked plane at window win: { rays: { a: { s, n } }, control, cut };
+// the rays at lim + 120k° (those toward the branch points) stop at |w| = SEAM_RMAX. cut (info): on those rays from
+// |w| = SEAM_CUT_FROM to the margin, the profiles across the ray (SEAM_PROFILE px each side) by their colour changes
+// farther than SEAM_RGB, { one, none, more }: a forced cut on the ray reads one, a dotted one would read more
+const seams = (win, lim) => ev(`(() => {
   const cs = [...document.querySelectorAll('#plotL canvas')].sort((p, q) => q.width * q.height - p.width * p.height), c = cs[0], x = c.getContext('2d'), r = c.getBoundingClientRect();
   const k = c.width / r.width, o = __cmwW2S('L', 0, 0), ox = (o[0] - r.left) * k, oy = (o[1] - r.top) * k, unit = ${win[2]} * k;
   const m = Math.round(Math.min(c.width, c.height) * ${MARGIN}), d = x.getImageData(0, 0, c.width, c.height).data;
   const at = (X, Y) => { const i = 4 * (Math.round(Y) * c.width + Math.round(X)); return [d[i], d[i + 1], d[i + 2]]; };
-  const walk = (a) => {
-    const t = a * Math.PI / 180, dx = Math.cos(t), dy = -Math.sin(t), rmax = a % 120 === 0 ? ${SEAM_RMAX} * unit : Infinity;
+  const far = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) > ${SEAM_RGB};
+  const inside = (X, Y) => X >= m && Y >= m && X < c.width - m && Y < c.height - m;
+  const walk = (a, from, to, f) => {
+    const t = a * Math.PI / 180, dx = Math.cos(t), dy = -Math.sin(t);
+    for (let R = from; R <= to; R += ${SEAM_STEP} * k) { const X = ox + R * dx, Y = oy + R * dy; if (!inside(X, Y)) break; f(X, Y, -dy, dx); }
+  };
+  const lim = (a) => (a - ${lim} + 360) % 120 === 0;
+  const pairs = (a) => {
     let s = 0, n = 0;
-    for (let R = ${SEAM_START} * k; R <= rmax; R += ${SEAM_STEP} * k) {
-      const X = ox + R * dx, Y = oy + R * dy, e = ${SEAM_SIDE} * k;
-      if (X < m || Y < m || X >= c.width - m || Y >= c.height - m) break;
-      const p = at(X - e * dy, Y + e * dx), q = at(X + e * dy, Y - e * dx);
-      n++; if (Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) > ${SEAM_RGB}) s++;
-    }
+    walk(a, ${SEAM_START} * k, lim(a) ? ${SEAM_RMAX} * unit : Infinity, (X, Y, nx, ny) => { n++; if (far(at(X - ${SEAM_SIDE} * k * nx, Y - ${SEAM_SIDE} * k * ny), at(X + ${SEAM_SIDE} * k * nx, Y + ${SEAM_SIDE} * k * ny))) s++; });
     return { s, n };
   };
-  const all = (as) => Object.fromEntries(as.map((a) => [a, walk(a)]));
-  return { rays: all(${JSON.stringify(SEAM_RAYS)}), control: all(${JSON.stringify(SEAM_CONTROL)}) };
+  const cut = { one: 0, none: 0, more: 0 };
+  for (const a of ${JSON.stringify(SEAM_RAYS)}.filter(lim)) walk(a, ${SEAM_CUT_FROM} * unit, Infinity, (X, Y, nx, ny) => {
+    let ch = 0;
+    for (let j = -${SEAM_PROFILE}; j < ${SEAM_PROFILE}; j++) if (far(at(X + j * nx, Y + j * ny), at(X + (j + 1) * nx, Y + (j + 1) * ny))) ch++;
+    cut[ch === 1 ? 'one' : ch === 0 ? 'none' : 'more']++;
+  });
+  const all = (as) => Object.fromEntries(as.map((a) => [a, pairs(a)]));
+  return { rays: all(${JSON.stringify(SEAM_RAYS)}), control: all(${JSON.stringify(SEAM_CONTROL)}), cut };
 })()`);
+// the seam rows of one plane (tag), lim as seams' (the branch points' direction)
+const seamRows = async (tag, win, lim) => {
+  const seam = await seams(win, lim);
+  const seamSum = (o) => Object.values(o).reduce((t, r) => t + r.s, 0), seamOn = seamSum(seam.rays);
+  info[`${tag}, seams`] = seam;
+  ok(`${tag}: at most ${SEAM_MAX} seam pairs on the rays through 0 at multiples of 60°`, seamOn <= SEAM_MAX, { seams: seamOn, rays: seam.rays });
+  ok(`control: ${tag}: the rays at 30 + 60k° read at most ${SEAM_MAX} seam pairs too, and each ray holds samples`,
+    seamSum(seam.control) <= SEAM_MAX && Object.values(seam.rays).concat(Object.values(seam.control)).every((r) => r.n > 0), seam);
+};
 const dist3 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 for (const reps of COLOUR_NS) {
   const tag = `colour, ×${reps}`;
@@ -439,12 +466,7 @@ for (const reps of COLOUR_NS) {
   await ev('__cmwSteps({ T: 0 }); 1'); await settleParked(PARKED_SETTLE);
   const win = await ev('__cmwSteps().win'), paint = await ev('__cmwSteps().paint');
   ok(`${tag}: the plane is coloured from the source plane (a pushforward of its colour)`, paint === 'push', paint);
-  const seam = await seams(win);
-  const seamSum = (o) => Object.values(o).reduce((t, r) => t + r.s, 0), seamOn = seamSum(seam.rays);
-  info[`${tag}, seams`] = seam;
-  ok(`${tag}: at most ${SEAM_MAX} seam pairs on the rays through 0 at multiples of 60°`, seamOn <= SEAM_MAX, { seams: seamOn, rays: seam.rays });
-  ok(`control: ${tag}: the rays at 30 + 60k° read at most ${SEAM_MAX} seam pairs too, and each ray holds samples`,
-    seamSum(seam.control) <= SEAM_MAX && Object.values(seam.rays).concat(Object.values(seam.control)).every((r) => r.n > 0), seam);
+  await seamRows(tag, win, 0);
   const ws = grid(win), twin = await ev(`__cmwRept({ ws: ${JSON.stringify(ws)} })`), pin = await sample(ws);
   const first = twin && twin[0] ? twin[0].first : [];
   const dk = ws.map((w) => firstZ(w, SQUARE, reps, false)), rv = ws.map((w) => firstZ(w, SQUARE, reps, true));
@@ -477,5 +499,11 @@ for (const reps of COLOUR_NS) {
   ok(`${tag}: each pixel has the colour of the region at the twin's first covering member, within ${COLOUR_TOL}`, pick.length > 0 && nOff === 0, { off: nOff, listed: off });
   ok(`control: ${tag}: the Durand–Kerner root order names another member's colour at ${COLOUR_ORDER_MIN} samples or more`, far('dk') >= COLOUR_ORDER_MIN, far('dk'));
   ok(`control: ${tag}: so does the reverse root order`, far('rev') >= COLOUR_ORDER_MIN, far('rev'));
+}
+// Newton's step for z³ + 1, whose A lies on the principal cube root's good side: no seam through 0 either
+for (const reps of COLOUR_NS) {
+  await open(SQUARE, reps, { lines: false }, STEP_PLUS);
+  await ev('__cmwSteps({ T: 0 }); 1'); await settleParked(PARKED_SETTLE);
+  await seamRows(`Newton z³ + 1, ×${reps}`, await ev('__cmwSteps().win'), 60);
 }
 return { pass: fails.length === 0, fails, info };
