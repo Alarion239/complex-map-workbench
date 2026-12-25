@@ -40,7 +40,8 @@
   // a prestart an earlier chain edit armed, the idle job's meshes, the warm-up at rest, and the warm-up's groups, which
   // wait a second after any input anyway (lastInputT).
   // (The warm-up at rest also waits for the rest of svReady, which the held prestart keeps from being ready, and then
-  // SV_WARM_IDLE_MS after the last input; its own hold does not rest on those two.)
+  // SV_WARM_IDLE_MS after the last input, or, for the jobs ready waits for, after the last continuing input or keystroke
+  // in a field (typedT); its own hold does not rest on those two.)
   // typedEl: the field typed in, until the edit is committed; typedT: its last keystroke; typingHold() -> the ms left to
   // wait (0: nothing held)
   const TYPED_COMMIT_MS = 1000;

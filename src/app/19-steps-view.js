@@ -3455,7 +3455,7 @@
       let inv = { done: 0, total: 0 };
       try { inv = GLR.inverseWarmup ? svInvCount(G, M, peek) : inv; } catch (e) { svInvStates = []; }
       parts.inverse = inv;
-      if (!peek && !(parts.programs.failed > 0) && inv.done + (inv.half || 0) < inv.total && !svInvFlushing && (svInvJobs.every(svInvPutOff) || svInvWarmKey !== svInvKey())) svPrestartInv();
+      if (!peek && !(parts.programs.failed > 0) && inv.done + (inv.half || 0) + (inv.layer || 0) < inv.total && !svInvFlushing && (svInvJobs.every(svInvPutOff) || svInvWarmKey !== svInvKey())) svPrestartInv();
       // (and the landing's states, warmed once the jobs that link their programs are done: no part of rest, which those
       // wait for, svWarmArriveInto)
       ({ done, total } = svWarmArriveInto(parts, done + inv.done, total + inv.total));

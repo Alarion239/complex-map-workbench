@@ -5,6 +5,9 @@
   // The whole plane's variant alone (Everywhere): under Inside regions a pixel shades one candidate at most, so the
   // lazy variant's bookkeeping would cost it about 3 % (#3402, 7870708022)
   let lazyShade = true, lazyDraws = 0;
+  // the id of inverse program (inv, B, globe) with the carried variant extra, under the formula bundle of the shapes packed
+  // last: invProgram's key, and the one its readers ask by
+  const invIdFor = (inv, B, globe, extra) => invProgKey(inv, B, globe, extraKey(extra) + (pack ? pack.formsKey : ''));
   const lazyOn = new Set();
   const carryBase = (extra) => carryVar(extra) + (extra.lean ? 'lean' : '') + ':' + cur.key;
   const lazyOf = (extra) => lazyShade && !extra.staged && !!extra.whole && (!!extra.lazy || lazyOn.has(carryBase(extra)));
@@ -57,6 +60,6 @@
     const { B, globe, extra } = invArgs(st, null);
     const info = st.inv && cur.info ? Object.assign({}, cur.info, { inverse: st.inv }) : cur.info;
     const inv = info && info.inverse;
-    return inv && inv.ok ? invProgKey(inv, B, globe, extraKey(extra) + (pack ? pack.formsKey : '')) : null;
+    return inv && inv.ok ? invIdFor(inv, B, globe, extra) : null;
   }
   // TEST-HOOK
