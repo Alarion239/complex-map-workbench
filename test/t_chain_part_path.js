@@ -5,6 +5,8 @@
 // test/fixtures/chain_part_path.json (written by --write at that commit):
 // (a) example 15's step 2 (src/seasong.js): its part plays the straight line, its homTex gives the reason;
 // (b) r.f bit for bit, and the glide for u >= 1/3 and its ends, r.hom at u 0, 1/3, 0.4, 1/2, 2/3, 0.9, 1;
+//     (must-fails: r.f set to r.hom(1 - 2^-52) turns every (b) row red; a hand-over that starts the second sub-step
+//     from w + (L(w) - w) turns u 1/3, 0.4 and 1/2 red; one from (1 - 1) w + 1 L(w) keeps every bit, so it cannot)
 // (c) the path moved where it should: r.hom at u 0.3325 differs;
 // (d) must not change: the other formulas of the examples, a chain with a cut-free part (it keeps its zoom), and whole
 //     formulas on the zoom, cut-free and with cuts.

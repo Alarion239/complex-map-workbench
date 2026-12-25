@@ -150,7 +150,9 @@ and builds the steps from the current values (no rational normal form, no generi
 - **What still improves.**
   - The recognized steps are evaluated by the catalog's GPU code.
   - They deform along their own natural paths. Only the formula part uses the generic zoom, so an outer log or
-    power no longer has a moving cut under gzoom.
+    power no longer has a moving cut under gzoom. A formula part that has a branch cut plays the straight line
+    instead (#3898): under the zoom its own cuts and branch points would fly in across the plane (example 15's last
+    glide crossed 24 of its 25 inner branch points at u 0.3065 to 0.3331). A cut-free part keeps the zoom.
   - Their guarantees compose with the part's.
   - Their cuts are drawn when the part comes after them.
 
