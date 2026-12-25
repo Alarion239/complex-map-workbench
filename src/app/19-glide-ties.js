@@ -102,7 +102,9 @@
   // frames), at, t0, t, prev (the last frame's time), fade (svRestLayerRec's) })
   const SV_REST_FADE_MS = 200, SV_REST_FADE_STEP_MS = 33;
   let svRestFade = null;
-  const svCanvasCopy = (c) => { const k = document.createElement('canvas'); k.width = c.width; k.height = c.height; k.getContext('2d').drawImage(c, 0, 0); return k; };
+  // a copy of canvas c, its 2D context made with options o (getContext's: { willReadFrequently: true } for a copy read
+  // back on the CPU)
+  const svCanvasCopy = (c, o) => { const k = document.createElement('canvas'); k.width = c.width; k.height = c.height; /** @type {CanvasRenderingContext2D} */ (k.getContext('2d', o)).drawImage(c, 0, 0); return k; };
   function svRestFadeKeep(a, key) {
     const r = svRestLayerRec;
     svRestFade = !svReduced() && paneL && r.key === key && r.path === 'preimage' && svStage() === a && !svMoving()

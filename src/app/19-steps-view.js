@@ -2174,7 +2174,7 @@
         if (!bare) svOutlines(pane, map, null, col);
       }
     }
-    glideRevFade(pane); smDeepFadeFrame(pane); pane.ctx.setTransform(pane.dpr, 0, 0, pane.dpr, 0, 0);
+    svPaneFades(pane); pane.ctx.setTransform(pane.dpr, 0, 0, pane.dpr, 0, 0);
     if (bare) { cutHandlesClear(); glStatusNote(pane, true); return; }   // (the colour layer alone: its status is the pane's, with no note)
     if (col) colourGrid(pane);
     // (the points, carried too; at rest the plane's rulers, as every plane has)
