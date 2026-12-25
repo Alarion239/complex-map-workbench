@@ -1391,10 +1391,12 @@
         if (dt > 6) (sm.stats.long || (sm.stats.long = [])).push([+dt.toFixed(1), job.slices, job.mesh ? job.mesh.phase : -1]);
         // TEST-HOOK (dropped from the published page by build.py)
         job.sched.end = performance.now();
-        // (each pass slice marked in the page's trace, named by its wall time, ms: a suite matches the mark to the task
-        // that ran the slice and reads that task's thread time; the mark itself is cleared at once)
+        // (each pass slice marked in the page's trace, named by its wall time dt, ms, its job (stats.long's: its shape's
+        // slot, + a finer mesh, ~ a coarse one), the mesher's phase at its start, and its index among the job's slices and
+        // among the pass's, from 1: a suite matches the mark to the task that ran the slice and reads that task's thread
+        // time; the mark itself is cleared at once)
         sm.inPass = false;
-        if (job.pane) { const mk = 'cmwPassSlice ' + dt; performance.mark(mk); performance.clearMarks(mk); }
+        if (job.pane) { const mk = ['cmwPassSlice', dt, job.slot.split('|')[0] + (job.fine ? '+' : job.why === 'linking' ? '~' : ''), ph, job.slices, job.paneSl.n].join(' '); performance.mark(mk); performance.clearMarks(mk); }
         if (dt > 6 && sm.stats.heap0 != null) {
           const pm = /** @type {any} */ (performance).memory;
           sm.stats.long[sm.stats.long.length - 1].push(Math.round(sm.stats.heap0 / 1e6), Math.round(pm.usedJSHeapSize / 1e6),

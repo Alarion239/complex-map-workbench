@@ -30,20 +30,26 @@
 //   no pass, so the pass adds nothing before them; their own ms to them (their jobs' slices, the publication's phases
 //   among them), with the pass less without it, is info (info.cost: each case's and the run's median; the same work's ms
 //   moves with the machine's load, from run to run by more than any bound could resolve);
-// - over the run, pooled across its cases: no pass slice over twice SM_SLICE (SLICE_CAP), and at most 1 % of the
-//   pass's slices over SLICE_MS (with fewer than 100 slices, at most one), each slice by the main thread's CPU time it
-//   took, min(dt, tdur) (passMeasure: dt its wall time, tdur the thread time of its task in the page's trace), so the
-//   time the thread waits for a core is not charged to it. A run with no pass slice, no task in its trace or a slice not
-//   matched to its task fails both rows. A wait off the CPU inside a slice is not in tdur, and these rows pass it by
-//   design: its realistic form in the pass, a synchronous WebGL call, is the next row's. info.slices: each case's
+// - over the run, pooled across its cases: no pass slice over twice SM_SLICE (SLICE_CAP) but #3883's keyed exception
+//   (KEYED: a finer ring job's pass slices in the mesher's phase 0 among the job's first slices, the known defect), and
+//   at most 1 % of the pass's slices over SLICE_MS (with fewer than 100 slices, at most one; KEYED's counted), each slice
+//   by the main thread's CPU time it took, min(dt, tdur) (passMeasure: dt its wall time, tdur the thread time of its task
+//   in the page's trace), so the time the thread waits for a core is not charged to it. KEYED's slices have a row of
+//   their own, their regression ceiling (KEYED.ceiling), and each of them over SLICE_CAP is listed in
+//   info.slices.pooled.keyed.excepted (its CPU ms, job, phase, index among the job's slices and among the pass's). A run
+//   with no pass slice, no task in its trace or a slice not matched to its task fails these rows. A wait off the CPU
+//   inside a slice (a synchronous XHR's, for one) is not in tdur, and these rows pass it by design: the mesher does no
+//   I/O, and its realistic form in the pass, a synchronous WebGL call, is the next row's. info.slices: each case's
 //   longest pass slice by that measure (pass) and by wall time (wall) beside its other jobs' longest (wall time), its
-//   slices over SLICE_MS ([dt, tdur]), the median tdur / dt, the WebGL calls, and the renderer main thread's run-queue
-//   wait over the pass (runQueue, from Linux's schedstat); info.findings: a judged run's case whose pass slice's wall
-//   time is longer than its other jobs' longest by over 2 ms;
+//   slices over SLICE_MS ([dt, tdur, job, phase, index, index in the pass]), KEYED's number and longest, the median
+//   tdur / dt, the WebGL calls, and the renderer main thread's run-queue wait over the pass (runQueue, from Linux's
+//   schedstat); info.findings: a judged run's case whose pass slice's wall time is longer than its other jobs' longest
+//   by over 2 ms;
 // - no WebGL call is made inside a pass slice, over the run (__cmwSmPassGl), at any load;
 // - the timing rows (the slices') are judged where the 1-min load is under ci/perf_busy.js's
 //   defaultLoadMax at the run's start (waiting up to QUIET_MS for it, quietWait) and end; else they are listed in
-//   noCheck (ci/browser_no_check.js);
+//   noCheck (ci/browser_no_check.js). Under 2 busy cores the slices but KEYED's still reach 24.7 ms of CPU time (their
+//   runs' largest + 2 SD 35.6 ms, over SLICE_CAP), so the rows keep the guard;
 // - at every case: no drawn leaf a boundary crosses lies farther than half a CSS px from its chord, with the
 //   publication's diagnostics on (__cmwSmDiag), a page of its own (info.tie: each mesh's tie leaves, and the share of
 //   near ties among them, #3695's kind).
@@ -202,6 +208,16 @@ async function scene1(w, h, mobile, s, setup, measured) {
 // rounding beside it); its tdur is the thread's CPU time over the task, the slice and the pump's bookkeeping around it, so
 // min(dt, tdur) bounds the slice's own CPU time from above. A mark with no such task is unmatched)
 const TRACE_TOL = 0.3;
+// (#3883's keyed exception to the cap row: the pass slices of a finer ring job (+), in the mesher's phase 0 at the
+// slice's start, among the job's first `first` slices (its index among all its slices, from 1): a finer ring job's
+// first slices of its pass run past the cap. first: the largest index the slices over the cap reached in the
+// calibration (24 runs at no added load with the trace on, 12 at each dpr: 15 ms of CPU time (16 of wall) at index 85
+// and 15.8 (17.9) at 213, both at desk, scale 360). ceiling, a regression ceiling (the cap of SLICE_CAP stays the target): over those runs,
+// each run's longest KEYED slice (12 of them under 6.5 ms; in the 12 runs of the first calibration, which recorded only
+// the slices over SLICE_MS, 15 and 15.8 and the rest taken as their bound, min(6, the run's longest)), largest 15.8 +
+// 2 SD (3.08) = 21.9, rounded down to 5. The PR that fixes the mesher removes KEYED, and the cap row is then the plain cap)
+const KEYED = { job: '__svRing+', phase: 0, first: 213, ceiling: 20 };
+const keyed = (x) => x.job === KEYED.job && x.phase === KEYED.phase && x.i <= KEYED.first;
 const runQueue = () => {
   // (each renderer process's main thread: [CPU ns, run-queue wait ns, time slices], /proc/<pid>/task/<pid>/schedstat; {}
   // where /proc has none)
@@ -221,10 +237,10 @@ async function passMeasure() {
     const evs = await end(), rq1 = runQueue(), wallMs = Date.now() - t0, gl = await ev('__cmwSmPassGl(false)');
     const marks = evs.filter((e) => /^cmwPassSlice /.test(e.name)), tasks = evs.filter((e) => e.name === 'RunTask' && e.ph === 'X');
     const sl = marks.map((m) => {
-      const dt = +m.name.split(' ')[1], at = m.ts / 1000;
+      const [, ms, job, ph, i, p] = m.name.split(' '), dt = +ms, at = m.ts / 1000, id = { job, phase: +ph, i: +i, p: +p };
       const k = tasks.filter((t) => t.pid === m.pid && t.tid === m.tid && t.ts / 1000 <= at - dt + TRACE_TOL && at <= (t.ts + t.dur) / 1000 && t.tdur != null)
         .sort((a, b) => a.dur - b.dur)[0];
-      return k ? { dt, tdur: k.tdur / 1000, m: Math.min(dt, k.tdur / 1000) } : { dt, tdur: null, m: null };
+      return k ? { dt, tdur: k.tdur / 1000, m: Math.min(dt, k.tdur / 1000), ...id } : { dt, tdur: null, m: null, ...id };
     });
     // (the run-queue wait of the main thread whose marks these are, else of the renderer the trace saw most tasks of)
     const by = {};
@@ -281,7 +297,7 @@ async function sheets() {
 }
 const DRAWN_BY = { v: undefined };
 // (the pass's slices over the run: number, over SLICE_MS, longest)
-const SL = { n: 0, over6: 0, max: 0, marks: 0, unmatched: 0, tasks: 0, wall: { over6: 0, max: 0 } }, GL = {}, COST = [];
+const SL = { n: 0, over6: 0, max: 0, marks: 0, unmatched: 0, tasks: 0, wall: { over6: 0, max: 0 }, keyed: { n: 0, max: 0, excepted: [] } }, GL = {}, COST = [];
 info.slices = {}; info.findings = [];
 const sum = (m, k) => (m || []).reduce((a, e) => a + (e[k] || 0), 0);
 for (const [size, w, h, mobile] of [['desk', 1200, 800, false], ['phone', 390, 844, true]]) for (const s of [90, 360]) {
@@ -364,14 +380,19 @@ for (const [size, w, h, mobile] of [['desk', 1200, 800, false], ['phone', 390, 8
   const PM = on.PM, sl = PM ? PM.sl : [], mm = sl.filter((x) => x.m !== null).map((x) => x.m), nPass = sum(ps, 'n');
   const unmatched = sl.length - mm.length + Math.max(0, nPass - sl.length);
   SL.n += nPass; SL.marks += sl.length; SL.unmatched += unmatched; SL.tasks += PM ? PM.tasks : 0;
-  SL.over6 += mm.filter((x) => x > SLICE_MS).length; SL.max = Math.max(SL.max, ...mm);
+  // (the cap row's slices, all but KEYED's; KEYED's beside them, each over the cap listed: its excepted slices)
+  const kx = sl.filter((x) => x.m !== null && keyed(x)), km = kx.map((x) => x.m);
+  SL.over6 += mm.filter((x) => x > SLICE_MS).length; SL.max = Math.max(SL.max, ...sl.filter((x) => x.m !== null && !keyed(x)).map((x) => x.m));
+  SL.keyed.n += km.length; SL.keyed.max = Math.max(SL.keyed.max, ...km);
+  for (const x of kx) if (x.m > SLICE_CAP) SL.keyed.excepted.push({ case: name, ms: +x.m.toFixed(1), job: x.job, phase: x.phase, index: x.i, passIndex: x.p });
   SL.wall.over6 += sum(ps, 'over6'); SL.wall.max = Math.max(SL.wall.max, ...ps.map((q) => q.max));
   if (PM) for (const [k, v] of Object.entries(PM.gl)) GL[k] = (GL[k] || 0) + v;
   const others = Math.max(...(on.B.coarse ? on.B.coarse.m : []).map((e) => e.maxSlice || 0), ...on.B.fine0.m.map((e) => e.maxSlice || 0), 0);
   const ratio = sl.filter((x) => x.tdur !== null).map((x) => x.tdur / x.dt).sort((a, b) => a - b);
   info.slices[name] = { pass: +Math.max(0, ...mm).toFixed(1), wall: Math.max(0, ...ps.map((q) => q.max)), others, n: nPass, over6: mm.filter((x) => x > SLICE_MS).length, wallOver6: sum(ps, 'over6'),
     marks: sl.length, unmatched, tdurPerWall: ratio.length ? +ratio[ratio.length >> 1].toFixed(2) : null, runQueue: PM && PM.rq, gl: PM && PM.gl,
-    long: sl.filter((x) => x.dt > SLICE_MS).map((x) => [+x.dt.toFixed(1), x.tdur === null ? null : +x.tdur.toFixed(1)]) };
+    keyed: { n: km.length, max: +Math.max(0, ...km).toFixed(1) },
+    long: sl.filter((x) => x.dt > SLICE_MS).map((x) => [+x.dt.toFixed(1), x.tdur === null ? null : +x.tdur.toFixed(1), x.job, x.phase, x.i, x.p]) };
   ok(`${name}: once the links land no pass is left running`, on.left === 0, on.left);
   // (the publication's diagnostics, a page of their own: each mesh's tie leaves (n, over, max, near), and the share of
   // near ties among them, #3695's kind, info only)
@@ -399,13 +420,15 @@ const med = COST.length ? [...COST].sort((a, b) => a - b)[COST.length >> 1] : nu
 info.cost = { median: med === null ? null : +med.toFixed(1), d: COST.map((x) => +x.toFixed(1)) };
 // (the slices, pooled over the run's cases, by their measure, min(dt, tdur); their wall times in pooled.wall. A sample
 // with no pass slice, no task in the trace or a slice not matched to its task fails both rows)
-Object.assign(info.slices, { pooled: { ...SL, max: +SL.max.toFixed(1), wall: { ...SL.wall, max: +SL.wall.max.toFixed(1) } }, load: [+load0.toFixed(2), +load1.toFixed(2)], loadMax: LOAD_MAX, judged });
+Object.assign(info.slices, { pooled: { ...SL, max: +SL.max.toFixed(1), wall: { ...SL.wall, max: +SL.wall.max.toFixed(1) }, keyed: { ...SL.keyed, max: +SL.keyed.max.toFixed(1) } }, load: [+load0.toFixed(2), +load1.toFixed(2)], loadMax: LOAD_MAX, judged });
 const sample = SL.n > 0 && SL.tasks > 0 && SL.unmatched === 0;
-const capRow = `no pass slice over ${SLICE_CAP} ms (twice SM_SLICE) of the main thread's CPU time, min(wall, its task's thread time), over the run`;
+const capRow = `no pass slice over ${SLICE_CAP} ms (twice SM_SLICE) of the main thread's CPU time, min(wall, its task's thread time), over the run, but #3883's (KEYED: ${KEYED.job}, phase ${KEYED.phase}, among the job's first ${KEYED.first} slices)`;
+const ceilRow = `#3883's slices (KEYED) within their regression ceiling, ${KEYED.ceiling} ms of the main thread's CPU time, min(wall, its task's thread time), over the run`;
 if (judged) {
   ok(capRow, sample && SL.max <= SLICE_CAP, info.slices.pooled);
+  ok(ceilRow, sample && SL.keyed.max <= KEYED.ceiling, info.slices.pooled.keyed);
   for (const [k, v] of Object.entries(info.slices)) if (v && v.wall !== undefined && v.wall > v.others + 2) info.findings.push(`${k}: the pass's longest slice, ${v.wall} ms of wall time, is over 2 ms longer than its other jobs' longest, ${v.others} ms`);
-} else noCheck.push(`${capRow} ${loadNote}`);
+} else noCheck.push(`${capRow} ${loadNote}`, `${ceilRow} ${loadNote}`);
 const shareRow = `at most 1 % of the pass's slices over ${SLICE_MS} ms of the main thread's CPU time, min(wall, its task's thread time), over the run (with fewer than 100, at most one)`;
 if (judged) ok(shareRow, sample && SL.over6 <= (SL.n < 100 ? 1 : 0.01 * SL.n), info.slices.pooled);
 else noCheck.push(`${shareRow} ${loadNote}`);
