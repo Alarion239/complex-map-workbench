@@ -25,9 +25,17 @@ const SHARE_STEP = 0.12, SHARE_END = 0.25;
 // (flashes, total and worst frame: the readings of #3267's dissolve at 667d5d2f2 on llvmpipe, Vulkan 1.4.318, the same
 // in three runs on the fixed clock, the ratchets rvC's 7899883212 sets; the arrow's at ×¼ split as rvC's 7888728850
 // rules: 58 below u 0.25, 254 from there, 312 in all, worst 66)
-const FLASH = { 'play 90': [282, 41], 'play 22.5': [35, 3], 'arrow 90': [2063, 307], 'arrow 22.5': [312, 66] };
+// (play 22.5's 36th flash, raised from 35 by the blended start front, #3936: frame 5's one-frame pop at (419, 316), u 0.1111, share 0.583, is present
+// at base, where frame 4 held a hard edge (164/143/61) and the detector's "neighbours agree" condition failed; the blend draws 172/145/84, so frames
+// 4 and 6 agree within 6 and the pop is counted. The worst frame stays 3. The total returns to 35 when #4135 is fixed.)
+const FLASH = { 'play 90': [282, 41], 'play 22.5': [36, 3], 'arrow 90': [2063, 307], 'arrow 22.5': [312, 66] };
 const FLASH_X025_IN = 58, FLASH_X025_OUT = 254;
-const ARRIVE_MAX = 22470;          // pixels: today's arrival on plane 2 by the arrow back (f7178f337 on llvmpipe)
+// pixels: the arrival on plane 2 by the arrow back, raised from 22470 (base 2d2868914 on llvmpipe) to 22539 (+69, 0.3 %) by the start front's switch
+// edges, now anti-aliased (#3936): the head's last moving frame (share 0.984) differs from base's in 768 pixels, all inside base's 3x3 colour range
+// (mixed edge values; 618 of them on a hard edge at base); against the rest frame +101 newly differ and -32 no longer do. `edge` in the row's info
+// is the share of the arrival's pixels (0.0114 now) within their own 3x3 rest-frame range: a recorded share, not a row, because which pixels are newly
+// changed is known only against base's frame.
+const ARRIVE_MAX = 22539;
 const PARK_X = 2.5;
 const HALT_U = 0.02;               // (the arrow's u at tau 0.17, its share about 0.2: the ease reaches tau 0.25 at u 0.0625)
 const WAIT = 120000;               // ms
@@ -80,7 +88,9 @@ const glide = async (s, mode, keyPoles = true) => {
   const r = await ev(READ);
   // (the frame at rest where the glide ended: its pixels against the last recorded frame's, more than 24 levels apart,
   // and its share)
-  r.rest = await ev(`(() => { const cv = document.getElementById('canvasL'), c2 = document.createElement('canvas'); c2.width = cv.width; c2.height = cv.height; const g2 = c2.getContext('2d'); g2.drawImage(cv, 0, 0); const d = g2.getImageData(0, 0, c2.width, c2.height).data, L = window.__recLast; let n = 0; if (L) for (let i = 0; i < d.length; i += 4) if (Math.max(Math.abs(d[i] - L[i]), Math.abs(d[i + 1] - L[i + 1]), Math.abs(d[i + 2] - L[i + 2])) > 24) n++; window.__recLast = null; const g = __cmwSteps().glide; return { apart: n, s: g ? g.start : null, u: g ? g.u : null }; })()`);
+  r.rest = await ev(`(() => { const cv = document.getElementById('canvasL'), c2 = document.createElement('canvas'); c2.width = cv.width; c2.height = cv.height; const g2 = c2.getContext('2d'); g2.drawImage(cv, 0, 0); const d = g2.getImageData(0, 0, c2.width, c2.height).data, L = window.__recLast; let n = 0; let edge = 0; const W = c2.width, H = c2.height;
+    if (L) for (let i = 0; i < d.length; i += 4) if (Math.max(Math.abs(d[i] - L[i]), Math.abs(d[i + 1] - L[i + 1]), Math.abs(d[i + 2] - L[i + 2])) > 24) { n++; const x = (i >> 2) % W, y = ((i >> 2) / W) | 0; let within = true; for (let c = 0; c < 3 && within; c++) { let lo = 255, hi = 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const X = x + dx, Y = y + dy; if (X < 0 || Y < 0 || X >= W || Y >= H) continue; const v = d[(Y * W + X) * 4 + c]; if (v < lo) lo = v; if (v > hi) hi = v; } if (L[i + c] < lo || L[i + c] > hi) within = false; } if (within) edge++; }
+    window.__recLast = null; const g = __cmwSteps().glide; return { apart: n, edge: n ? +(edge / n).toFixed(4) : null, s: g ? g.start : null, u: g ? g.u : null }; })()`);
   await ev(`__cmwSteps({ clock: 0 }), __cmwSteps({ range: null }), 1`);
   return r;
 };
@@ -102,7 +112,7 @@ try {
       runs[key].split = [inside, past];
       ok(`${key}: flashes at most ${FLASH_X025_IN} below u ${SHARE_END} (#3267) and ${FLASH_X025_OUT} from there (#3935 / #3936)`, inside <= FLASH_X025_IN && past <= FLASH_X025_OUT, runs[key]);
     }
-    if (key === 'back 90') ok(`back 90: the arrival on plane 2 changes at most ${ARRIVE_MAX} pixels (today's)`, r.rest.apart <= ARRIVE_MAX, r.rest);
+    if (key === 'back 90') ok(`back 90: the arrival on plane 2 changes at most ${ARRIVE_MAX} pixels`, r.rest.apart <= ARRIVE_MAX, r.rest);
     if (mode === 'play') {
       const n = await glide(s, 'play', false), same = r.us.every((u, k) => u < SHARE_END || (n.us[k] === u && n.h[k] === r.h[k]));
       ok(`${key}: from u ${SHARE_END} on each frame is byte-identical to Play without the fading poles`, same && n.us.length === r.us.length, { frames: [r.us.length, n.us.length], differ: r.us.map((u, k) => [u, r.h[k] === n.h[k]]).filter(([u, eq]) => u >= SHARE_END && !eq) });
