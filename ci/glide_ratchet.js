@@ -61,6 +61,9 @@ const SCENES = ['poly', 'rat', 'def', 'defin', 'pull', 'land', 'gamma', 'zeta'];
 const CLOCK = 50, REPS = 2, PLACES = 4;
 // how long the steps view's idle job may take to end before the warm glides, and again before the measured ones, ms
 const IDLE_MS = 600000;
+// how long the inverse warm-up queue may take to drain before the measured glides, ms: longer than the idle wait, since its layer jobs run
+// after the view is ready and may wait for an idle moment
+const INV_MS = 900000;
 // how much of a scene's error is kept in its result and printed, characters: room for a failed idle wait's reading (IDLE_READ)
 const ERROR_CHARS = 2000;
 // what the page reads when that wait runs out, none of it changing the page: the idle job's state without starting it (busy: running,
@@ -79,6 +82,20 @@ const IDLE_READ = `(() => {
     pane: at(() => __cmwPaneStatus('L')),
   }).slice(0, 1500);
 })()`;
+// the inverse queue as the page reads it: the jobs queued, whether one's frame fence is pending, the programs still linking (a build without the
+// queue reads as drained)
+const INV_READ = `(() => {
+  const at = (f) => { try { return f(); } catch (e) { return 'unreadable: ' + String(e).slice(0, 60); } };
+  const s = at(() => __cmwSteps());
+  return JSON.stringify({
+    jobs: at(() => s.invJobs ? s.invJobs.length : 0),
+    flushing: at(() => !!s.invFlushing),
+    pendingLinks: at(() => GLR.pendingLinks),
+    idle: at(() => __cmwSvIdle()),
+    ready: s && s.ready,
+  }).slice(0, 1500);
+})()`;
+const INV_DONE = '(() => { const s = __cmwSteps(); return !(s.invJobs && s.invJobs.length) && !s.invFlushing && !GLR.pendingLinks; })()';
 // a steps-view scene's gated metrics besides uni, gp, err, fbs and the passes
 const METRICS = ['frames', 'draws50', 'full', 'draws', 'verts', 'mpx'];
 const ABOUT = 'ci/glide_ratchet.js: per WebGL renderer, per glide scene, the work of a steps-view glide frame at a fixed clock (frames, draws, vertices, megapixels, full-screen draws, uniform calls, getParameter reads that go to the GPU process, getError and checkFramebufferStatus calls, and each GLR pass\'s calls and draws per frame); it only goes down';
@@ -328,11 +345,23 @@ async function measure(o) {
             throw new Error(`the steps view's idle job did not end in ${IDLE_MS} ms ${when} (scene ${key}, waited ${Date.now() - t0} ms; the page read last: ${read})`);
           }
         };
+        // (the inverse warm-up queue drained, its programs linked, as the idle job's end: a band link asked for at queue time would otherwise land
+        // inside a measured glide; a queue that has not drained after INV_MS fails the scene in the same shape, INV_READ)
+        const invDrained = async (when) => {
+          const t0 = Date.now();
+          try {
+            await B.until(INV_DONE, INV_MS, 250);
+          } catch (e) {
+            const read = await B.ev(INV_READ).catch((x) => 'unreadable: ' + String(x).slice(0, 80));
+            throw new Error(`the inverse queue did not drain in ${INV_MS} ms ${when} (scene ${key}, waited ${Date.now() - t0} ms; the page read last: ${read})`);
+          }
+        };
         await idleEnded('before the warm glides');
         const glide = async (to) => { await go(to); await B.until(`!(${P.MOVING})`, 120000, 16); await P.settle(B, 10000); };
         await glide('last'); await glide(0);
         await B.until('(() => { const s = __cmwSteps(); return !s.ready || s.ready.ready; })()', 90000, 250).catch(() => {});
         await idleEnded('before the measured glides');
+        await invDrained('before the measured glides');
         // (the jobs held for the measured glides; the Play gate, which would wait for them, off: the chain is ready)
         await B.ev('__cmwSteps({ holdJobs: true, warmInv: false, gate: false }), 1');
         await P.settle(B);
