@@ -12,9 +12,12 @@
 // (ixBendX), adds its linear level to ixDMax no deeper than the band's reach, ixReach: that level, linear in a
 // footprint that bends, may read tens of px, as at two near-coincident copies of a rim or a far member drawn unreduced,
 // so it drops no other member's rim. It is capped, not left out: a kept walk's use (uCoarse 3, 4) reads the fill from
-// ixDMax, so without its level that pixel's fill would be a hole. A pixel with a rough candidate, ixRoughAny, takes no
-// part in the rule: a kept walk stores no deepest level there (its own look, marked), and a walk drawn without the
-// target leaves it out alike, so that both draw the same band. The coarse draw (uCoarse 1) applies no rule: its mask
+// ixDMax, so without its level that pixel's fill would be a hole. A pixel with a rough candidate, ixRoughAll (a far one,
+// IX_FAR_ROUGH, included), takes no part in the rule, and a walk drawn without the target leaves it out alike. A kept
+// walk stores no deepest level where it marks the pixel (its own look, ixRoughAny); at a pixel it leaves unmarked, a far
+// rough candidate's, it stores that level no deeper than IX_DEEP: the fill read from it, its level + 1/2 clamped to 1,
+// is the same, and no band's reach (IX_DEEP or more) is short of it, so whatever look reads it, the rule keeps its band
+// there as the walk does. The coarse draw (uCoarse 1) applies no rule: its mask
 // marks the blocks a band may reach, and a block it marks band-free is drawn at full size from its fill alone, so a
 // rule there, at the coarse samples, would drop bands the full-size walk keeps, the union's own boundary among them. A
 // level at +-1e38, a gradient that is not finite or a critical value at the pixel, is no depth and suppresses nothing
