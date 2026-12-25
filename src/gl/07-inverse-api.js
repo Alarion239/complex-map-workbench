@@ -1188,7 +1188,8 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
   const reptAccs = new Map();     // signature -> {w, h, A: {tex, fbo}, B, phase, next, tilesA, tilesB, q}
   let reptTileSolves = 0, reptFastNodes = 0, reptHoldB = false, ctxGen = 0;
   // a REPT draw answered 'pending' since the last GLR.reptPendingTake (a pane's frame begins and ends several GL frames,
-  // and each begin clears frameStatus().pending: the pane's status takes this once a frame)
+  // and each begin clears frameStatus().pending: the left pane's frame takes this at its start, dropping what draws
+  // outside it raised, and its status takes it once the frame is drawn)
   let reptPendFlag = false;
   // the tiles of the second pass a pending REPT draw has done and has in all ({ done, total }), taken with the flag; null
   // while its second pass's tiles are not known yet (the first pass, the queries)
