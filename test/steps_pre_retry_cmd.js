@@ -22,11 +22,13 @@ const os = process.mainModule.require('os'), BUSY = process.mainModule.require(p
 const LOAD_MAX = BUSY.defaultLoadMax(os.cpus().length), QUIET_MS = 60000, loadNow = () => +os.loadavg()[0].toFixed(2);
 const quietLoad = async () => +(await BUSY.quietWait({ limit: LOAD_MAX, maxWaitMs: QUIET_MS, pollMs: 1000, sleep, log: () => {} })).after.toFixed(2);
 // (a search that would follow comes within the retry delay of the last one ending, so a count is read once that delay and a margin of
-// ten re-arms of the retry timer (150 ms each while the page is busy) have passed; the margin is over twice the 640 ms a stopped first
-// search was measured to take)
-const MARGIN_MS = 10 * 150;
-// (the timing row's runs, each of the point counts; the bar over the retry's hard stop)
+// ten re-arms of the retry timer (__cmwPre().rearmMs each while the page is busy) have passed; the margin is over twice the 640 ms a
+// stopped first search was measured to take)
+const MARGIN_REARMS = 10;
+// (the timing row's runs, each of the point counts; the bar over the retry's hard stop: the allowance the bars ruling (8051625073)
+// set, a frame-like 75 ms on top of the hard stop)
 const RUNS = 6, BAR_OVER_MS = 75, SLOW_MS = 0.5;
+const { rendererSource } = process.mainModule.require(path.join(DIR, '..', 'lib', 'gpu_probe.js'));
 const point = (id, p, num) => ({ id, kind: 'point', p, ci: 2 + num, visible: true, stage: 1, num });
 const chain = (expr) => [{ type: 'custom', params: { expr, cut: 180 }, on: true }];
 const open = async (expr, pts) => {
@@ -40,12 +42,12 @@ const open = async (expr, pts) => {
   await settled({ max: 20000, until: `(() => { const s = __cmwSteps(); return !s.anim && !s.play; })()` });
   await settled({ max: 20000, only: true, until: `__cmwPre('L').runs > 0 && __cmwPre('L').list.length === ${pts.length}` });
   // (the page's long tasks, from here on)
-  await ev(`(() => { window.__lt = []; new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__lt.push({ s: e.startTime, d: e.duration }); }).observe({ type: 'longtask' }); return 1; })()`);
+  await ev(`(() => { window.__lt = []; window.__ltObs = new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__lt.push({ s: e.startTime, d: e.duration }); }); window.__ltObs.observe({ type: 'longtask' }); return 1; })()`);
 };
-const pre = () => ev(`(() => { const p = __cmwPre('L'); return { runs: p.runs, retryMs: p.retryMs, retryHardMs: p.retryHardMs, log: p.log, list: p.list.map((e) => ({ id: e.id, sols: e.sols.length, more: e.more })) }; })()`);
+const pre = () => ev(`(() => { const p = __cmwPre('L'); return { runs: p.runs, retryMs: p.retryMs, rearmMs: p.rearmMs, retryHardMs: p.retryHardMs, log: p.log, list: p.list.map((e) => ({ id: e.id, sols: e.sols.length, more: e.more })) }; })()`);
 const runsReach = (n) => settled({ max: 20000, only: true, until: `__cmwPre('L').runs >= ${n}` });
 // (the searches made from the hook's call on, read once no more can come)
-const madeAfter = async (r) => { await sleep((await pre()).retryMs + MARGIN_MS); const p = await pre(); return { made: p.runs - r, log: p.log.slice(-(p.runs - r) || p.log.length) }; };
+const madeAfter = async (r) => { const q = await pre(); await sleep(q.retryMs + MARGIN_REARMS * q.rearmMs); const p = await pre(); return { made: p.runs - r, log: p.log.slice(-(p.runs - r) || p.log.length) }; };
 
 await view(1280, 800, false, false);
 await open('e^{1/z}', [point('sb', [1.0, 0.5], 1)]);
@@ -93,8 +95,8 @@ info.retryHardMs = hardMs;
 ok('a retry\'s hard stop is at most 100 ms in all (__cmwPre().retryHardMs; by construction)', typeof hardMs === 'number' && hardMs <= 100, hardMs);
 
 // timing: the longest main-thread task of a retry, the map's calls slowed
-const drawnBy = await ev("(() => { try { const g = GLR.gl, x = g && g.getExtension('WEBGL_debug_renderer_info'); return x ? g.getParameter(x.UNMASKED_RENDERER_WEBGL) : null; } catch (e) { return null; } })()");
-const timed = !drawnBy || /llvmpipe/i.test(drawnBy);
+const drawnBy = (await ev(rendererSource)).renderer;
+const timed = !drawnBy || /llvmpipe/i.test(drawnBy) || /^\w*Error/.test(drawnBy);
 info.drawnBy = drawnBy;
 // (a run's task: the long task that holds its start, else the run's own time, under 50 ms)
 const taskOf = (e, lt) => { const t = lt.find((x) => x.s <= e.at + 1 && e.at <= x.s + x.d); return +(t ? t.d : e.ms).toFixed(1); };
@@ -107,8 +109,8 @@ for (const n of [1, 3]) {
     r = (await pre()).runs;
     await ev(`window.__lt = []; __cmwPreStop(0)`);
     await runsReach(r + 2);
-    await sleep(200);
-    const p = await pre(), lt = await ev('window.__lt'), log = p.log.slice(-(p.runs - r));
+    // (the observer's queued entries, delivered now: the retry's long task is among them)
+    const p = await pre(), lt = await ev('(() => { for (const e of window.__ltObs.takeRecords()) window.__lt.push({ s: e.startTime, d: e.duration }); return window.__lt; })()'), log = p.log.slice(-(p.runs - r));
     const f = log.find((e) => !e.retry), t = log.find((e) => e.retry);
     if (f) firstMs.push(taskOf(f, lt));
     retryTask.push(t ? taskOf(t, lt) : null);

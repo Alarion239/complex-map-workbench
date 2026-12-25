@@ -165,15 +165,14 @@
     // the first pass costs about 3·grid² calls whatever the budget: a coarser starting grid for a costly map
     const grid = Math.max(8, Math.min(32, Math.floor(Math.sqrt(0.4 * ms / (3 * per)))));
     const hard = Math.min(t0 + 3 * ms + 40, hardAt);
-    let k = 0, slow = 0;
+    let k = 0, call = F;
     // TEST-HOOK (dropped from the published page by build.py)
     // (a test's __cmwPreSlow: each call of F made slower by a busy wait, as on a loaded machine after the cost was measured)
-    slow = preSlowMs;
+    if (preSlowMs) call = (z) => { const e = performance.now() + preSlowMs; while (performance.now() < e); return F(z); };
     // TEST-HOOK
     const G = (z) => {
       if ((++k & 7) === 0 && performance.now() > hard) throw ZP_STOP;
-      if (slow) { const e = performance.now() + slow; while (performance.now() < e); }
-      return F(z);
+      return call(z);
     };
     let out;
     try { out = Calc.zerosPoles(G, box, Object.assign({}, opts, { budget, grid, deadline: t0 + ms })) || []; } catch (e) {
@@ -465,9 +464,12 @@
   // and within PRE_RETRY_HARD_MS in all, so a press waits at most that long behind it. A point the retry stops again
   // keeps the first search's solutions where the retry found fewer; the retry's result is kept as final. A retry that
   // stops again ends the retries of its chain (P.stopChain) until the chain changes, so a map too costly for the budget
-  // pays one retry, not one after every pan or zoom. A result .incomplete but not .stopped (a count that could not be
+  // pays one retry, not one after every pan or zoom. The cap is per chain and not per plane: a stopped retry means the
+  // chain's search is too heavy for the retry budget on this machine, and the planes of a chain share its functions, so a cap
+  // per plane would pay the same retry cost again on each plane after every move; it errs toward less cost (a light plane
+  // whose first search was stopped stays partial until the chain changes). A result .incomplete but not .stopped (a count that could not be
   // confirmed, the work budget spent) is final at once: a retry with no more time finds the same
-  const PRE_RETRY_MS = 300, PRE_RETRY_HARD_MS = 100;
+  const PRE_RETRY_MS = 300, PRE_RETRY_HARD_MS = 100, PRE_REARM_MS = 150;
   // a retry waits while a glide or a Play is under way, a press waits behind the Play gate or the deformation plays
   const preHeld = () => svGliding() || svGateWaiting() || morph.playing;
   // TEST-HOOK (dropped from the published page by build.py)
@@ -529,7 +531,7 @@
     if (P.tryKey !== key) { P.tryKey = key; P.tries = 0; P.retryAt = 0; }
     clearTimeout(P.timer);
     P.timer = setTimeout(function run() {
-      if (interacting() || (P.tries && preHeld())) { P.timer = setTimeout(run, 150); return; }
+      if (interacting() || (P.tries && preHeld())) { P.timer = setTimeout(run, PRE_REARM_MS); return; }
       if (P.want !== key) return;
       const t0 = performance.now(), retry = P.tries > 0, chain = chainSig[nSteps()], prev = retry ? P.list : [];
       const out = [], ms = Math.max(40, Math.min(200, 600 / pts.length)), end = retry ? t0 + PRE_RETRY_HARD_MS : Infinity;
@@ -540,7 +542,7 @@
         const was = old(s);
         if (retry && was && !was.stopped) { out.push(was); continue; }
         const st = shapeStage(s), F = rangeF(j, st), ex = exactPre(j, st, s.p);
-        if (ex) { out.push({ id: s.id, s: st, p: s.p.slice(), sols: ex.zs.map((z, i) => ({ z, mult: ex.mult[i] })), more: false, exact: true }); left--; continue; }
+        if (ex) { out.push({ id: s.id, s: st, p: s.p.slice(), sols: ex.zs.map((z, i) => ({ z, mult: ex.mult[i] })), more: false, exact: true }); if (retry) left--; continue; }
         let sols = null, hardAt = end;
         // TEST-HOOK (dropped from the published page by build.py)
         if (preStop > 0) { preStop--; hardAt = -Infinity; }
@@ -772,7 +774,7 @@
   // TEST-HOOK (dropped from the published page by build.py)
   // the regions' off-window counts drawn in the last frame
   /** @type {any} */ (window).__cmwPullOff = () => pullOffDrawn.map((e) => Object.assign({}, e));
-  /** @type {any} */ (window).__cmwPre = (side = 'L') => ({ sig: preOf[side].sig, list: preOf[side].list.map((e) => ({ id: e.id, s: e.s, p: e.p, sols: e.sols.map((r) => [r.z.re, r.z.im]), more: e.more, exact: !!e.exact })), trackMs: preOf[side].trackMs, hits: preOf[side].hits.map((h) => ({ id: h.id, x: h.x, y: h.y })), runs: preOf[side].runs || 0, retryMs: PRE_RETRY_MS, retryHardMs: PRE_RETRY_HARD_MS, log: (preOf[side].log || []).slice() });
+  /** @type {any} */ (window).__cmwPre = (side = 'L') => ({ sig: preOf[side].sig, list: preOf[side].list.map((e) => ({ id: e.id, s: e.s, p: e.p, sols: e.sols.map((r) => [r.z.re, r.z.im]), more: e.more, exact: !!e.exact })), trackMs: preOf[side].trackMs, hits: preOf[side].hits.map((h) => ({ id: h.id, x: h.x, y: h.y })), runs: preOf[side].runs || 0, retryMs: PRE_RETRY_MS, rearmMs: PRE_REARM_MS, retryHardMs: PRE_RETRY_HARD_MS, log: (preOf[side].log || []).slice() });
   // the next n searches of the preimages stop at once, as at their hard deadline on a busy machine; the kept results, the
   // retries' count and the chain whose retries ended are dropped, so the planes search again at their next frame
   /** @type {any} */ (window).__cmwPreStop = (n) => { preStop = n; for (const P of [preOf.L, preOf.R]) { clearTimeout(P.timer); P.key = P.want = P.tryKey = P.stopChain = ''; } requestRender('L', 'R'); };

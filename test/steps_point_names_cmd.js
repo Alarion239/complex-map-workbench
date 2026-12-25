@@ -4,7 +4,7 @@
 //    or is a preimage ring: z₀′ on w₁, w₁,₁₍₁₎ on z);
 //  - the left panel's rows, grouped by plane, give the same names.
 // The rows that wait for the preimage ring (its search, and a retry of at most 100 ms once a search was stopped) are judged only while
-// the 1-min load average is under ci/perf_busy.js's limit at the wait's start or end; on a busier machine a row that failed made no
+// the 1-min load average is under ci/perf_busy.js's limit at the wait's start and end; on a busier machine a row that failed made no
 // check and is returned in noCheck (#4081: the ring missing at a load of 16-25 on 4 cores).
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, noCheck, info }.
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT) || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
@@ -63,11 +63,12 @@ const r1 = await preRuns();
 await ev(`__cmwPreStop(Infinity)`);
 const two = await settled({ max: 20000, only: true, until: `__cmwPre('L').runs >= ${r1 + 2}` });
 // (a third search would start within the retry delay of the second ending, so the count is read once that delay and a margin of ten
-// re-arms of the retry timer, which waits in 150 ms steps while the page is busy, have passed: the window comes from the product's
-// delay, __cmwPre('L').retryMs; the margin is 10 x 150 ms, well over the 640 ms a stopped search was measured to take)
-const PRE_MARGIN_MS = 10 * 150;
-const retryMs = await ev(`__cmwPre('L').retryMs`);
-await sleep(retryMs + PRE_MARGIN_MS);
+// re-arms of the retry timer, which waits in __cmwPre('L').rearmMs steps while the page is busy, have passed: the window comes from
+// the product's delays, __cmwPre('L').retryMs and rearmMs; the margin is 10 re-arms, well over the 640 ms a stopped search was
+// measured to take)
+const PRE_MARGIN_REARMS = 10;
+const { retryMs, rearmMs } = await ev(`(() => { const p = __cmwPre('L'); return { retryMs: p.retryMs, rearmMs: p.rearmMs }; })()`);
+await sleep(retryMs + PRE_MARGIN_REARMS * rearmMs);
 const made = (await preRuns()) - r1;
 const q1 = loadNow();
 await ev(`__cmwPreStop(0)`);
