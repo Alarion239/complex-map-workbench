@@ -306,28 +306,48 @@
   }
   // plane b's frame at rest drawn into a frame no pane shows (into: { open }), as svRenderMoving's colour layer draws
   // it on the flat plane: the carried colour by the inverse pass (f: svRestWarmFrame's) or else by the carried meshes,
-  // and the outlines over it. The meshes draw nothing where the scratch entries their frame makes would put the map
-  // cache over its budget (GLR.carryOver: the sweep would free them a second later, as svMeshWarm's). The left pane's
+  // and the outlines over it. Under Inside regions it is drawn as the landing's frame draws it (svMask, on a pane whose
+  // copies go nowhere, svUncopiedPane): the regions' fills into the alpha alone, then the paper, its graph paper and the
+  // carried colour into the colour alone, then the graph paper and the outlines over it, so the first draw of each
+  // program in those write masks is made here, not in the landing's frame (a pipeline is built for each write mask;
+  // 1.7-2.0 s on lavapipe with a cold driver cache in the landing's copy to its pane); where svMask cannot draw (its
+  // keepInAlpha links), as the landing's frame then draws it, unmasked. The meshes draw nothing where the scratch
+  // entries their frame makes would put the map cache over its budget (GLR.carryOver: the sweep would free them a
+  // second later, as svMeshWarm's). The left pane's
   // count of pre-mapped draws (svCarryPre) is the screen frame's and stays as it was. A NEWT plan's frame (f.nt) is
   // drawn as svCarryExact draws it, its roots pass at t = 1 on the pane's own size: that pass's first draw at the
   // landing's size is what a landing would otherwise make (400 ms on lavapipe at 848 x 620), which a pass on svWarmPane's
   // 16 px of targets of its own does not make; it leaves the roots the landing seeds from, those of the same frame.
-  // inverseOnly: the inverse pass alone (the scope not shown: its meshes and outlines are the scope shown's) -> whether
-  // the colour was drawn
+  // inverseOnly: the inverse pass alone, unmasked (the scope not shown: its meshes, mask and outlines are the scope
+  // shown's) -> whether the colour was drawn
   function svRestWarmDraw(b, f, into, inverseOnly) {
     const T = svT(), map = svBetween(svPlanes().indexOf(b)).map, pre = svCarryPre;
     let drawn = false;
-    try {
+    const colour = () => {
       drawn = !!f.h && svDrawInverse(paneL, f.h.list, f.h.paths, T, into, f.nt ? 1 : null, null, null, b) === 'drawn';
-      if (inverseOnly) return drawn;
-      if (!drawn && !(GLR.carryOver && GLR.carryOver())) drawn = svCarryRegions(paneL, map, T, b, into, null);
-      if (drawn && !SV.bare) svOutlines(paneL, map, into, false);
+      if (!drawn && !inverseOnly && !(GLR.carryOver && GLR.carryOver())) drawn = svCarryRegions(paneL, map, T, b, into, null);
+    };
+    const outlines = () => { if (drawn && !SV.bare) svOutlines(paneL, map, into, false); };
+    try {
+      if (inverseOnly) { colour(); return drawn; }
+      const masked = svMaskOn() && svMask(svUncopiedPane(), map, b, {
+        paint: () => { GLR.clearRGB(TH.planeRGB); if (!SV.bare) svPaperGrid(paneL, false); into.open = true; colour(); },
+        after: () => { if (!SV.bare) svPaperGrid(paneL, true); outlines(); },
+      });
+      if (!masked) { colour(); outlines(); }
     } catch (e) {
       // (the landing's own frame draws it, and makes what this one did not)
       drawn = false;
     } finally { svCarryPre = pre; }
     return drawn;
   }
+  // the left pane, its frames' copies to the page (GLR.blit into its ctx) going nowhere: a warm draw of a frame that
+  // copies itself (drawScene's), whose commands stay in the GL canvas, never waited on by a copy at rest
+  const SV_NO_COPY = { save() {}, restore() {}, setTransform() {}, drawImage() {} };
+  const svUncopiedPane = () => Object.create(paneL, { ctx: { value: SV_NO_COPY } });
+  // the plane's graph paper as the steps view draws it past the colour plane (GLR.drawGrid; under: drawGrid's)
+  const svPaperGrid = (pane, under) => GLR.drawGrid && GLR.drawGrid({ view: pane.view, dpr: pane.dpr, plane: TH.planeRGB, minor: GLR.hexRGB(TH.gridMinor),
+    medium: GLR.hexRGB(TH.gridMedium), major: GLR.hexRGB(TH.gridMajor), axis: TH.axisRGB, unit: S.unit, unitAlpha: 0.55, under });
   // The frame of step b's glide at u that the inverse pass does not draw (svInvFrame null) is drawn by the carried meshes
   // (svRenderMoving's svCarryRegions). svMeshWarm(b, u) asks for the programs that frame draws them with, as
   // svCarryRegions picks them (GLR.carryProgsState, nothing drawn; asking starts those not started): below full opacity

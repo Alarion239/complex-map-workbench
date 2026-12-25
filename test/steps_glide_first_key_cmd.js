@@ -13,6 +13,14 @@
 //   (control: the key does not change from press to press).
 // The first glide's other new keys (any program's) and each press's copy wait (test/lib/gpu_probe.js's blocking calls)
 // are recorded, not judged: the general first-seen warm is #3558's.
+// Inside regions (steps_opacity_cmd.js's scene, the colour plane z), at rest on plane z until its jobs are done, Play to its
+// landing on plane w1 (#3624): the landing's frame keeps the colour inside the regions (svMask: the regions' fills into the
+// alpha alone, then the paper's graph paper and the carried colour into the colour alone), in write masks no frame at rest on
+// plane z draws those programs in. The warm job of the plane Play lands on draws its frame so (svRestWarmDraw):
+// - the regions' fills are drawn into the default framebuffer's alpha alone by the inverse pass (control);
+// - the Play, its landing included, draws in no key the load and the rest did not (red on a build whose warm job draws the
+//   landing's frame unmasked: the fills' program in mask 0001, the graph paper and the carried colour in mask 1110), but
+//   for the keys listed in KNOWN, each with its issue, returned in noCheck.
 // GLR.warmColorPlot, at rest on Douady–Hubbard's plane z, with state of the test's own set (a program, a vertex array,
 // blending off with the frames' function, ONE, ONE_MINUS_SRC_ALPHA, and other equations, textures on units 0 and 3, a
 // read framebuffer, the alpha write off, a scissor): it draws (control), and every piece of that state reads the same
@@ -21,7 +29,7 @@
 // on plane z: some link is pending at rest (control), the colour plots' warm draw is made (control), and no
 // GLR.warmColorPlot call is made while a link is pending: ready's links go first (#3065's one idle queue).
 // A command file for a CDP daemon (test/cdp_kit README). Prints {pass, fails, info}.
-const fails = [], info = {};
+const fails = [], info = {}, noCheck = [];
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const { hold, wordsOff, UNHELD } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
@@ -33,6 +41,14 @@ const { installLateLinks } = process.mainModule.require(path.join(DIR, '..', 'li
 const DH = { v3: true, v4: true, v5: true, v6: true, nextId: 50, focus: 0, srcView: { cx: 0, cy: 0, s: 90 },
   shapes: [{ id: 'd1', kind: 'disc', c: [0.4, 0.2], r: 0.8, ci: 0, visible: true }],
   steps: [{ on: true, type: 'dh', params: { N: 64 } }] };
+// (steps_opacity_cmd.js's scene: z^3, a disc about 0 and a small disc about 1.4)
+const OPACITY = { v3: true, v4: true, v5: true, v6: true, nextId: 50, focus: 0, srcView: { cx: 0, cy: 0, s: 80 },
+  shapes: [{ id: 's2', kind: 'disc', c: [0, 0], r: 1, ci: 0, visible: true }, { id: 's3', kind: 'disc', c: [1.4, 0], r: 0.3, ci: 1, visible: true }],
+  steps: [{ on: true, type: 'pown', params: { n: 3 } }] };
+// (the keys known to be first drawn in that Play, by the function that drew them: the glide's half-resolution upsample, #3603)
+const KNOWN = /^upDraw /;
+// (the keys drawInverse drew into the default framebuffer's alpha alone, as Inside regions' mask draws the regions' fills)
+const FILLS = "window.__firstKeys.first.filter((e) => e.by === 'drawInverse' && /\\|default\\|.*\\|cm0001\\|/.test(e.k)).map((e) => e.phase)";
 const goOk = async (url) => { if (!(await go(url))) throw new Error('no load event for ' + url); };
 const keys = await send('Page.addScriptToEvaluateOnNewDocument', { source: firstKeysSource });
 // (the page opened on a saved state, at rest on plane z of the scope and surface asked for until its jobs are done and the
@@ -149,6 +165,22 @@ try {
     ok(`${run}: the glide arrives on plane w1 (control)`, g.ok, k);
     ok(`${run}: the first glide draws the colour plot in no key the load and the rest did not`, k.keys.plot.length === 0, k);
   }
+  // ---- Inside regions: Play from plane z to its landing on plane w1
+  {
+    await open(OPACITY, 'fkin', 'in');
+    await ev('__cmwSteps({ T: 0 }), 1');
+    const r = await rested();
+    await ev("window.__firstKeys.phase = 'play', __cmwSteps({ play: true }), 1");
+    const g = await settled({ max: 120000, until: '!__cmwSteps().moving && __cmwSvX() === 1 && __cmwSteps().stage === 1' });
+    await ev("window.__firstKeys.phase = 'landed', 1");
+    const k = info['Inside regions'] = { rested: r.ok, arrived: g.ok, scope: await ev('__cmwSteps().scope'), keys: (await fresh('play')).all,
+      fills: await ev(FILLS) };
+    ok('Inside regions: plane z rests with its jobs done, in Inside regions, and the Play lands on plane w1 (control)', r.ok && g.ok && k.scope === 'in', k);
+    ok('Inside regions: the regions\' fills are drawn into the alpha alone by the inverse pass (control)', k.fills.length > 0, k);
+    const known = k.keys.filter((x) => KNOWN.test(x)), judged = k.keys.filter((x) => !KNOWN.test(x));
+    if (known.length) noCheck.push(`Inside regions: the Play's first draws of the half-resolution upsample, not judged (#3603): ${known.join(', ')}`);
+    ok('Inside regions: the Play to plane w1 draws in no key the load and the rest did not', judged.length === 0, Object.assign({ judged }, k));
+  }
   // ---- Douady–Hubbard with links landing late: no warm draw while a link is pending
   {
     // (each GLR.warmColorPlot call with the links pending then, and the most links pending at any 50 ms of the rest)
@@ -186,4 +218,4 @@ try {
   }
 } finally { await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: keys.identifier }); }
 
-return { pass: fails.length === 0, fails, info };
+return { pass: fails.length === 0, fails, noCheck, info };
