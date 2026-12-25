@@ -104,7 +104,8 @@ const SC = {
   // (#3514's scene, steps_glide_sector_alone's third: ∛z then exp, a disc of plane 2, its glides Inside regions as cbexpin)
   cbexp: { shapes: [{ id: 's2', kind: 'disc', c: [1, 0.5], r: 0.4, stage: 2 }], steps: [{ type: 'root', params: { n: 3, cut: 180, k: 0 }, on: true }, { type: 'exp', params: {}, on: true }], srcView: { cx: 0, cy: 0, s: 240 } },
   // (steps_glide_sector_alone's fourth and second: √z then exp, the disc of cbexp, and ∛z then sin, a disc at
-  // 0.5 + 0.3i; their glides Inside regions as sqexpin and cbsinin)
+  // 0.5 + 0.3i; their glides Inside regions as sqexpin and cbsinin, and the latter's Everywhere as cbsinall, the glide
+  // ratchet's: its first frames walk sin's far members, #3952)
   sqexp: { shapes: [{ id: 's2', kind: 'disc', c: [1, 0.5], r: 0.4, stage: 2 }], steps: [{ type: 'root', params: { n: 2, cut: 180, k: 0 }, on: true }, { type: 'exp', params: {}, on: true }], srcView: { cx: 0, cy: 0, s: 240 } },
   cbsin: { shapes: [{ id: 's2', kind: 'disc', c: [0.5, 0.3], r: 0.4, stage: 2 }], steps: [{ type: 'root', params: { n: 3, cut: 180, k: 0 }, on: true }, { type: 'sin', params: {}, on: true }], srcView: { cx: 0, cy: 0, s: 240 } },
   spanlog: { shapes: [], steps: [{ type: 'root', params: { n: 2, cut: 180 }, on: true }, { type: 'log', params: { cut: 180, k: 0 }, on: true }], srcView: { cx: 0, cy: 0, s: 75 } },
@@ -124,7 +125,7 @@ const RUNS = {
   defin: ['def', 'plane', 'in'], land: ['def', 'land', 'all'], polyland: ['poly', 'land', 'all'],
   gamma: ['gamma', 'plane', 'all'], gammad: ['gammad', 'plane', 'in'], zeta: ['zeta', 'plane', 'all'], zeta4: ['zeta4', 'plane', 'all'], dh: ['dh', 'plane', 'all'],
   rat12: ['rat12', 'plane', 'all'], rat16: ['rat16', 'plane', 'all'], rat3: ['rat3', 'plane', 'all'], rat4: ['rat4', 'plane', 'all'],
-  cbexpin: ['cbexp', 'plane', 'in'], sqexpin: ['sqexp', 'plane', 'in'], cbsinin: ['cbsin', 'plane', 'in'], spanland: ['span', 'land', 'all'], spanlogland: ['spanlog', 'land', 'all'],
+  cbexpin: ['cbexp', 'plane', 'in'], sqexpin: ['sqexp', 'plane', 'in'], cbsinin: ['cbsin', 'plane', 'in'], cbsinall: ['cbsin', 'plane', 'all'], spanland: ['span', 'land', 'all'], spanlogland: ['spanlog', 'land', 'all'],
 };
 const stateOf = (run) => { const k = RUNS[run][0]; return PERF_SCENE[k] ? sceneState(PERF_SCENE[k]) : Object.assign({}, BASE, SC[k]); };
 
