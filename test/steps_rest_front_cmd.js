@@ -93,14 +93,14 @@ const DPR2_TIP_MAX = 11650;        // dpr 2, the tip box's device px off exact, 
 const DPR2_PANE_MAX = 251000;      // dpr 2, the pane's device px off exact, at most (228,096 measured + 10 %; #3592 lowers it)
 const MESH_WAIT = 240000;          // ms for the pre-mapped meshes, and the deeper one, to land
 // (the fade's length, its first step to its end, at most: frame-like ms, the largest of the quiet runs + 75 ms, rounded
-// down to 5 ms; FADE_END_RUNS: the runs on llvmpipe, Vulkan 1.4.318, 4-core Xeon, 25 Dec 2026, #3631)
-const FADE_END_RUNS = [212.4, 215.1, 204.9, 215.1];
+// down to 5 ms; FADE_END_RUNS: all 7 runs that measured it, on llvmpipe, Vulkan 1.4.318, 4-core Xeon, 25 Dec 2026, #3631)
+const FADE_END_RUNS = [212.4, 215.1, 204.9, 215.1, 218.2, 202.3, 211.4];
 const FADE_END_MAX = Math.floor((Math.max(...FADE_END_RUNS) + 75) / 5) * 5;
 // (the 1-min load average under which the fade's length is judged, and the wait for it: ci/perf_busy.js's)
 const os = process.mainModule.require('os'), BUSY = process.mainModule.require(path.join(DIR, '..', '..', 'ci', 'perf_busy.js'));
 const LOAD_MAX = BUSY.defaultLoadMax(os.cpus().length), QUIET_MS = 60000;
 const quietLoad = async () => (await BUSY.quietWait({ limit: LOAD_MAX, maxWaitMs: QUIET_MS, pollMs: 1000, sleep, log: () => {} })).after;
-const DRAWN_BY_EV = "(() => { try { const g = GLR.gl, x = g && g.getExtension('WEBGL_debug_renderer_info'); return x ? g.getParameter(x.UNMASKED_RENDERER_WEBGL) : null; } catch (e) { return null; } })()";
+const { rendererSource } = process.mainModule.require(path.join(DIR, '..', 'lib', 'gpu_probe.js'));
 // (the SphereMesh state when a wait for MESHED ends without it: the guard's ended meshes, the jobs and wants, the entries)
 const SM_DIAG = `(() => { const q = __cmwSphere(); return { ended: __cmwDeep().ended.map((x) => ({ end: x.end, n: x.n, gpu: x.gpu })), preBytes: q.preBytes, running: q.running, kick: q.kick, jobs: q.jobs.map((j) => [j.slot, j.key.includes('*|'), j.slices]), want: q.want.map(([s]) => s), entries: q.entries.map((e) => [e.slot, e.deep, e.partial, e.gpu, e.n]), stage: __cmwSteps().stage, fixed: __cmwSvFixed() }; })()`;
 const STEPS = [{ type: 'pown', params: { n: 3 }, on: true }, { type: 'cos', params: {}, on: true }];
@@ -249,7 +249,7 @@ await view(1200, 800, false, false);
   // (the fade: the pictures recorded from the deeper mesh's publication, the fade's record, and a frame's ms at rest
   // once it is over, reported beside the fade's own steps, which draw no frame of the pane)
   const fade = info.fade = Object.assign(await ev(FADE_READ), { rec: ((await ev('__cmwDeep()')).fade || {}) });
-  const load1 = BUSY.sectionLoad(), drawnBy = await ev(DRAWN_BY_EV);
+  const load1 = BUSY.sectionLoad(), drawnBy = ((await ev(rendererSource)) || {}).renderer || null;
   fade.frameMs = (await ev('__cmwTime(3)')).left;
   const al = (fade.rec.last && fade.rec.last.alphas) || [];
   ok('the swap\'s fade: the pane shows pictures between the first mesh\'s and the deeper one\'s, and its last is the deeper one\'s, byte for byte', swapped.ok && fade.between >= 1 && fade.last, fade);
