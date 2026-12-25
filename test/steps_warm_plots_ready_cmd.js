@@ -1,28 +1,37 @@
-// The colour plots' warm draw at rest (svWarmPlots, GLR.warmColorPlot) is first-press work made after the page's first
-// ready, and never ahead of a press that waits behind the gate (#3628): on a first visit's load it would take the main
-// thread for a third of a second between load and ready (lavapipe), and ahead of a waiting press it would only put off
-// that press's glide, which links and draws its own. On the default page opened fresh in the steps view, every
+// The colour plots' warm draw at rest (svWarmPlots, GLR.warmColorPlot, #3628): with no press waiting it is first-press work
+// made after the page's first ready (on a first visit's load it would take the main thread between load and ready); a
+// press waiting behind the gate when all else is ready has it drawn at once, and its glide starts only once its fence
+// has passed, so the pipeline's build waits under the gate's ring, not in the glide's first frame (#3558's rule: no
+// pipeline is first built in a frame the user waits on). On the default page opened fresh in the steps view, every
 // GLR.warmColorPlot call recorded from the page's first script ([ms, a press waiting behind the gate, the gauge's
-// reading]), and the gauge held (__cmwSteps({ holdJobs: true }), from the moment the hooks are up) until the links have
-// landed and QUIET_MS have passed with none pending (or until a warm draw is made):
+// reading]), each draw's pipeline key with the phase it was first drawn in (test/lib/first_keys.js: 'glide' from the
+// moment the press's play starts, read off the Play button's change, until it ends), and the gauge held
+// (__cmwSteps({ holdJobs: true }), from the moment the hooks are up) until the links have landed and QUIET_MS have
+// passed with none pending (or until a warm draw is made):
 // - Play pressed before ready: while the press waits (control: it still waits, and no link is pending), no warm draw is
-//   made; once the gauge is let go the press's glide moves with no warm draw made between the let-go and its first moved
-//   frame; at rest where the play ends, the warm draw is made (__cmwSvWarmPlots().done), every call after that frame made
-//   with no press waiting;
+//   made; once the gauge is let go, the warm draw is made and its fence passes (the GLR.gpuDone that follows it) after the let-go
+//   and before the play starts; no colour plot key (colorPass's) is first drawn while the play runs; at rest where the
+//   play ends, the warm draw is made (__cmwSvWarmPlots().done), every call after the glide's first moved frame made with
+//   no press waiting;
 // - no press: no warm draw is made before ready; let go, the gauge reads ready with the warm draw not yet made (ready
 //   does not wait for it), and the warm draw is then made (control: the default page has a coloured plane to warm),
-//   every call after that first ready reading.
-// A press after ready finds the warm draw made where the page has rested past it: test/steps_glide_first_key_cmd.js.
+//   every call after that first ready reading;
+// - Play pressed at the gauge's first ready reading, the warm draw not made yet (control; a page where the idle warm
+//   draw came first is opened again, up to TRIES times): the warm draw is made and its fence passes before the play
+//   starts, and no colour plot key is first drawn while the play runs.
+// A press after the warm draw at rest: test/steps_glide_first_key_cmd.js.
 // A command file for a CDP daemon (test/cdp_kit README). Prints {pass, fails, info}.
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
+const { firstKeysSource } = process.mainModule.require(path.join(DIR, '..', 'lib', 'first_keys.js'));
+const TRIES = 3;
 // (the quiet wait: ms with no link pending, past the warm draws' idle window, SV_WARM_IDLE_MS, and an idle callback's)
 const QUIET_MS = 6000;
 // (from the page's first script: each GLR.warmColorPlot call in __wp, and when a link was last pending, __busyAt)
 const REC = `(() => {
-  window.__wp = []; window.__busyAt = performance.now();
-  let glr;
+  window.__wp = []; window.__wpFence = []; window.__busyAt = performance.now();
+  let glr, warmed = false;
   const wrap = (G) => {
     if (!G || G.__wpWrap || !G.warmColorPlot) return G;
     const w = G.warmColorPlot;
@@ -30,7 +39,15 @@ const REC = `(() => {
       let q = null;
       try { q = __cmwSteps(); } catch (e) { q = null; }
       window.__wp.push([Math.round(performance.now()), q ? q.gating : null, q ? q.ready.ready : null]);
+      warmed = true;
       return w.apply(this, arguments);
+    };
+    // (the fence the warm draw's maker asks for next, GLR.gpuDone's: when it passed, in __wpFence)
+    const gd = G.gpuDone;
+    G.gpuDone = function () {
+      const p = gd.apply(this, arguments);
+      if (warmed) { warmed = false; p.then(() => window.__wpFence.push(Math.round(performance.now()))); }
+      return p;
     };
     G.__wpWrap = true;
     setInterval(() => { if (G.pendingLinks > 0) window.__busyAt = performance.now(); }, 50);
@@ -40,6 +57,20 @@ const REC = `(() => {
 })()`;
 const UP = 'typeof __cmwSteps === "function" && typeof __cmwSvWarmPlots === "function" && !!window.GLR && GLR.ok && __cmwSteps().on';
 const QUIET = `(__wp.length > 0 || (GLR.pendingLinks === 0 && performance.now() - __busyAt > ${QUIET_MS}))`;
+// (from the press on: 'glide' from the play's start (__startAt) to its end)
+const WATCH = `(() => {
+  const btn = document.querySelector('.sv-play');
+  window.__startAt = null;
+  new MutationObserver((_, o) => {
+    const q = __cmwSteps();
+    if (window.__startAt == null && q.play !== null) {
+      window.__startAt = Math.round(performance.now()); __firstKeys.phase = 'glide';
+    } else if (window.__startAt != null && q.play === null) { __firstKeys.phase = 'after'; o.disconnect(); }
+  }).observe(btn, { attributes: true, childList: true, subtree: true });
+  return 1;
+})()`;
+// (the colour plot keys first drawn while the play ran)
+const GLIDE_PLOT_KEYS = "__firstKeys.first.filter((e) => e.phase === 'glide' && /^colorPass/.test(e.by)).map((e) => e.by + ' ' + e.k)";
 const goOk = async (url) => { if (!(await go(url))) throw new Error('no load event for ' + url); };
 // (the default page opened fresh, the gauge held from the moment the hooks are up, then press(): the wait for the
 // links to land and stay quiet, or for a warm draw)
@@ -50,11 +81,12 @@ const open = async (tag, press) => {
   }
   const up = await settled({ max: 60000, only: true, until: UP });
   if (!up.ok) throw new Error('the page hooks are not up: ' + JSON.stringify(up));
-  await ev(`__cmwSteps({ holdJobs: true }), ${press ? '__cmwSteps({ play: true }), ' : ''}1`);
+  await ev(`__cmwSteps({ holdJobs: true }), ${press ? `${WATCH}, __cmwSteps({ play: true }), ` : ''}1`);
   const q = await settled({ max: 180000, only: true, until: QUIET });
   return Object.assign({ quiet: q.ok }, await ev(`({ wp: __wp.slice(), gating: __cmwSteps().gating, ready: __cmwSteps().ready.ready,
     pending: GLR.pendingLinks, done: __cmwSvWarmPlots().done, x: __cmwSvX() })`));
 };
+const keys = await send('Page.addScriptToEvaluateOnNewDocument', { source: firstKeysSource });
 try {
   await view(1440, 900, false, false);
   // ---- Play pressed before ready
@@ -70,12 +102,13 @@ try {
       return 1;
     })()`);
     const m = await settled({ max: 120000, only: true, until: 'window.__mv != null' });
-    const g = a.glide = Object.assign({ moved: m.ok }, await ev('({ rel: Math.round(__rel), mv: Math.round(__mv), wp: __wp.slice() })'));
+    const g = a.glide = Object.assign({ moved: m.ok }, await ev('({ rel: Math.round(__rel), mv: Math.round(__mv), start: __startAt, fence: __wpFence.slice(), wp: __wp.slice() })'));
     ok('press before ready: let go, the press\'s glide moves (control)', g.moved, g);
-    ok('press before ready: no warm draw is made between the let-go and the glide\'s first moved frame',
-      g.moved && g.wp.filter((c) => c[0] >= g.rel && c[0] <= g.mv).length === 0, g);
+    ok('press before ready: let go, the warm draw is made and its fence passes before the play starts',
+      g.moved && g.start != null && g.wp.some((c) => c[0] >= g.rel && c[0] <= g.start) && g.fence.some((t) => t >= g.rel && t <= g.start) && g.start <= g.mv, g);
     const r = await settled({ max: 180000, only: true, until: '__cmwSteps().play === null && !__cmwSteps().moving && __cmwSvWarmPlots().done' });
-    const e = a.end = Object.assign({ rested: r.ok }, await ev('({ x: __cmwSvX(), wp: __wp.slice() })'));
+    const e = a.end = Object.assign({ rested: r.ok }, await ev(`({ x: __cmwSvX(), wp: __wp.slice(), keys: ${GLIDE_PLOT_KEYS} })`));
+    ok('press before ready: no colour plot key is first drawn while the play runs', e.rested && e.keys.length === 0, e.keys);
     ok('press before ready: at rest where the play ends, the warm draw is made, with no press waiting',
       e.rested && e.x > 0 && e.wp.filter((c) => c[0] > g.mv).every((c) => c[1] === false), e);
   }
@@ -98,6 +131,38 @@ try {
     ok('no press: every warm draw is made after the gauge\'s first ready reading, none with a press waiting',
       !!c.rd && c.wp.every((x) => x[0] >= c.rd[0] && x[1] === false), c);
   }
-} catch (e) { fails.push({ name: 'the suite ran to its end', got: String(e && e.stack || e) }); }
+  // ---- Play pressed at the gauge's first ready reading
+  {
+    const tries = info.atReady = [];
+    let c = null;
+    for (let i = 0; i < TRIES && !(c && c.pressedEarly); i++) {
+      await open('wpr', false);
+      await ev(`(() => {
+        window.__pr = null;
+        const f = () => {
+          if (!__cmwSteps().ready.ready) { setTimeout(f, 5); return; }
+          window.__pr = [Math.round(performance.now()), __cmwSvWarmPlots().done];
+          if (!window.__pr[1]) { ${WATCH}; __cmwSteps({ play: true }); }
+        };
+        __cmwSteps({ holdJobs: false }); f();
+        return 1;
+      })()`);
+      const pr = await settled({ max: 120000, only: true, until: 'window.__pr != null' });
+      c = Object.assign({ ready: pr.ok }, await ev('({ pr: __pr })'));
+      c.pressedEarly = c.ready && !!c.pr && c.pr[1] === false;
+      tries.push(c);
+    }
+    ok('press at ready: Play is pressed at the first ready reading with the warm draw not yet made (control)', c.pressedEarly, tries);
+    if (c.pressedEarly) {
+      const r = await settled({ max: 180000, only: true, until: '__startAt != null && __cmwSteps().play === null && !__cmwSteps().moving' });
+      const d = c.play = Object.assign({ ended: r.ok }, await ev(`({ start: __startAt, fence: __wpFence.slice(), wp: __wp.slice(), keys: ${GLIDE_PLOT_KEYS} })`));
+      ok('press at ready: the warm draw is made and its fence passes before the play starts',
+        d.start != null && d.wp.some((x) => x[0] >= c.pr[0] && x[0] <= d.start) && d.fence.some((t) => t >= c.pr[0] && t <= d.start), d);
+      ok('press at ready: no colour plot key is first drawn while the play runs', d.ended && d.keys.length === 0, d.keys);
+    }
+  }
+} catch (e) { fails.push({ name: 'the suite ran to its end', got: String(e && e.stack || e) }); } finally {
+  await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: keys.identifier });
+}
 
 return { pass: fails.length === 0, fails, info };
