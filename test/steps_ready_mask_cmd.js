@@ -79,8 +79,8 @@ const quietLoad = async () => {
   const q = await BUSY.quietWait({ limit: LOAD_MAX, maxWaitMs: QUIET_MS, pollMs: 1000, sleep, log: () => {} });
   return +q.after.toFixed(2);
 };
-// (the largest 1-min load since quietLoad returned, ci/perf_busy.js's sectionLoad, where it has one; else the load now)
-const sectionLoad = () => +(BUSY.sectionLoad ? BUSY.sectionLoad() : os.loadavg()[0]).toFixed(2);
+// (the largest 1-min load since quietLoad returned: ci/perf_busy.js's sectionLoad)
+const sectionLoad = () => +BUSY.sectionLoad().toFixed(2);
 const VIEW_W = 1440, VIEW_H = 900, LOAD_MS = 30000, READY_MS = 60000, SAVE_MS = 20000, PLAY_MS = 120000;
 // (the watch after the first ready: the warm-up's queue ended (invWarm) 1.5-3.2 s after the first ready on the five
 // pages measured (llvmpipe, #3937), and the reopens it caused came within it; HOLD_MS is three times the longest. The
