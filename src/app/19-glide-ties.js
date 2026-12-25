@@ -122,14 +122,21 @@
     if (lastInputT > f.at || svMoving() || svStage() !== f.a || svRestLayerKey(f.a) !== f.key || c.width !== f.nu.width || c.height !== f.nu.height) {
       svRestFade = null; requestRender('L'); return;
     }
-    const t = f.t = Math.min(1, f.t + Math.max(0, Math.min(SV_REST_FADE_STEP_MS, now - f.prev)) / SV_REST_FADE_MS), ctx = paneL.ctx;
-    f.prev = Math.max(f.prev, now);
-    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.drawImage(f.nu, 0, 0);
-    if (t < 1) { ctx.globalAlpha = 1 - t; ctx.drawImage(f.old, 0, 0); }
-    ctx.restore();
+    const t = svFadeStep(f, now, SV_REST_FADE_MS);
     f.fade.old.push(+(1 - t).toFixed(3));
     if (t < 1) requestAnimationFrame((n) => svRestFadeTick(f, n));
     else { f.fade.end = now; svRestFade = null; }
+  }
+  // a step of crossfade f on the page's pane, at the animation frame's time now (ms) -> f.t: f.t (0 to 1) goes on by the
+  // ms since f.prev, at most SV_REST_FADE_STEP_MS of them, over ms, so a slow frame does not jump; frame f.nu is drawn,
+  // and f.old over it at alpha 1 - f.t while f.t < 1 (f.nu and f.old: copies of the pane, its size in device pixels).
+  // svRestFadeTick's, and the deeper mesh's swap's (smDeepFadeTick)
+  function svFadeStep(f, now, ms) {
+    const t = f.t = Math.min(1, f.t + Math.max(0, Math.min(SV_REST_FADE_STEP_MS, now - f.prev)) / ms);
+    f.prev = Math.max(f.prev, now);
+    svFadeOver(paneL, f.nu, 1);
+    if (t < 1) svFadeOver(paneL, f.old, 1 - t);
+    return t;
   }
   // the layer of plane a's regions of later planes as the glide into a draws it at its end (svStagedLayer at u = 1), into
   // the frame gl -> svStagedLayer's answer. The shape records are packed with the later planes' regions first, as the

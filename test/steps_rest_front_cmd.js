@@ -19,6 +19,15 @@
 //   the frame with the first mesh, then the frame once the deeper one has published: every pixel that changes lies in the
 //   footprint of the triangles the two meshes do not share (their published triangles, rasterised, dilated by 1 px), and
 //   the triangles the first mesh drew that the deeper one does not are its leaves at the budget's expiry (reported);
+// - the swap's fade (02-sm-deep.js, SM_DEEP_FADE_MS), read in the swap's leg from the pane's pictures at each animation
+//   frame once the deeper mesh has published (FADE_REC): the pictures between the first mesh's and the deeper one's
+//   exist; each one's distance from the deeper one's is under the one before it, channel by channel; the last is the
+//   deeper one's, byte for byte; outside the footprint above (dilated by 1 px) every picture is the deeper one's, byte
+//   for byte; the fade's alphas fall from 1 to 0 through values between, over at least SM_DEEP_FADE_MS, uncut;
+// - the swap's fade, off: under prefers-reduced-motion, and with its switch off (__cmwDeep({ fade: false })), the
+//   swap takes one frame: every picture once the deeper mesh has published is the first mesh's or the deeper one's,
+//   the deeper one's among them (the control: the two differ), no fade is recorded, and the deeper one's is the
+//   fade's last picture, byte for byte (their hashes);
 // - motion: after a glide to plane 1 and back (the page's first, unmeasured), with the deeper job held and running, a
 //   glide to plane 1 cancels it before its first frame, and the deeper mesh never publishes after the glide starts; the
 //   glide's first frame comes within FIRST_SLACK of the control's (the same glide from plane 2 once the deeper mesh has
@@ -141,6 +150,31 @@ const rankTally = async () => {
 const meshes = () => ev(`__cmwSphere().entries.filter((e) => /^__sv(All|Ring)\\|/.test(e.slot)).map((e) => ({ slot: e.slot, deep: !!e.deep, partial: e.partial, end: e.end, n: e.n, work: e.work, nodes: e.nodes, ms: e.ms, slices: e.slices, maxSlice: e.maxSlice, over: e.over, peak: e.peak, bytes: e.bytes, gpu: e.gpu, settleMs: e.settleMs }))`);
 // (the left pane's pixels, kept under k in the page; and the pixels apart between two kept reads, those outside mask m)
 const keep = (k) => ev(`(() => { const c = document.getElementById('canvasL'), s = document.createElement('canvas'); s.width = c.width; s.height = c.height; const g = s.getContext('2d', { willReadFrequently: true }); g.drawImage(c, 0, 0); (window.__pk = window.__pk || {})['${k}'] = g.getImageData(0, 0, s.width, s.height).data; return [s.width, s.height]; })()`);
+// (the pane's picture at each animation frame once the deeper mesh has published, at most FADE_SHOTS of them, kept in
+// the page as canvases until FADE_READ reads them)
+const FADE_SHOTS = 60;
+const FADE_REC = `(() => { const c = document.getElementById('canvasL'), R = window.__fr = { on: true, shots: [] };
+  const tick = () => { if (!R.on) return; if (R.shots.length < ${FADE_SHOTS} && window.__deep.data.some((x) => x.deep)) { const s = document.createElement('canvas'); s.width = c.width; s.height = c.height; s.getContext('2d').drawImage(c, 0, 0); R.shots.push({ t: performance.now(), s }); } requestAnimationFrame(tick); };
+  requestAnimationFrame(tick); return 1; })()`;
+// (the recorded pictures against the kept reads A (the first mesh's) and B (the deeper one's), and F (the footprint,
+// where kept): seq, the pictures in turn from the first one that is not A's, each kept once; between, those that are
+// neither A's nor B's; last, whether the last is B's; rise, the pixels' channels whose distance from B grows from one
+// picture to the next; outF, the most pixels of a picture outside F that are not B's; outAB, the most outside the
+// pixels A and B differ in; hash, B's (FNV-1a))
+const FADE_READ = `(() => { const R = window.__fr, P = window.__pk, A = P.A, B = P.B, F = P.F || null; R.on = false;
+  const same = (X, Y) => { if (X.length !== Y.length) return false; for (let i = 0; i < X.length; i++) if (X[i] !== Y[i]) return false; return true; };
+  const seq = [];
+  for (const x of R.shots) { const d = x.s.getContext('2d').getImageData(0, 0, x.s.width, x.s.height).data; if (!seq.length && same(d, A)) continue; if (seq.length && same(d, seq[seq.length - 1].d)) continue; seq.push({ t: x.t, d }); }
+  let rise = 0, outF = 0, outAB = 0, abDiff = 0;
+  for (let p = 0; p < A.length; p += 4) if (A[p] !== B[p] || A[p + 1] !== B[p + 1] || A[p + 2] !== B[p + 2] || A[p + 3] !== B[p + 3]) abDiff++;
+  seq.forEach((s, i) => { let f = 0, ab = 0; const D = s.d;
+    for (let p = 0; p < D.length; p += 4) { const off = D[p] !== B[p] || D[p + 1] !== B[p + 1] || D[p + 2] !== B[p + 2] || D[p + 3] !== B[p + 3]; if (!off) continue;
+      if (F && !F[p >> 2]) f++; if (A[p] === B[p] && A[p + 1] === B[p + 1] && A[p + 2] === B[p + 2] && A[p + 3] === B[p + 3]) ab++; }
+    outF = Math.max(outF, f); outAB = Math.max(outAB, ab);
+    if (i) { const Q = seq[i - 1].d; for (let p = 0; p < D.length; p++) if (Math.abs(D[p] - B[p]) > Math.abs(Q[p] - B[p])) rise++; } });
+  let hash = 0x811c9dc5; for (let i = 0; i < B.length; i++) hash = Math.imul(hash ^ B[i], 0x01000193) >>> 0;
+  const between = seq.filter((s) => !same(s.d, A) && !same(s.d, B)).length, last = !!seq.length && same(seq[seq.length - 1].d, B);
+  return { shots: R.shots.length, seq: seq.length, between, last, rise, outF, outAB, abDiff, foot: !!F, hash, at: seq.map((s) => +(s.t - seq[0].t).toFixed(1)) }; })()`;
 
 // ---- rank, the deeper mesh, once (desk) ----
 await view(1200, 800, false, false);
@@ -169,6 +203,7 @@ await view(1200, 800, false, false);
   const held = await settled({ max: MESH_WAIT, until: `(() => { const q = __cmwSphere(); return q.entries.some((e) => e.slot.startsWith('__svAll|') && !e.deep) && q.entries.some((e) => e.slot.startsWith('__svRing|')) && !!${DEEP_JOB} && window.__deep.held > 0; })() && ${DRAWN}` });
   const size = await keep('A');
   info.base = await meshes();
+  await ev(`__cmwDeep({ reset: true }); ${FADE_REC}`);
   await ev('window.__deep.hold = false; 1');
   const swapped = await settled({ max: MESH_WAIT, until: `${MESHED} && ${DRAWN}` });
   await keep('B');
@@ -183,12 +218,21 @@ await view(1200, 800, false, false);
     fill(A.d, kb, 0); fill(B.d, ka, 1);
     const mask = g.getImageData(0, 0, W, H).data, inF = new Uint8Array(W * H);
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (mask[4 * (y * W + x) + 3] > 0) for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const X = x + i, Y = y + j; if (X >= 0 && Y >= 0 && X < W && Y < H) inF[Y * W + X] = 1; }
+    window.__pk.F = inF;
     const PA = window.__pk.A, PB = window.__pk.B; let diff = 0, out = 0, foot = 0; const ex = [];
     for (let p = 0; p < W * H; p++) { if (inF[p]) foot++; let d = 0; for (let ch = 0; ch < 4; ch++) d = Math.max(d, Math.abs(PA[4 * p + ch] - PB[4 * p + ch])); if (!d) continue; diff++; if (!inF[p]) { out++; if (ex.length < 4) ex.push([p % W, Math.floor(p / W), d]); } }
     return { trisA: A.d.n, trisB: B.d.n, onlyA, onlyB, foot, diff, out, ex }; })()`);
   info.swap = Object.assign({ held: held.ok, swapped: swapped.ok, size }, r);
   ok('the swap: the frame with the first mesh is read while the deeper job is held, then the frame once the deeper mesh has published', held.ok && swapped.ok && !!r, info.swap);
   ok('the swap changes pixels, all of them inside the footprint of the triangles the two meshes do not share (dilated by 1 px)', !!r && r.diff > 0 && r.out === 0, info.swap);
+  // (the fade: the pictures recorded from the deeper mesh's publication, the fade's record, and a frame's ms at rest
+  // once it is over, reported beside the fade's own steps, which draw no frame of the pane)
+  const fade = info.fade = Object.assign(await ev(FADE_READ), { rec: ((await ev('__cmwDeep()')).fade || {}), frameMs: (await ev('__cmwTime(3)')).left });
+  const al = (fade.rec.last && fade.rec.last.alphas) || [];
+  ok('the swap\'s fade: the pane shows pictures between the first mesh\'s and the deeper one\'s, and its last is the deeper one\'s, byte for byte', swapped.ok && fade.between >= 1 && fade.last, fade);
+  ok('the swap\'s fade: each picture is nearer the deeper mesh\'s than the one before it, channel by channel', fade.seq >= 2 && fade.rise === 0, fade);
+  ok('the swap\'s fade: outside the footprint (dilated by 1 px) every picture is the deeper mesh\'s, byte for byte', fade.foot && fade.seq >= 1 && fade.outF === 0 && fade.outAB === 0, fade);
+  ok('the swap\'s fade: its alphas fall from 1 to 0 through values between, over at least SM_DEEP_FADE_MS, and nothing cuts it', al.length >= 3 && al[0] === 1 && al[al.length - 1] === 0 && al.some((a) => a > 0 && a < 1) && al.every((a, i) => !i || a <= al[i - 1]) && fade.rec.last.end - fade.rec.last.t0 >= fade.rec.ms, fade.rec);
   const after = await meshes(), deep = after.find((e) => e.deep), ring = info.base.find((e) => e.slot.startsWith('__svRing|'));
   const baseMax = Math.max(...info.base.map((e) => e.maxSlice || 0));
   Object.assign(info.slices, { base: info.base.map((e) => [e.slot, e.maxSlice, e.over, e.slices]), baseMax });
@@ -196,6 +240,27 @@ await view(1200, 800, false, false);
   ok(`the deeper job's transient peak is at most ${PEAK_RATIO}x the ring's`, !!info.peak.ratio && info.peak.ratio <= PEAK_RATIO, info.peak);
   ok(`the deeper job's transient peak is at most ${PEAK_CAP / 1e6} MB`, !!deep && deep.peak > 0 && deep.peak <= PEAK_CAP, info.peak);
   ok(`no slice of the deeper jobs or the base jobs is over ${SLICE_CEIL} ms`, !!deep && Math.max(info.slices.deep || 0, deep.maxSlice || 0, baseMax) <= SLICE_CEIL, info.slices);
+}
+
+// ---- the swap's fade, off (desk): under reduced motion and with its switch off, the swap takes one frame ----
+{
+  info.fadeOff = {};
+  for (const [tag, set, unset] of [
+    ['reduced motion', () => send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }, { name: 'prefers-reduced-motion', value: 'reduce' }] }), () => send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] })],
+    ['the switch off', () => ev('__cmwDeep({ fade: false }); 1'), () => ev('__cmwDeep({ fade: null }); 1')]]) {
+    await park(true);
+    const held = await settled({ max: MESH_WAIT, until: `!!${DEEP_JOB} && window.__deep.held > 0 && ${DRAWN}` });
+    await keep('A');
+    await set();
+    await ev(`__cmwDeep({ reset: true }); ${FADE_REC}`);
+    await ev('window.__deep.hold = false; 1');
+    const swapped = await settled({ max: MESH_WAIT, until: `${MESHED} && ${DRAWN}` });
+    await keep('B');
+    const r = info.fadeOff[tag] = Object.assign({ held: held.ok, swapped: swapped.ok }, await ev(FADE_READ), { rec: ((await ev('__cmwDeep()')).fade || {}) });
+    await unset();
+    ok(`the swap's fade, ${tag}: the swap takes one frame (every picture is the first mesh's or the deeper one's, the deeper one's among them)`, held.ok && swapped.ok && r.abDiff > 0 && r.seq === 1 && r.between === 0 && r.last && !r.rec.last, r);
+    ok(`the swap's fade, ${tag}: the deeper mesh's picture is the fade's last, byte for byte`, !!info.fade && r.hash === info.fade.hash, { hash: r.hash, fade: info.fade && info.fade.hash });
+  }
 }
 
 // ---- motion (desk): a glide cancels the deeper job before its first frame, and it never publishes after ----
