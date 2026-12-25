@@ -23,6 +23,9 @@
 // KHR_parallel_shader_compile the frame links its programs itself); the view settles drawn by the inverse pass with no
 // note. The first frame's wait after the switch (the synchronous link's stall) is info, with the renderer and
 // whether the page has parallel compile.
+// Cayley then Γ on w1, Inside regions: with only the scope not shown's jobs queued, which wait for ready, a change that
+// makes the inverse part count programs no job asks for (the seed check turned off) queues the warm-up again, so ready
+// comes back and the queue ends.
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
@@ -192,6 +195,43 @@ for (const [from, to, forced] of [['all', 'in', false], ['in', 'all', false], ['
   if (forced) ok(`z^2 on ${tag}: the stand-in carries the note while held (control: a stand-in frame ${NOTE_MS} ms on)`, F.some((f) => f.stand && sinceStand(f) >= NOTE_MS && f.note), k);
   if (!forced) ok(`z^2 on ${tag}: the first frame after the switch, no stand-in, is drawn by the inverse pass`, !!F[0] && (F[0].stand || F[0].path === 'inverse'), k);
   ok(`z^2 on ${tag}: the view settles drawn by the inverse pass, with no note`, s.ok && !!rec && rec.path === 'inverse' && !!k.last && !k.last.note && !k.last.stand, k);
+}
+// ---- Cayley then Γ (steps_press_route's scene), Inside regions, on w1: in the first frame at rest after the first ready
+// with only the scope not shown's jobs queued (each waits for ready, svLateOk), the seed check turned off (__cmwSteps({
+// seedOff }): the glides drawn by the inverse pass), so the inverse part counts programs no job asks for; the warm-up is
+// queued again (svReady): ready reads true again and the queue ends within AGAIN_MS (they took 2.1 s and 3.4 s on llvmpipe)
+const AGAIN_MS = 30000;
+{
+  const ns = `ltcg${Date.now()}`;
+  const state = { v3: true, v4: true, v5: true, v6: true, alpha: 1, nextId: 50, focus: 0, srcView: { cx: 0, cy: 0, s: 90 }, homAll: false,
+    shapes: [{ id: 'd0', kind: 'disc', c: [0.3, 0.2], r: 0.6, ci: 0, visible: true }],
+    steps: [{ type: 'mobius', params: { a: '1', b: '-i', c: '1', d: 'i' }, on: true }, { type: 'gamma', params: {}, on: true }],
+    sv: { at: 1, scope: 'in', surf: 'plane' } };
+  await goOk(`http://localhost:${PORT}/gl-helpers.html`);
+  await ev(`localStorage.setItem('complex-map-workbench-v1:${ns}', ${JSON.stringify(JSON.stringify(state))}); 1`);
+  await goOk(`http://localhost:${PORT}/test.html?ns=${ns}&view=steps`);
+  const u = await settled({ max: LOAD_MS, until: up });
+  if (!u.ok) throw new Error('the page hooks are not up after the navigation: ' + JSON.stringify(u));
+  await ev(`__cmwSet('paths', false), 1`);
+  await ev(`(() => { const W = window.__ltr = { t: 0, back: 0, warm: 0 };
+    const go = () => { const q = __cmwSteps();
+      if (!(q.firstReady > 0 && q.ready.ready && q.x === 1 && !q.moving && q.invJobs.length > 0 && q.invJobs.every((j) => j.scope))) { requestAnimationFrame(go); return; }
+      W.t = performance.now(); W.jobs = q.invJobs.length;
+      __cmwSteps({ seedOff: true });
+      W.after = __cmwSteps().ready.parts.inverse;
+      const tick = () => { const s = __cmwSteps(), now = performance.now();
+        if (s.ready.ready && !W.back) W.back = Math.round(now - W.t);
+        if (s.invWarm && !W.warm) W.warm = Math.round(now - W.t);
+        if (!(W.back && W.warm) && now - W.t < ${AGAIN_MS}) requestAnimationFrame(tick);
+        else W.end = { inv: s.ready.parts.inverse, jobs: s.invJobs.map((j) => [j.b, j.u, j.scope || '']), gen: s.invGens.gen }; };
+      requestAnimationFrame(tick); };
+    requestAnimationFrame(go); return 1; })()`);
+  const r0 = await settled({ max: READY_MS, only: true, until: 'window.__ltr.t > 0' });
+  const r1 = r0.ok ? await settled({ max: AGAIN_MS + 10000, only: true, until: '!!window.__ltr.end' }) : { ok: false };
+  const k = info.requeue = Object.assign({ r0: r0.ok, r1: r1.ok }, await ev('window.__ltr'));
+  ok('Cayley, Γ on w1: the seed check turned off at rest after the first ready, only the scope not shown\'s jobs queued, and the inverse part short after it (control)',
+    r0.ok && k.jobs > 0 && !!k.after && k.after.done < k.after.total, k);
+  ok(`Cayley, Γ on w1: ready reads true again and the warm-up's queue ends within ${AGAIN_MS} ms`, k.back > 0 && k.warm > 0, k);
 }
 const exc = (await logs()).filter((x) => (x.t === 'EXC' || x.t === 'error' || x.t === 'log-error') && !/Failed to load resource/.test(x.m || ''));
 ok('no console errors', exc.length === 0, exc.slice(0, 4));

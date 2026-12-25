@@ -3425,8 +3425,10 @@
   // G: the steps of the glides the wait is for (svGlideSteps; a Play's first step), null for all: with G, the
   // inverse part counts those glides and the planes they land on alone (svInvList's G). Programs counted that no job
   // left asks for (the jobs were dropped when what svInvKey names changed, a program was evicted after its job, a job
-  // ran before its paths were ready, or every job left is one a press behind the gate puts off) are queued again,
-  // unless peek (a read that starts no work: the test hook's)
+  // ran before its paths were ready, or every job left is one that waits for ready, the scope not shown's (svLateOk), or one
+  // a press behind the gate puts off) are queued again, unless peek (a read that starts no work: the test hook's); a warming
+  // series-reversion table whose jobs are done is taken into use first (glideRevWarmed: the jobs left plan with it, and so
+  // does the part once it is in use), and the part is read again at the next frame
   // (test hooks: svJobsHold names what counts as unfinished: true, the three idle jobs, or a list of this gauge's part names, as __cmwSteps's
   // holdJobs says; the warm draw also while svWarmHold is set; the Play gate's message names the first part not done, svGateMissing)
   let svJobsHold = null, svWarmHold = false;
@@ -3455,7 +3457,7 @@
       let inv = { done: 0, total: 0 };
       try { inv = GLR.inverseWarmup ? svInvCount(G, M, peek) : inv; } catch (e) { svInvStates = []; }
       parts.inverse = inv;
-      if (!peek && !(parts.programs.failed > 0) && inv.done + (inv.half || 0) < inv.total && !svInvFlushing && (svInvJobs.every(svInvPutOff) || svInvWarmKey !== svInvKey())) svPrestartInv();
+      if (!peek && !(parts.programs.failed > 0) && inv.done + (inv.half || 0) < inv.total && !svInvFlushing && (svInvJobs.every((j) => j.scope || svInvPutOff(j)) || svInvWarmKey !== svInvKey()) && !glideRevWarmed()) svPrestartInv();
       done += inv.done;
       total += inv.total;
     }
