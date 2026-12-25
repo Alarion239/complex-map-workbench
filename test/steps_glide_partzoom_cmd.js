@@ -12,6 +12,7 @@
 // A command file for a CDP daemon (test/cdp_kit README). Prints {pass, fails, info}.
 const fails = [], info = {};
 const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }); };
+const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const KING_EVENT = 0.3325;
 const KING_SAME = [0, 1 / 3 + 2 ** -30, 0.5, 2 / 3, 0.9, 1];
 const KING_EYES = [0.3, 0.32, 0.325, 0.3275, 0.33, 0.3325, 0.335];
@@ -50,7 +51,7 @@ const keyed = (g, frames, lines) => (splitsOf(g) > 0
   ? madeOf(g).length > 0 && frames.every(glidesOf(madeOf(g))) : frames.every(restOf(lines)));
 // (example 15 loaded on a page, its last plane drawn, its glides' polylines made; `partzoom` keeps the part on the zoom)
 const open15 = async (partzoom) => {
-  await go(`http://localhost:8793/test.html?ns=pzoom${Date.now()}&lang=en&view=steps${partzoom ? '&partzoom' : ''}`);
+  await go(`http://localhost:${PORT}/test.html?ns=pzoom${Date.now()}&lang=en&view=steps${partzoom ? '&partzoom' : ''}`);
   await settled({ max: 60000, until: 'typeof __cmwSteps === "function" && !!window.GLR' });
   await ev("__cmwSteps({ scope: 'in' }), 1");
   await ev('__cmwExample(15), 1');
@@ -123,7 +124,7 @@ for (const d of DEVICES) {
     + 'pass by the cuts reads red', !keyed(zg, offRows, zrest), offRows.map((r) => r.map((x) => x.segs)));
   // (the shipped examples on the plain page: no glide of any splits its polylines in the pass by the cuts)
   if (d.name !== 'desk') continue;
-  await go(`http://localhost:8793/test.html?ns=pzoom${Date.now()}&lang=en&view=steps`);
+  await go(`http://localhost:${PORT}/test.html?ns=pzoom${Date.now()}&lang=en&view=steps`);
   await settled({ max: 60000, until: 'typeof __cmwSteps === "function" && !!window.GLR' });
   await ev("__cmwSteps({ scope: 'in' }), 1");
   const counts = [];
