@@ -951,8 +951,10 @@ const Funcs = (() => {
     id: 'custom', group: $t('Polynomial & custom'), label: $t('Formula'), menuTex: 'f(z)\\ \\text{(LaTeX)}',
     params: [{ key: 'expr', label: 'f(z) =', type: 'expr', def: 'z^2+\\frac{1}{z}' }, { key: 'cut', label: $t('cut angle for log, √, powers'), type: 'angle', def: 180 }],
     hasCut: 'maybe',
-    // (ast, part: a part of a recognized formula, built from its tree by buildVals; it is never recognized again)
-    build({ expr, cut, ast: given, part }) {
+    // (ast, part: a part of a recognized formula, built from its tree by buildVals; it is never recognized again.
+    // fromPart: the step is such a part written out by "Split into steps" (its params' fromPart, build), which glides as
+    // the part glides inside the formula)
+    build({ expr, cut, ast: given, part, fromPart }) {
       const ast = given || Expr.parse(expr);
       if (Expr.hasBool(ast)) throw new Error($t('A function cannot contain comparisons'));
       const vars = Expr.usesVars(ast);
@@ -993,9 +995,9 @@ const Funcs = (() => {
       try { nat = !rec && cls.dep && !P.constant && !Expr.hasSeries(ast) && !Expr.hasIter(ast) ? customNat(ast, f, cut, cls.analytic) : null; } catch (e) { nat = null; }
       // (a formula part of a recognized chain that has a branch cut plays the straight line, not the generic zoom: the zoom
       // would carry the part's cuts and branch points in from infinity across the plane mid-glide, where on the straight
-      // line they stay in place and open from zero width. Cut-free parts and whole formulas keep the zoom. The rule's one
-      // place, #3898)
-      const cutPart = part && cls.branch && !PART_ZOOM && !!nat && nat.nat.kind === 'gzoom';
+      // line they stay in place and open from zero width. A split step written from such a part glides as the part did.
+      // Cut-free parts and whole formulas keep the zoom. The rule's one place, #3898)
+      const cutPart = (part || fromPart) && cls.branch && !PART_ZOOM && !!nat && nat.nat.kind === 'gzoom';
       if (cutPart) nat = null;
       const r = /** @type {any} */ ({
         ast,
@@ -1377,6 +1379,8 @@ const Funcs = (() => {
           default: v[q.key] = raw;
         }
       }
+      // (a split step written from a formula part: its glide is the part's, the custom build's cutPart)
+      if (d.id === 'custom' && step.params.fromPart) v.fromPart = true;
       const b = finish(d, v);
       return d.id === 'custom' ? withShow(b, step.params) : b;
     } catch (e) {

@@ -373,6 +373,8 @@ const FormulaSteps = (host) => {
     // every formula part is the formula's own piece again (its TeX read back)
     for (const s of out) if (s.kept && s.src && !splitGate([{ type: 'custom', params: s.params }], s.src, cut, maps, expr)) return splitNone('R3');
     for (const s of out) delete s.src;
+    // a formula step with a branch cut keeps the part's glide (fromPart: Funcs' cutPart), also after a reload or a link
+    for (const s of out) if (s.type === 'custom' && Expr.classify(Expr.parse(s.params.expr)).branch) s.params.fromPart = 1;
     const nk = out.filter((s) => !s.kept);
     const why = nameBlock ? 'R2' : 'R3';
     if (!nk.length || (nk.length < out.length && nk.every((s) => SPLIT_MOB.has(s.type)))) return splitNone(why, { pnames: pn });
