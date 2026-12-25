@@ -25,9 +25,10 @@
 //   pass finds every sample the relief covered);
 // - the canvas has a stencil (the alpha pass finds the samples by it), and the relief draws by cover at opacity 1
 //   alone.
-// - the alpha pass's scissor is exact (x1, opacity 1): the carried frames held at each of SCISSOR_XS, the alpha pass
-//   scissored to the box's projection (info.opaqueRect, a rect inside the frame) and over the whole frame
-//   (_lw.opaqueFull), differ in 0 pixels (every channel, alpha included).
+// - the alpha pass's scissor is exact (x1, opacity 1): at each of SCISSOR_XS, the carried frame held there with the
+//   alpha pass in the box's projection (info.opaqueRect, a rect inside the frame), drawn again with the pass over the
+//   whole frame (_lw.opaqueFull), and again in the rect (the control: the same frame), differ in 0 pixels (every
+//   channel, alpha included).
 // And on the copies glide (√ then log, Im heights, 1 -> 2 at s 300, lines, paths and strokes off), the carried frame
 // held at COPY_X, where its copies fade in, drawn blended over the relief after the alpha pass: a control (the copies
 // fade, the relief draws by cover), and a translucent copy keeps its alpha: away from the box's sides the frame by
@@ -79,6 +80,17 @@ const heldAt = async (x, noClipCov, tag, clipShow = false) => {
   const still = await grab(tag);
   return still ? await ev('(() => { const c = __cmwLandCarry(); return c && { stencil: c.stencil, clipCover: c.clipCover, copies: c.copies, copyAlpha: c.copyAlpha, copyDepth: c.copyDepth, opaqueRect: c.opaqueRect || null }; })()') : null;
 };
+// the carried frame at the held place drawn again (the same place, a new frame), the alpha pass over the whole frame
+// (_lw.opaqueFull) or not, kept as tag: its carry's record, as heldAt's; apart(a, b): the pixels of the kept frames a and
+// b with any channel apart (alpha included), null when either is missing
+const again = async (full, tag) => {
+  await ev(`GLR._lw.opaqueFull = ${full}, window.__lcPrev = __cmwLandCarry(), __cmwHideStrokes(true), 1`);
+  await settled({ max: WAIT, until: `__cmwLandCarry() !== window.__lcPrev && ${UNHELD} && !__cmwLandPoleState().pending && ${DRAWN}` });
+  const still = await grab(tag);
+  await ev('GLR._lw.opaqueFull = false, 1');
+  return still ? await ev('(() => { const c = __cmwLandCarry(); return c && { opaqueRect: c.opaqueRect || null }; })()') : null;
+};
+const apart = (a, b) => ev(`(() => { const A = window.__heldPx['${a}'], B = window.__heldPx['${b}']; if (!A || !B || A.length !== B.length) return null; let n = 0; for (let i = 0; i < A.length; i += 4) if (A[i] !== B[i] || A[i + 1] !== B[i + 1] || A[i + 2] !== B[i + 2] || A[i + 3] !== B[i + 3]) n++; return n; })()`);
 // (in the page: sat(t), the pixels of the kept frame t that show surface; near(S, p), whether pixel p lies within BAND
 // px of a pixel of the other kind; far(A, B, p), whether the kept frames A and B are over EDGE_T apart at p)
 const MASK = `const sat = (t) => { const B = window.__heldPx[t], G = window.__heldPx.rest, S = new Uint8Array(W * H); for (let p = 0, i = 0; p < W * H; p++, i += 4) { const g = 4 * (p - (p % W) + ${BG_X}); S[p] = Math.max(Math.abs(B[i] - G[g]), Math.abs(B[i + 1] - G[g + 1]), Math.abs(B[i + 2] - G[g + 2])) > ${BG_T} ? 1 : 0; } return S; };
@@ -110,17 +122,13 @@ for (const alpha of OPACITIES) for (const [tag, s, pitch] of VIEWS) {
   if (alpha === 1 && tag === 'x1') {
     const held = [];
     for (const [k, x] of SCISSOR_XS.entries()) {
-      const sc = await heldAt(x, false, 'sc' + k);
-      await ev('GLR._lw.opaqueFull = true, 1');
-      const full = await heldAt(x + 1e-9, false, 'full' + k);
-      await ev('GLR._lw.opaqueFull = false, 1');
-      const diff = await ev(`(() => { const A = window.__heldPx['sc${k}'], B = window.__heldPx['full${k}']; if (!A || !B || A.length !== B.length) return null; let n = 0; for (let i = 0; i < A.length; i += 4) if (A[i] !== B[i] || A[i + 1] !== B[i + 1] || A[i + 2] !== B[i + 2] || A[i + 3] !== B[i + 3]) n++; return n; })()`);
-      held.push({ x, rect: sc && sc.opaqueRect, full: full && full.opaqueRect, diff });
+      const sc = await heldAt(x, false, 'sc' + k), full = await again(true, 'full' + k), sc2 = await again(false, 'sc2' + k);
+      held.push({ x, rect: sc && sc.opaqueRect, full: full && full.opaqueRect, again: sc2 && sc2.opaqueRect, diff: await apart('sc' + k, 'full' + k), control: await apart('sc' + k, 'sc2' + k) });
     }
     const [W, H] = await ev(`(() => { const c = document.getElementById('canvasL'); return [c.width, c.height]; })()`);
     info.scissor = held;
-    ok(`x1 opacity 1: the alpha pass's scissor is exact: at each of ${SCISSOR_XS.length} places the carried frame with the pass scissored to the box's projection (a rect inside the frame) and over the whole frame differ in 0 px`,
-      held.every((h) => h.diff === 0 && Array.isArray(h.rect) && h.rect[2] * h.rect[3] > 0 && h.rect[2] * h.rect[3] < W * H && h.full === null), held);
+    ok(`x1 opacity 1: the alpha pass's scissor is exact: at each of ${SCISSOR_XS.length} places the carried frame with the alpha pass in the box's projection (a rect inside the frame), drawn again with it over the whole frame, and again in the rect (the control) differ in 0 px`,
+      held.every((h) => h.diff === 0 && h.control === 0 && Array.isArray(h.rect) && Array.isArray(h.again) && h.rect[2] * h.rect[3] > 0 && h.rect[2] * h.rect[3] < W * H && h.full === null), held);
   }
   await ev('GLR._lw.noCarryRf = false, GLR._lw.noClipCov = false, GLR._lw.clipShow = false, __cmwSteps({ go: 1, now: true }), 1');
   await settled({ max: WAIT, until: `!__cmwSteps().moving && ${DRAWN}` });
