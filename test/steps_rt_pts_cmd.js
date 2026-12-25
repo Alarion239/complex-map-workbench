@@ -11,7 +11,7 @@
 // or the fill, instances, its entry, a hash of the float32 words) is the same in both, and so are the frames' pixels.
 // Controls: each frame's evaluations were all made by the passes it names, there were some, of scratch entries, the
 // lines' cache made some of them (l and its template size), x 0.9's differ from x 0.5's, and √z's include the fill's.
-// A command file for a CDP daemon (test/cdp_kit README); CI runs it in the views-3 shard (ci/browser_shards.js)
+// A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names
 // Prints {pass, fails, info}.
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
