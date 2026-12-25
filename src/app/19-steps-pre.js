@@ -130,7 +130,8 @@
   // whether the image p lands in view v of a pw x ph pane widened m times each way (1.25: the grids' quarter wider)
   const svPreIn = (p, v, pw, ph, m = 1.25) => !!p && Math.abs(p.re - v.cx) <= 0.5 * m * pw / v.s && Math.abs(p.im - v.cy) <= 0.5 * m * ph / v.s;
   // the boxes of glide g's twentieth q: a generator that pauses every 64 evaluations of the map, which it counts in cnt.n
-  function* svPreBoxes(g, q, v, pw, ph, src, cnt) {
+  // (a count of its own when none is given)
+  function* svPreBoxes(g, q, v, pw, ph, src, cnt = { n: 0 }) {
     const w = clipWin, t = svPreT(q), f0 = svPreMap(g, q, src), sing = svPreLpSing(g.b, t, src);
     const f = (x, y) => { cnt.n++; return f0(x, y); };
     const cx = (w.x0 + w.x1) / 2, cy = (w.y0 + w.y1) / 2, r0 = Math.min(w.x1 - w.x0, w.y1 - w.y0) / 2;
