@@ -50,7 +50,8 @@ model, which its orchestrator sets.
 - **Reviewers** are standing sessions with one role each: **standards** (CONTRIBUTING's Code rules and Review
   checklist), **reuse** (CONTRIBUTING's reuse checks), **bars** (timing bars, test rows, raises and paired runs),
   **test design** (test rows and failing-test-first runs), **eyes** (screenshots: collisions, centring, clipping,
-  targets; #470), **ux** (design and accessibility) and **perf** (a Mac GPU reading for renderer and maths changes).
+  targets; #470), **ux** (design and accessibility) and **perf** (a Mac GPU reading for renderer and maths changes,
+  taken after landing: see the Mac GPU runner below).
   One session may hold several roles; the Roles line says which. A reviewer runs reproductions and mechanical checks
   in subagents; the verdict is its own.
 - **The issue agent** (a standing session of Alexander's team, Sonnet) keeps the issue list:
@@ -86,7 +87,18 @@ model, which its orchestrator sets.
   decision on the issue and removes the label. Pietro decides their own areas (sound, Italian, the Windows GPU runner).
 - **Security findings and permission approvals go to Alexander himself** (§5).
 - **The Mac GPU runner (`mac-gpu`)** is Alexander's: report a problem with it in an issue labelled `mac-runner`, which
-  Alexander's local agent on the Mac picks up.
+  Alexander's local agent on the Mac picks up. **A Mac row confirms; it holds no landing or release** (a consultant's
+  ruling on Alexander's delegation, #2787):
+  - a change that draws the exact picture on the gate's renderer, costs nothing there (or gains) and has a one-line
+    off switch lands, and its row runs afterwards;
+  - a picture that only a GPU could show wrong lands in its exact-by-construction form, and the row decides the
+    cheaper form later;
+  - a real cost on the gate's renderer is answered by the PR's own fallback, judged on the gate's renderer, with no
+    row;
+  - what lands this way is named "not yet read on Metal" in its release's board entry, and a red row flips its switch
+    in the next train;
+  - a new row is queued only when a named decision waits on it and no reading on the gate's renderer can make it. It
+    replaces any older row on the same question.
 
 Terms: a **ruling** is a reviewer's or orchestrator's answer to a question the written rules do not settle, posted as
 a PR comment. A **Δ** is a review of only what changed since that reviewer's last verdict. The **base** of a trial is

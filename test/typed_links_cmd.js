@@ -20,7 +20,7 @@
 //   too loaded for it to be ready, a failure of those rows is a software-renderer one (SOFTWARE);
 // - on the fast path (?slowlinks=0) the prestart and the warm-up run in the pauses of the typing (more links than on the
 //   slow path), and the Landscape is warmed for the typed formula without being drawn.
-// A command file for a CDP daemon (test/cdp_kit README); CI runs it in the exact shard (ci/browser_shards.js).
+// A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names.
 // Prints {pass, fails, info}.
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const BASE = `http://localhost:${PORT}`;

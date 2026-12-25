@@ -860,6 +860,11 @@ const InvOps = (() => {
   // - anything else (a non-finite root, |p'| <= e', overlapping discs) fails the node, and the pixel reads unresolved.
   // rho_i is then the next level's dv: a computed chain point is within dv of a true chain's, level by level, and a leaf
   // decides coverage only where the region's edge is more than dv away (Inverse.enumerate's leaf, GLSL invLeaf).
+  // The colour rule of a Repeat chain: a pixel takes the colour of the first member that covers in full, in that depth-first
+  // root order (the search ends there; Inverse.enumerate's reptRec and the GLSL walker's reptWalk both do). It is not the
+  // front member (the smallest D) that a chain without Repeat shows: the front cannot be certified at 10 or 20 copies
+  // (every pixel of the gallery square exceeds a 10^4-node budget, and tighter bounds on D do not help). Which pixels are
+  // covered does not depend on the rule; where the root order switches the first covering member, the colour can jump there.
   // The forward image of a bounded region, enclosed rigorously level by level (reptEnclose), prunes a branch whose point
   // cannot be reached: a pixel outside the n-th enclosure is empty without a solve.
   const REPT_DEG = 3;                // the step's degree (the solver is the closed-form cubic)

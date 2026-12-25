@@ -555,7 +555,7 @@ bar fails:
   twelve pooled). Both medians print beside the last pair posted on #2558, and rat16's over 4475 ms is reported there.
   The press verdict prints "provisional" until the spread of rat16's cold first wait is explained;
 - the anchor, rat12's GPU p50 over `rat`'s, warm: the median at most 6.80;
-- the governor's misses (#3966): more than 8 in six rounds (16 pooled). Each miss is printed with its reason, and so is
+- the governor's misses (#3966): any. The count prints as "governor misses: n of N runs", each miss with its reason, and
   each counted run with more than 2 full-size frames.
 
 A bar on the median of n rounds is the median + 3 × the median's spread (1.2533 × SD / √n), rounded up to 0.01; the

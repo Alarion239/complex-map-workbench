@@ -28,7 +28,7 @@
 //   hosted runner's Gates read 1.38-1.45, so no bound tells the two apart and a gated one fails runs with the closed
 //   form; a cubic that falls back to Newton fails the rows above (none of its ops is NEWT). Its reported level, 1.65,
 //   is above the closed form's spread on both machines.
-// A command file for a CDP daemon (test/cdp_kit README); CI runs it in the exact shard (ci/browser_shards.js).
+// A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names.
 // Prints {pass, fails, info}.
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
