@@ -95,6 +95,7 @@
     if (g.toast && g.toast.contains(document.activeElement)) g.btn.focus();
     if (g.toast) { const x = g.toast.querySelector('.toast-x'); if (x) x.click(); else g.toast.remove(); }
     SV.gate = null;
+    svLedResume();
     GLR.carryHold(false);
     requestRender('L');
     // (the live region's "Preparing the glide…" goes with the wait: a cancelled wait leaves no stale line, and the next wait
@@ -178,7 +179,13 @@
     if (B === (SV.els && SV.els.play)) { delete B.dataset.on; svPlaySync(); }
   }
   // whether button B shows the wait look: the Play gate's (once shown) or a hold's
-  const svWaitOn = (B) => !!((SV.gate && SV.gate.shown && SV.gate.btn === B) || (SV.hold && SV.hold.shown && SV.hold.btn === B));
+  // whether "Preparing the glide…" shows: the gate's or a hold's; with B, whether it shows on button B
+  const svWaitOn = (B) => !!([SV.gate, SV.hold].some((w) => w && w.shown && (!B || w.btn === B)));
+  const svWaitShown = () => svWaitOn();
+  // the LEDs' words that waited for the wait to end are said now, once the state has stood LED_SAY_MS
+  function svLedResume() {
+    if (ledNow.L && ledNow.L.key !== ledSaidKey()) ledArm();
+  }
   function svGateSync() {
     const g = SV.gate;
     if (!g || !g.shown) return;
@@ -215,6 +222,7 @@
   // the hold's look given back, and the hold gone
   function svHoldWaitLeave(w) {
     if (SV.hold === w) SV.hold = null;
+    svLedResume();
     svWaitRestore(w);
   }
   // the hold is over (say: the play goes on, so the ring is full, painted for two animation frames, and its words are said again; else, as
