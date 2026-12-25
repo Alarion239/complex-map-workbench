@@ -53,7 +53,7 @@ v12 dialog (`audit/out/`). Every claim about the new style comes from figures th
    change, not a setting you have to make.
 2. **Exact size, no scaling.** A figure is made at the width of a real LaTeX layout, measured in TeX points, and is
    included at natural size (`\includegraphics{…}`, with no `width=`). Its 8 pt labels are then 8 pt on paper, in the
-   document's own Computer Modern / Latin Modern.
+   app's math face, STIX Two, the same face as on screen.
 3. **Vector everything except the shading.** Boundaries, curves, points, frames, ticks and labels are vectors in pt.
    Only fills (the checkerboard, the phase colours, the landscape surface) are images, at 300 dpi. Screen aids never
    reach a figure: no grid, no halo, no rulers, no preimage hints, no pole cross unless you ask for one.
@@ -92,7 +92,7 @@ homework grader.
 | E7 | **Colour does not survive grey or colour-blind readers.** In the phase portrait, arg F = −π (cyan) and arg F = 0 (pink) both print at L ≈ 70, so the key cannot be read in grey. The hue wheel is not safe for colour-blind readers. The checker fills are saturated #3B6FD4 at 85 %, which is heavy ink for print. | `phase-double-cap-pdf-gray.png` |
 | E8 | **The caption reads like app output.** It says "guaranteed by the chain", "Their images under F" for one shape, "(bar)", and sets an inline `\frac` (tiny type). At 4 lines it is longer than journals want, and it is in the image by default. | `run2.json` captionTex |
 | E9 | **Single-column two-panel figures are cramped.** Each panel is 1.25 in, because the rotated axis titles and both panels' tick columns take ~25 % of the width. | `cayley-single-nocap-pdf200.png` |
-| E10 | **The Landscape's labels are raster text in the UI serif.** They are drawn in the canvas, not in Computer Modern, and they change size with the window. | `land-double-cap-pdf.png` |
+| E10 | **The Landscape's labels are raster text in the UI serif.** They are drawn in the canvas, not in the figure's math face (STIX Two), and they change size with the window. | `land-double-cap-pdf.png` |
 
 ### What a homework grader would say
 
@@ -148,7 +148,7 @@ Fine-tune ▸   Crop · Axes · Labels · Detail · Name
   Fine-tune.
 - **Nothing is hidden behind the theme.** The dialog follows the app's light or dark theme, but the page is always
   white paper.
-- **A note under the preview states the facts:** `246 × 123 pt · 3.40 × 1.71 in · labels 8/9 pt Latin Modern ·
+- **A note under the preview states the facts:** `246 × 123 pt · 3.40 × 1.71 in · labels 8/9 pt STIX Two ·
   shading 300 dpi · 56 KB`. A warning appears only when something is wrong, for example "Text 12 pt: labels will
   be 10/11 pt" or "Phase in B/W is drawn as contour lines".
 
@@ -180,8 +180,8 @@ be narrower than 1.2 in, the dialog offers *Stack* (b under a, with a ↓ arrow)
 
 ## 4. Typography
 
-- **Computer Modern as outlines.** All glyphs are MathJax's TeX fonts, which are Computer Modern outlines, so SVG, PDF
-  and PNG look identical with no font embedding and no licensing. Math is italic as in TeX, numbers are upright, and
+- **STIX Two as outlines.** All glyphs are MathJax 4's STIX2 outlines, the app's math face and the same face as on
+  screen, so SVG, PDF and PNG look identical with no font embedding and no licensing. Math is italic as in TeX, numbers are upright, and
   the minus sign is a true minus. Panel letters are upright "(a)" at the label size.
 - **Labels set by your document (the LaTeX bundle's overlay).** The art PDF has no text, and a TikZ file places every
   label as a `\node` with `\footnotesize` or `\small`. The labels are then typeset by the document itself: its font
@@ -295,7 +295,7 @@ on a ring key placed beside the panel instead of a bar.
 
 | Format | What it is |
 |---|---|
-| **PDF** (default) | Vector, text as CM outlines, no fonts declared (`putOnlyUsedFonts`; the prototype's PDFs list none), shading as lossless 300 dpi images, page = figure size in bp. XMP metadata holds the scene. |
+| **PDF** (default) | Vector, text as STIX Two outlines, no fonts declared (`putOnlyUsedFonts`; the prototype's PDFs list none), shading as lossless 300 dpi images, page = figure size in bp. XMP metadata holds the scene. |
 | **SVG** | The same drawing. `<metadata id="cmw-figure">` holds the scene JSON. Shading as PNG data. Sizes in pt (`width="245.08pt"`). |
 | **PNG** | 300 dpi (Article) or 600 dpi (Fine-tune), **flattened on white**, with a **pHYs** chunk so Word, LaTeX and Docs know its physical size, and an iTXt `cmw:scene` chunk. |
 | **Copy image** | The same PNG to the clipboard (`ClipboardItem image/png`), for Docs, Word, Notion and Slides. Caption in the image. |
@@ -318,7 +318,7 @@ settings. The metadata is the same JSON in all three containers. A file from an 
   right of the panel. B/W: contour portrait. Zeros and poles are optional named points ("zero of order 2") with
   labels.
 - **Landscape.** The raster surface at 300 dpi on transparent paper, auto-cropped. The axes, the height scale and
-  their labels are drawn as vectors at positions projected from the camera, in CM, so they are no longer canvas text.
+  their labels are drawn as vectors at positions projected from the camera, in STIX Two, so they are no longer canvas text.
   Print camera preset: elevation 28°, azimuth −55°, with the poles clipped at a stated height (caption: "clipped at
   \|F\| = 10").
 - **Deformation.**
@@ -356,8 +356,8 @@ The cost per figure stays in today's range: the prototype builds a figure in 60�
 - **Glyph outlines vs embedded fonts.** I chose outlines because they are exact, identical in every format and
   license-free. Text is then not searchable inside the figure, which journals accept. Authors who want real fonts
   use the overlay bundle.
-- **MathJax's TeX fonts have one design size.** At 8 pt they are a little lighter than LaTeX's cmr8 optical size.
-  This is barely visible beside the text (`proto/latex/paper-demo.pdf`). The overlay removes even that.
+- **STIX Two has one design size.** It has no optical size for 8 pt, so beside a document that sets its own 8 pt
+  face the labels differ slightly. The overlay removes even that.
 - **jsPDF + svg2pdf stay** with `putOnlyUsedFonts: true`, which fixes E2 without a new dependency.
 - **A hue wheel cannot be fully colour-blind safe.** The contour lines carry the information instead, and B/W is one
   click away.
