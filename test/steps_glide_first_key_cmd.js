@@ -19,9 +19,9 @@
 // plane z draws those programs in. The landing mask's warm draws the frame of the plane Play lands on so (svWarmMaskDraw), and
 // the glide's upsample warm draws its half-resolution layer (svWarmUp):
 // - the regions' fills are drawn into the default framebuffer's alpha alone by the inverse pass (control);
-// - the Play, its landing included, draws in no key the load and the rest did not (red on a build whose warm job draws the
-//   landing's frame unmasked: the fills' program in mask 0001, the graph paper and the carried colour in mask 1110, and on
-//   one with no upsample warm: the upsample's keys).
+// - the Play, its landing included, draws in no key the load and the rest did not (red on a build without the landing's mask
+//   warm: the fills' program in mask 0001, the graph paper and the carried colour in mask 1110, and on one without the
+//   upsample warm: the upsample's keys).
 // GLR.warmColorPlot, at rest on Douady–Hubbard's plane z, with state of the test's own set (a program, a vertex array,
 // blending off with the frames' function, ONE, ONE_MINUS_SRC_ALPHA, and other equations, textures on units 0 and 3, a
 // read framebuffer, the alpha write off, a scissor): it draws (control), and every piece of that state reads the same
