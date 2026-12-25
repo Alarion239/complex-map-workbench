@@ -258,6 +258,7 @@ const VIEWS = {
   'steps_all_globe_cmd.js': steps(),
   'steps_all_key_cmd.js': steps(),
   'steps_split_history_cmd.js': steps(),
+  'steps_glide_split_part_cmd.js': steps(),
   'steps_curves_cmd.js': steps(),
   'steps_empty_cmd.js': steps(),
   'steps_head_cmd.js': steps({ pin: true }),
