@@ -764,7 +764,7 @@
         items.push(XD.at(XD.tex(`\\arg ${A.fname()}`, tp), kx, ky - R - 12, 'middle', 'bottom', 'key'));
       }
     }
-    return { items, defs: p.defs + kdefs, lines: p.lines, H: Math.max(top + h + bottom, keyBottom), info: { box, bw, art } };
+    return { items, defs: p.defs + kdefs, lines: p.lines, H: Math.max(top + h + bottom, keyBottom), info: { box, bw, art, points: lay.points.map((q) => ({ z: q.z, label: q.label })) } };
   }
 
   // ---------- (3) Landscape: one 3D panel, cropped to the relief, a clean frame and vector floor labels ----------
