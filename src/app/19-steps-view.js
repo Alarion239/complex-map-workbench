@@ -2015,7 +2015,7 @@
     if (!col) paper(pane);
     // (the plane's graph paper, past the colour plane; strip: a coloured plane's, where a waiting frame's colour layer does
     // not reach, glideRevWaitDraw)
-    const grid = (under, strip) => !bare && (strip ? col : !col) && svPaperGrid(pane, under);
+    const grid = (under, strip) => !bare && (strip ? col : !col) && GLR.drawGrid && GLR.drawGrid({ view: pane.view, dpr: pane.dpr, plane: TH.planeRGB, minor: GLR.hexRGB(TH.gridMinor), medium: GLR.hexRGB(TH.gridMedium), major: GLR.hexRGB(TH.gridMajor), axis: TH.axisRGB, unit: S.unit, unitAlpha: 0.55, under });
     svColCv = svCanvas(svColCv, pane);
     const cc = svColCv.getContext('2d');
     const T = svT(), still = u <= SV_REST_U || b === a, rimB = svRimUnderAt(pane, b, u, still);

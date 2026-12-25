@@ -158,14 +158,6 @@
     const P = svPlanes(), j = svPlaneShown(P), last = P[P.length - 1];
     return P.length - 1 > j && svColoured(last) && !isDeriv(last);
   }
-  // the plane Play lands on from the plane shown when it is past the colour plane, Inside regions on the flat plane, and its
-  // frame at rest keeps its carried colour (svRestWarmPlanes') inside the regions of earlier planes, whose mask the chain's
-  // inverse program at opacity 1 draws (svMaskDrawnAt, svMaskJobs' job); else null
-  function svMaskPushLand() {
-    if (!svMaskOn(SV.scope) || !GLR.inverseRequest) return null;
-    const P = svPlanes(), d = P.length - 1 - svPlaneShown(P), k = P[P.length - 1];
-    return d > 0 && svRestWarmPlanes([d]).length && svMaskDrawnAt(k) ? k : null;
-  }
   // the planes Play lands on whose glides the jobs make ready (svInvGlides' planes ahead of the one shown), as offsets from
   // the plane shown, nearest first (G: those glides, svInvGlides')
   function svInvLandOffsets(G) {
@@ -334,10 +326,6 @@
   // svInvWarmNext's; set by a test hook alone, __cmwSteps({ warmOutlines: false }), and false in the app)
   let svWarmOutlinesOff = false;
   function svRestWarmDraw(b, f, into, inverseOnly) {
-    // (the plane Play lands on past the colour plane, Inside regions: drawn as the landing's frame draws it, by the
-    // landing mask's warm, svWarmMaskDraw, once)
-    const mk = !inverseOnly && !svWarmMaskOff && svMaskPushLand() === b ? svWarmMaskKey() : '';
-    if (mk) return svWarmMaskFlushing !== mk && svWarmMaskSig !== mk && !!svWarmMaskDraw(mk, f);
     const T = svT(), map = svBetween(svPlanes().indexOf(b)).map, pre = svCarryPre;
     let drawn = false;
     try {
@@ -976,18 +964,15 @@
   // a 1.4-2.7 s task on lavapipe at the end of the first glide. The program's variant at that write mask
   // (GLR.warmVariant: the frame's drawing buffer, the frames' blend, alpha alone), then the landing plane's fills as svMask
   // draws them, into a frame of SV_WARM_NR_PX a side (svWarmPane: a pipeline does not depend on the target's size) that
-  // drawScene leaves in the GL canvas (keep). Where Play lands past the colour plane (svMaskPushLand), the landing's
-  // frame whole as svMask draws it (svMaskedRestDraw), which adds the paper's graph paper and the carried colour in the
-  // colour alone and the graph paper over them with its own blend, the rest job's frame of that plane (svRestWarmDraw).
-  // By the warm-up's mask job once the program has linked, in the queue's turn (svWarmMaskDraw), by that rest job, else in
-  // an idle moment as svWarmCarry's (svWarmMask). Made once GLR.gpuDone's fence has passed, or
+  // drawScene leaves in the GL canvas (keep): by the warm-up's mask job once the program has linked, in the queue's turn
+  // (svWarmMaskDraw), else in an idle moment as svWarmCarry's (svWarmMask). Made once GLR.gpuDone's fence has passed, or
   // once SV_WARM_TRIES tries have not drawn it, as the gauge must not wait for good. Once a key (svWarmMaskKey: svInvKey's
   // and the landing plane; '' where Play lands on no mask), asked for by svWarmDraws and, at rest, by svReady's arrive
   // part (svWarmArriveInto), as a switch of scope or place makes another key with no edit
   let svWarmMaskSig = null, svWarmMaskFlushing = null, svWarmMaskAsked = null;
   // (test switches, __cmwSteps' warmMask: false leaves the warm out, warmMaskAll draws it with every channel written)
   let svWarmMaskOff = false, svWarmMaskAll = false;
-  const svWarmMaskKey = () => (svInvMaskLand() || svMaskPushLand() != null ? `${svInvKey()}|${svPlanes().length}` : '');
+  const svWarmMaskKey = () => (svInvMaskLand() ? `${svInvKey()}|${svPlanes().length}` : '');
   const svWarmMaskDone = () => { const key = svWarmMaskKey(); return svWarmMaskOff || !key || svWarmMaskSig === key; };
   const svWarmMaskAsk = (t0) => {
     const key = svWarmMaskKey();
@@ -1017,23 +1002,15 @@
   // drew the glides' programs): its key names the formula bundle of the shapes packed last, so the scene's are packed
   // first, as the mask's frame does -> GLR.gpuDone's promise, settled once the GPU has run the draws (made then), or
   // null where nothing was drawn
-  function svWarmMaskDraw(key, f) {
+  function svWarmMaskDraw(key) {
     if (svWarmMaskKey() !== key || svMoving() || !paneL || !paneL.view) return null;
     packRecs();
     const e = GLR.inverseProg(1, 'flat');
     if (!e) return null;
-    const P = svPlanes(), k = P[P.length - 1], all = svWarmMaskAll, push = !svInvMaskLand();
-    // (past the colour plane, its carried colour too, whose programs, and their roots programs, have linked: f, the rest
-    // job's, which waits for them, or else svRestWarmFrame's)
-    if (push && !f) {
-      f = svRestWarmFrame(k);
-      const w = GLR.inverseWarmup(f.sts);
-      if (w.done < w.total) return null;
-    }
+    const P = svPlanes(), k = P[P.length - 1], all = svWarmMaskAll;
     GLR.warmVariant(e, { mask: all ? null : [false, false, false, true], fence: false });
     try {
-      if (push) svMaskedRestDraw(k, f);
-      else withSolidRegions(() => drawScene(svWarmPane(), stageMap(k), 'L', { noGrid: true, fills: true, domain: k === 0, plane: k,
+      withSolidRegions(() => drawScene(svWarmPane(), stageMap(k), 'L', { noGrid: true, fills: true, domain: k === 0, plane: k,
         sm: 'SV', keep: true, under: () => GLR.writeMask(all, true), over: () => GLR.writeMask(true, true) }));
     } catch (err) { return null; } finally {
       GLR.writeMask(true, true);
@@ -1047,41 +1024,12 @@
     done.then(made, made);
     return done;
   }
-  // plane k's frame at rest, past the colour plane, as the landing's frame draws it Inside regions (svMask, on a pane whose
-  // copies go nowhere, svUncopiedPane): the regions' fills into the alpha alone, then the paper, its graph paper and the
-  // carried colour (f: svRestWarmFrame's, by the inverse pass as svCarryExact draws it, else by the carried meshes, as
-  // svRestWarmDraw's) into the colour alone, then the graph paper and the outlines over it; where svMask cannot draw (its
-  // keepInAlpha links), unmasked, as the landing's frame then draws it. The left pane's svCarryPre stays as it was
-  function svMaskedRestDraw(k, f) {
-    const T = svT(), map = svBetween(svPlanes().indexOf(k)).map, pre = svCarryPre, into = { open: false, offView: false };
-    let drawn = false;
-    const colour = () => {
-      drawn = !!f.h && svDrawInverse(paneL, f.h.list, f.h.paths, T, into, f.nt ? 1 : null, null, null, k) === 'drawn';
-      if (!drawn && !(GLR.carryOver && GLR.carryOver())) drawn = svCarryRegions(paneL, map, T, k, into, null);
-    };
-    const outlines = () => { if (drawn && !SV.bare && !svWarmOutlinesOff) svOutlines(paneL, map, into, false); };
-    try {
-      const masked = svMask(svUncopiedPane(), map, k, {
-        paint: () => { GLR.clearRGB(TH.planeRGB); if (!SV.bare) svPaperGrid(paneL, false); into.open = true; colour(); },
-        after: () => { if (!SV.bare) svPaperGrid(paneL, true); outlines(); },
-      });
-      if (!masked) { colour(); outlines(); }
-    } finally { svCarryPre = pre; }
-  }
-  // the left pane, its frames' copies to the page (GLR.blit into its ctx) going nowhere: a warm draw of a frame that
-  // copies itself (drawScene's), whose commands stay in the GL canvas, never waited on by a copy at rest
-  const SV_NO_COPY = { save() {}, restore() {}, setTransform() {}, drawImage() {} };
-  const svUncopiedPane = () => Object.create(paneL, { ctx: { value: SV_NO_COPY } });
-  // the plane's graph paper as the steps view draws it past the colour plane (GLR.drawGrid; under: drawGrid's)
-  const svPaperGrid = (pane, under) => GLR.drawGrid && GLR.drawGrid({ view: pane.view, dpr: pane.dpr, plane: TH.planeRGB, minor: GLR.hexRGB(TH.gridMinor),
-    medium: GLR.hexRGB(TH.gridMedium), major: GLR.hexRGB(TH.gridMajor), axis: TH.axisRGB, unit: S.unit, unitAlpha: 0.55, under });
   // (the mask drawn in an idle moment where no mask job draws it: a key of another place, whose program has linked; tries
-  // are not counted while the queue holds the scope shown's mask job or a rest job of a plane Play lands on, or waits on a
-  // fence, as those jobs draw it)
+  // are not counted while the queue holds the scope shown's mask job, or waits on a fence, as that job draws it)
   function svWarmMask(n, t0, key) {
     if (svWarmMaskKey() !== key || svWarmMaskDone() || !GLR.ok || !GLR.warmVariant) return;
     if (n > SV_WARM_TRIES) { svWarmMaskSig = key; return; }
-    const queued = () => svInvFlushing || svInvJobs.some((j) => !j.scope && (j.mask || (j.land && j.u == null)));
+    const queued = () => svInvFlushing || svInvJobs.some((j) => j.mask && !j.scope);
     svWarmWhenIdle((m, t) => svWarmMask(queued() ? n : m, t, key), n, t0, () => {
       // (a key no longer shown, or the thread moving: these tries end, and svReady asks again at rest)
       if (svWarmMaskKey() !== key || svMoving()) { if (svWarmMaskAsked === key) svWarmMaskAsked = null; return true; }
