@@ -23,15 +23,19 @@ const up = await settled({ max: 30000, until: 'typeof __cmwSteps === "function" 
 if (!up.ok) throw new Error('the page hooks are not up: ' + JSON.stringify(up));
 await ev(`(__cmwSet('paths', false), __cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true, T: 1 }), 1)`);
 await settled({ max: 180000, until: '(() => { const s = __cmwSteps(); return !s.moving && s.ready.ready; })()' });
-// (the idle job idle with nothing left, and the boxes made unchanged for a while: a poll on its state, with a bound)
+// (the idle job idle with nothing left, and the boxes made unchanged for a quiet window: a poll on its state, with a bound)
+// QUIET_MS covers a warm-up draw (glideRevWarmJob -> svMeshWarm -> svPreFor) asking for a twentieth again after the idle job has
+// ended: that restart came 0.2-3.4 s after the end (largest measured, on the base; 0.7-1.3 s on the head). The window is twice the
+// largest, 6.8 s, rounded up to 8 s.
+const QUIET_MS = 8000;
 const IDLE = '(() => { const i = __cmwSvIdle({ watch: true }); return !i.busy && !i.left; })()';
 const made = async () => {
-  let last = -1, since = Date.now();
+  let last = null, since = Date.now();
   for (let i = 0; i < 600; i++) {
     await sleep(500);
-    const n = (await ev('__cmwSvPre().memo')) + (await ev(IDLE) ? 0 : 1000);
-    if (n !== last) { last = n; since = Date.now(); }
-    if (last < 1000 && Date.now() - since > 8000) return last;
+    const cur = { memo: await ev('__cmwSvPre().memo'), idle: await ev(IDLE) };
+    if (!last || cur.memo !== last.memo || cur.idle !== last.idle) { last = cur; since = Date.now(); }
+    if (last.idle && Date.now() - since > QUIET_MS) return last.memo;
   }
   return -1;
 };
@@ -41,6 +45,9 @@ info.settled = set0.boxes;
 ok('the twentieths\' boxes are made once the idle job has run', info.before >= TWENTIETHS, { before: info.before, pre: set0 });
 await ev(`(__cmwSteps({ pre: { stall: 300, again: true } }), 1)`);
 info.afterStall = await made();
+const stalled = (r) => r.jobs.some((j) => j.ahead && j.ms >= 300);
+info.stallFired = stalled(await ev('__cmwSvPre()'));
+ok('the stall fired: a twentieth\'s job took 300 ms or more', info.stallFired, await ev('__cmwSvPre()'));
 ok(`a stall of 300 ms in one slice: the ${TWENTIETHS} twentieths' boxes are still made`, info.afterStall >= TWENTIETHS, { made: info.afterStall, pre: await ev('__cmwSvPre()') });
 // (no mesh: the whole plane's mesh given back, a test hook's, and the twentieths asked for again)
 await ev(`(__cmwSteps({ pre: { dropMesh: true, again: true } }), 1)`);
@@ -53,12 +60,14 @@ ok('the mesh is made again before any twentieth, which has the settled boxes and
 const heavy = async (stall) => {
   await ev(`(__cmwSteps({ pre: { evals: 1000, stall: ${stall}, again: true } }), 1)`);
   const n = await made();
-  return Object.assign({ made: n }, await ev('__cmwSvPre()'));
+  const pre = await ev('__cmwSvPre()');
+  return Object.assign({ made: n, stallFired: stalled(pre) }, pre);
 };
 info.heavy = await heavy(0);
 info.heavyStall = await heavy(300);
 for (const [tag, r] of [['heavy', info.heavy], ['heavy, with a stall', info.heavyStall]]) {
   ok(`${tag}: every twentieth is deferred by its count`, r.deferred === TWENTIETHS, r);
+  if (tag !== 'heavy') ok(`${tag}: the stall fired`, r.stallFired, r);
   ok(`${tag}: all ${TWENTIETHS} are made at the end and none is left waiting`, r.made >= TWENTIETHS && r.late === 0, r);
 }
 return { pass: fails.length === 0, fails, info };
