@@ -9,7 +9,8 @@
 // deterministic, that does not compare one page's choice with the other's: held at PATHS_U, the choice waited for (it is
 // asynchronous, and DRAWN does not wait for it), each page keeps exactly the paths its own choice returns
 // (__cmwPathsChoice); info 'paths' has each page's kept starts and counts, desk and phone, and the frames at PATHS_EYES
-// are saved with Paths on, both ways.
+// are saved with Paths on, both ways. The sweep holds every glide of every shipped example at u 0.5 and judges Paths'
+// kept starts and counts against the base's (test/fixtures/partzoom_paths_base.json), but example 15's last glide.
 // #3728's strict rows (every held frame drew the glide's polylines where the pass by the cuts split them, and the pass
 // splits them) are judged on a shipped scene: example SPLIT_EXAMPLE, whose glide the pass still splits on the plain page
 // (the sweep's info 'shipped examples, splits' lists every example's). The keyed row's must-fail: the glide's polylines
@@ -74,12 +75,13 @@ const pathsTo = async (on) => {
   await ev(`__cmwSteps().paths.on === ${on} || document.querySelector('#svStrip .sv-paths').click(), 1`);
   await settled({ max: 30000, until: `__cmwSteps().paths.on === ${on} && ${DRAWN}` });
 };
-// (the paths' choice settled: Paths on, the frame drawing a glide's paths (a source), the selection chosen for that
-// source (paths.ready) and no choice under way or armed (paths.pending), the frame drawn. A precondition wait bounded by
+// (the paths' choice settled: Paths on, the frame on a glide whose paths it would draw (a source), no choice under way or
+// armed (paths.pending), the frame drawn. The selection is then this source's (paths.ready), or none was asked for: a
+// frame that draws no paths asks none (example 7's glide), and a row reads paths.ready. A precondition wait bounded by
 // the choice's progress, not by a time alone: the choice is asynchronous and DRAWN does not wait for it. The wait runs
 // on while the choice runs slices (paths.slices) or lands one (paths.chosen); it fails, naming the hook's state, after
 // CHOICE_STILL_MS with neither, or at CHOICE_BACKSTOP_MS in all)
-const CHOSEN = `(() => { const p = __cmwSteps().paths; return p.on && !!p.src && p.ready && !p.pending; })() && ${DRAWN}`;
+const CHOSEN = `(() => { const p = __cmwSteps().paths; return p.on && !!p.src && !p.pending; })() && ${DRAWN}`;
 const chosen = async (what) => {
   const t0 = Date.now();
   let mark = '', since = t0;
@@ -126,6 +128,29 @@ const sweepExample = async (i) => {
   await settled({ max: 180000, until: GLIDE_DONE });
   return cutPass();
 };
+// (the paths of every glide of the example on the page, glide k (planes k - 1 to k) held at u 0.5: Paths' kept starts
+// once the choice has settled ({ k, src: false } for a glide with no paths, a d/dz step's; ready false: its frame asked
+// for none))
+const glidePaths = async (what) => {
+  const n = (await ev('__cmwSteps().planes.length')) - 1, out = [];
+  for (let k = 1; k <= n; k++) {
+    await ev(`__cmwRept({ outlineM: 'drop' }), __cmwSteps({ x: ${k - 0.5} }), 1`);
+    await settled({ max: 120000, until: `Math.abs(__cmwSteps().x - ${k - 0.5}) < 1e-9 && ${DRAWN}` });
+    if (!await ev('!!__cmwSteps().paths.src')) { out.push({ k, src: false }); continue; }
+    await chosen(`${what}, glide ${k}`);
+    const p = await ev('__cmwSteps().paths');
+    out.push(p.ready ? { k, src: true, ready: true, kept: p.kept, keptZ: p.keptZ } : { k, src: true, ready: false });
+  }
+  return out;
+};
+// (Paths' kept starts of every shipped example's glides on the base, the integration head this branch merged
+// (test/fixtures/README.md): the sweep's glidePaths, desk, keyed by example; and the same judged here: the counts equal and
+// each start within PATHS_TOL (relative) of the base's, but for example 15's last glide, whose first third this branch
+// changes on purpose)
+const PATHS_BASE = JSON.parse(fs.readFileSync(DIR + '/../fixtures/partzoom_paths_base.json', 'utf8'));
+const PATHS_TOL = 1e-9;
+const samePaths = (a, b) => a.src === b.src && a.ready === b.ready && (!a.ready || (a.kept === b.kept && a.keptZ.length === b.keptZ.length
+  && a.keptZ.every((z, j) => z.every((x, c) => Math.abs(x - b.keptZ[j][c]) <= PATHS_TOL * Math.max(1, Math.abs(x))))));
 for (const d of DEVICES) {
   await view(d.w, d.h, false, d.mobile);
   const ms = { t0: Date.now() }, lap = (k) => { ms[k] = Date.now() - ms.t0; };
@@ -216,13 +241,25 @@ for (const d of DEVICES) {
   // (the shipped examples on the plain page: no glide of any splits its polylines in the pass by the cuts)
   if (d.name !== 'desk') continue;
   await plainPage(false);
-  const counts = [];
+  const counts = [], swept = {};
   for (let i = 0; i < EXAMPLE_MAX; i++) {
     const g = await sweepExample(i);
     if (!g) break;
     counts.push({ example: i, judged: g.length, splits: splitsOf(g) });
+    swept[i] = await glidePaths(`shipped example ${i}`);
   }
   info['shipped examples, splits'] = counts;
+  info['shipped examples, paths'] = swept;
+  const moved = [], ex15Last = (PATHS_BASE.examples['15'] || []).length;
+  for (const i of new Set([...Object.keys(swept), ...Object.keys(PATHS_BASE.examples)])) {
+    const a = swept[i] || [], b = PATHS_BASE.examples[i] || [];
+    if (a.length !== b.length) { moved.push({ example: +i, glides: [a.length, b.length] }); continue; }
+    a.forEach((x, j) => { if (!(+i === 15 && x.k === ex15Last) && !samePaths(x, b[j])) moved.push({ example: +i, k: x.k, here: x, base: b[j] }); });
+  }
+  ok(`shipped examples, desk: Paths keeps the same paths (starts and counts) as on the base ${PATHS_BASE.base} in every glide `
+    + "but example 15's last", moved.length === 0, moved);
+  ok("control: the base's Paths keeps some path in a shipped example's glide",
+    Object.values(PATHS_BASE.examples).some((gs) => gs.some((x) => x.src && x.kept > 0)), PATHS_BASE.base);
   ok(`shipped examples: the sweep reached example ${SPLIT_EXAMPLE}`, counts.length > SPLIT_EXAMPLE, counts);
   ok('control: the pass by the cuts ran on the glides of some shipped example (a chain step)', counts.some((c) => c.judged > 0), counts);
 }
