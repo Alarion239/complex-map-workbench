@@ -63,7 +63,7 @@ ok('the same u gives the same frame, held or parked (<= 2 % of pixels > 32/255, 
 await ev(`(() => {
   if (!document.getElementById('sheetsChk')) { const b = document.querySelector('#leftFoot .opts-btn:not(.pat-btn)'); if (b) b.click(); }
   const c = document.getElementById('sheetsChk'); if (c) c.click();
-  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
   return !!c;
 })()`);
 await settled({ max: 60000 });

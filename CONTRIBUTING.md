@@ -39,6 +39,9 @@ ruff check
 - A browser suite you run locally (`node ci/browser.js --only …`) draws with CI's lavapipe where `mesa-vulkan-drivers` is installed, else
   with SwiftShader and a warning; the run's first line names the renderer. Judge a red by it: a red on SwiftShader that CI does not show
   is not a regression (`ci/README.md`, Locally).
+- `--only` (`ci/browser.js`, `ci/unit.js`, `ci/gate.js`) is a regular expression, and a comma at its top level separates
+  alternatives: `--only 'a_cmd.js,b_cmd.js'` runs both. One that selects nothing fails, naming the pattern, so a run that ran nothing
+  never passes (`ci/glsl.js --only` takes page ids, with commas between several).
 - Run `node ci/snapshots.js` once before the unit tests: `t_constr`, `t_i18n_english` and `t_i18n_parse` compare with old
   versions it restores from the git history into `notes/*/src`. In a shallow clone it fetches the commits it needs; a
   test whose snapshot is missing fails and says so (#427).
@@ -49,7 +52,7 @@ ruff check
 ## Code
 
 - **One subject per file, and keep files small.** Aim for under about 1,500 lines (ESLint's `max-lines` warns above
-  that). A new feature gets its own file with an explicit API, like `Tour.init(api)` or `Inspector.create(...)`,
+  that; a file over it may not grow past its `SIZE_BUDGET` limit, below). A new feature gets its own file with an explicit API, like `Tour.init(api)` or `Inspector.create(...)`,
   rather than another section in `app.js` (whose ordered parts are `src/app/NN-subject.js`, joined by `build.py`).
 - **An area's wiring lives in its area's part.** `init()` (`src/app/20-init.js`) is the start-up, and a change to it
   runs every CI shard: a new button, menu, key or observer goes in the part of its area as a `setup…()` that `init()`
@@ -105,14 +108,100 @@ ruff check
 - `notes/` holds the Markdown specs and decisions, and nothing else that is large: no screenshots, PDFs, built pages or
   other large binaries in git. Attach evidence to the PR or issue instead, and link it from the spec if a decision
   rests on it. `test/` holds only what CI runs (above), never evidence or one-off scripts.
-- The size budget is two ESLint warnings in `eslint.config.js`. `max-lines` is 1500 per file, and each file still over
-  it has its own limit in `SIZE_BUDGET`, its size when the budget was set: such a file may shrink, never grow, and
-  `max-lines` warns when it does. When a file shrinks, lower its number; once it is under 1500, drop it from the table.
+- The size budget is in `eslint.config.js`. `max-lines` is 1500 per file, a warning (the aim). Each file over it has
+  its own limit in `SIZE_BUDGET`, and growing it past that limit is an **error**: the lint ratchet fails the change
+  (ESLint errors are held at zero), so a PR that needs to add to such a file moves something out of it in the same
+  PR (#2230). When a file shrinks, lower its number; never raise one (`test/t_size_budget.js` fails a raise against the
+  PR's base); once the file is under 1500, drop it from the table. The one exception is the budget's reset to the
+  files' sizes (`RESET` in `test/t_size_budget.js`, Alexander's decision on #2230): the test lets an entry rise to its
+  `RESET` number only against a base that has no `RESET`, and fails any change to `RESET` itself.
   `src/app/` is joined from parts (`src/app/NN-*.js`): a part has its own entry, keyed by its path from the repository's root
   (`src/app/19-steps-view.js`), and `max-lines` measures the part, not the joined `app.js`; a part without an entry is
   measured against the 1500.
   `max-lines-per-function` is today's largest function, so a change that makes one bigger is flagged. Lower the limits
   when you split something; never raise them.
+
+## Test bars and rows
+
+A bar is derived from runs, never picked. Its comment, beside the constant, gives the form, the runs' values, the host, the date and the issue, so anyone can derive it again.
+
+### Where runs come from
+- **The standard host** is the gate machines: llvmpipe, Vulkan 1.4.318, a 4-core Xeon. That driver is Ubuntu's
+  `mesa-vulkan-drivers` 25.2.8-0ubuntu0.24.04.5; a container that has only another lavapipe installs it
+  (`apt-get install -y mesa-vulkan-drivers=25.2.8-0ubuntu0.24.04.5`), and the first line of `ci/browser.js` must say
+  `drawn by: … Vulkan 1.4.318`.
+- **Use at least 6 runs, on the head being landed.**
+  - Every quiet run counts, including trial and bisect runs whose suite code is the same.
+  - Never drop a run to get a lower bar.
+- **A run is quiet when the suite judged it:**
+  - the renderer is llvmpipe (or can't be read);
+  - the 1-minute load is under `defaultLoadMax` at the case's start and end.
+  - A quiet-wait before the run doesn't make it quiet.
+- **Different conditions get separate bars:** cold cache vs warm, a run straight after a cold one, each dpr. Key them as `'mk@1'`.
+
+### Forms
+| Row | Bar |
+|---|---|
+| Frame-like ms (spread ≲ tens of ms) | largest + 75 ms, rounded down to 5 ms |
+| Noisy ms (σ in the hundreds: ready, gate waits, first visit, cold) | largest + 2 SD, rounded down to 5 ms |
+| Ratio of two scenes measured in the same run | largest + 2 SD, rounded up to 0.01 |
+| Judged on the median of exactly n rounds | median + 3 × (1.2533 · SD / √n), rounded up to 0.01 |
+| Pixel share or count | max(L + 2SD, 2L), rounded up (a deterministic frame: SD 0, so 2L) |
+| "More is good" | min(L − 2SD, L / 2) |
+| Deterministic work (calls, draws, uniforms per frame) | the measured value |
+| Truth (specks, holes, first-drawn states, byte-identity) | 0, judged on every renderer |
+
+- **Halfway check:** a bar sits at most halfway toward the must-fail's reading (for shares, at most half the smallest must-fail). A time bar that can't meet it stays as a regression ceiling, and its comment names the row (a pair or a deterministic row) that catches the mutant.
+
+### Must-fails
+- **Every row is red first,** on the base or on a mutant.
+- **Mutants use the test-slot pattern:** a live value that the code only reads, set only inside a fenced TEST-HOOK (a GLSL uniform defaulting to 0 counts). A mutant run once by hand is recorded in the PR.
+- **If no mutant can turn a row red,** the header says that the row's guard rests on how the code is built.
+- **Prefer deterministic rows** (first-drawn keys, counts, queue order, who drew first) to timings wherever the property allows. Key them by what they are, not by when they happen, so no race decides them.
+- **A keyed row with known exceptions** (the #3962 / #3977 pattern):
+  - lists them by key, each naming its issue, in noCheck;
+  - fails on any other key;
+  - the issue's PR removes the list and shows the strict row green, and red with the fix reverted.
+- **Never pass on an empty sample:** assert a non-empty control (swapped ≥ 1).
+
+### noCheck
+A row may be a noCheck only when:
+- a host-bound (timing) row runs off llvmpipe: name the renderer;
+- the load is over the guard: give the reading and both loads;
+- a listed known key, naming its issue;
+- the run lacks the row's condition, for example the cold rows in the `#warm` run, while another run in the shard judges it;
+- no bar exists for this dpr: name the issue that owes it.
+
+Every noCheck carries its reading. A missing value fails, and nothing is skipped without a line.
+- **A runner-made condition fails when it doesn't hold.** If the runner made a fresh cache directory and it isn't cold, the suite fails rather than noChecks.
+- **Precondition waits** (warm-up done, ready) aren't timed rows. They wait on progress: `wait_kit.warmed()` fails after 60 s with no progress, or at a 300 s backstop, naming the state.
+- **A measure too unstable to gate** (bimodal by scheduling, or moved by unrelated PRs) goes to TIMING, naming its issue, and a deterministic row takes its place.
+
+### Ratchets and raises
+- **A ratchet** sits at the measured value, only goes down, names its issue, and is never written as met.
+- **A raise** is any bar or ratchet value going up, including re-deriving it on another host or in another condition. It's attributed by `--raise … --why` for the glide ratchet, otherwise in the commit message, the PR body and the comment.
+- **A quiet run over a bar** means re-deriving from all quiet runs, that one included. Never widen by hand, and never retry. When the runs derive lower, the bar is lowered.
+- **Outcome tables** (hash → bars): an unknown hash is judged by the envelope and recorded in info; in a bimodal case, by the mode its linked-frame feature matches, else by the lower mode.
+
+### Paired runs
+- **The pair rule:** at least 5 alternating pairs (ABAB) of head against base, on one host, under the load guard. The statistic is the median of (head − base).
+  - A fixed order or unmatched load is not evidence.
+- **A perf claim** needs a median < 0.
+- **A fix's cost** needs a median ≤ 2 × the SD of a recorded A/A run (base against base).
+- **Trades:** glide smoothness outranks ready and first-visit time.
+  - A cost moved into ready is judged by the ready ratchets, as an attributed raise.
+  - Other trades go to the consultant (CLAUDE.md §0), with the pairs.
+- **The flake rule:** a red that passes on a rerun is still red. PASS* only if the trial fails no more often than the base over 3 runs each; otherwise the red belongs to the PR.
+
+### Per-machine rows
+- **The gate machines' bars hold on the gate machines.** Other hosts get a noCheck naming the renderer, or a per-machine row of their own; a per-core widening factor applies only off the gate machines.
+- **The glide frame ≤ 16.7 ms** is judged on mac-gpu (#2787's row form) before a default goes on. llvmpipe gives relative cost only.
+- **Direct3D 11 runs** record what is off there (slow links), not cost.
+
+### What needs the bars reviewer
+A new form or class, any raise, a row moving to noCheck, info or TIMING, a must-fail that can't go red, a bar past halfway, and a keyed exception list.
+
+Product trades go to the consultant (CLAUDE.md §0). Everything else is derived by this section.
 
 ## Review
 
@@ -138,6 +227,9 @@ taste that no rule here covers is a "Nit:" and never blocks.
     fails a move after which a top-level statement runs before a `const`, `let`, `class` or `var` that it reads while
     it runs (a ReferenceError at load). What a function called at load reads is not followed: the reviewer checks that
     by eye or by loading the page;
+  - a change to the RAT ops (`InvOps.opRatN`, GLSLRoots' `RAT<n>`), Aberth's sweep (`aberthFns`) or `NEWT_ABERTH_IT`
+    cites `node tools/rat_bars.js` (ci/README.md, The rational ops' cost bars): its exit, row 4's median of 6 rounds,
+    the cold press's ratio of medians, the anchor and the governor's misses;
   - one subject per PR, with no reformatting mixed into a behaviour change. A change to how the project is built,
     tested, run or released updates the docs (`README.md`, `ci/README.md`, this file), and deleted code takes its
     docs with it;

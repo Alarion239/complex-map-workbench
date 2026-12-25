@@ -34,6 +34,8 @@
 // Prints {pass, fails, info}.
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
+const kit = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'wait_kit.js'), 'utf8'))({ settled, ev, sleep, fails });
+info.warm = [];   // (each wait for the warm-up queue: its ms and the jobs queued when it began)
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 await view(1200, 800, false, false);
 const names = exampleNames();
@@ -331,15 +333,21 @@ const ready = async () => { await settled({ max: 30000, until: 'typeof __cmwExam
   await scrub(0, -1);
   await rest();
   const nDec = await decomps();
+  // (the warm-up's list of the glides it prepares (svInvGlides, which every arrival's prestart and svReady's list ask
+  // for), asked for again at rest: it decomposes no step either, svGlideParts keeping each step's places)
+  const glides = await ev('__cmwSteps().invGlides.length');
+  const nList = await decomps();
   await send('Profiler.stopPreciseCoverage', {});
   info['the third scrub\'s step decompositions'] = nDec;
   ok('a third scrub of the Mountain King: its frames decompose no step of the chain again (each glide\'s plans share its t-free part)', nDec === 0, nDec);
+  info['the glide list\'s step decompositions'] = { glides, n: nList };
+  ok('at rest on the Mountain King: the warm-up\'s list of glides, asked for again, decomposes no step of the chain', glides > 0 && nList === 0, info['the glide list\'s step decompositions']);
   // (with the map cache over its budget, the scratch sweep frees the kept entries a second after their last draw, not
   // 30 s; then a scrub keeps them again. Once the steps view's warm jobs have ended and its frame is ready
   // (__cmwSteps().invWarm and .ready.ready), as a warm job draws the carried meshes of the plane the thread rests on, which
   // keeps their entries' last draw recent)
-  const warmed = await settled({ max: 60000, until: '__cmwSteps().invWarm && __cmwSteps().ready.ready' });
-  ok('before the map cache is put over its budget: the steps view\'s warm jobs end and its frame is ready', warmed.ok, warmed);
+  const warmed = await kit.warmed('__cmwSteps().ready.ready', 60000, { record: false, log: info.warm });
+  ok('before the map cache is put over its budget: the steps view\'s warm jobs end and its frame is ready', warmed.ok, warmed.why || warmed);
   const kept0 = await ev('GLR.carryTmp'), budget = await ev('GLR.cacheBudget');
   await ev('GLR.cacheBudget = 1, window.__budgetT = performance.now(), 1');
   await settled({ max: 20000, panes: false, until: 'performance.now() - window.__budgetT > 3000' });

@@ -124,9 +124,10 @@ const fin = { blue: +(await blue()).toFixed(3), pending: await ev('GLR.frameStat
 info.final = Object.assign({ wait: finWait }, fin);
 ok('after the release: the GPU picture, settled', finWait.ok && fin.pending === false && !fin.why.includes('linking') && fin.blue > 0.05, fin);
 // the colour plot's stand-in: (z²−1)/(z²+1), its colour plane w₁, Everywhere, a disc on z; colourStandIn's levels go to 4 px
-const K = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'carry_kit.js'), 'utf8'));
+const K = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'carry_kit.js'), 'utf8')), SK = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'standin_kit.js'), 'utf8'));
 const loaded = "typeof __cmwSteps === 'function' && !!window.GLR";
 const standIn = () => ev("typeof __cmwStandIn === 'function' ? __cmwStandIn() : null");
+// (the finest level, cell 4: a wait for that level, not for a level, STANDIN_LEVEL)
 const levelDone = () => settled({ only: true, max: 20000, until: "typeof __cmwStandIn === 'function' && !!__cmwStandIn() && __cmwStandIn().cell === 4" });
 // (the share of the pane in a colour, any hue: the plot's colours and the stand-in's)
 const hue = async () => { const p = await img(rect); let n = 0, t = 0; for (let i = 0; i < p.data.length; i += 4 * p.ch) { t++; if (Math.max(p.data[i], p.data[i + 1], p.data[i + 2]) - Math.min(p.data[i], p.data[i + 1], p.data[i + 2]) > 40) n++; } return +(n / t).toFixed(3); };
@@ -184,7 +185,7 @@ const ns3 = 'lse' + Date.now();
 await seed(ns3, { steps: [{ type: 'custom', params: { expr: '\\sum_{n=1}^{10000} \\frac{z^n}{n}', cut: 180 } }], sv: { at: 0, T: 1, scope: 'all', surf: 'plane' } });
 await go(`${base}/test.html?ns=${ns3}&glhold`);
 await settled({ max: 20000, panes: false, until: loaded });
-const exWait = await settled({ only: true, max: 30000, until: "typeof __cmwStandIn === 'function' && !!__cmwStandIn() && !!__cmwStandIn().end" });
+const exWait = await settled({ only: true, max: 30000, until: SK.STANDIN_ENDED() });
 info.expensive = { wait: exWait, standIn: await standIn() };
 ok('timing: an expensive series\' stand-in keeps to its CPU budget (250 ms and a slice)', exWait.ok && !!info.expensive.standIn && info.expensive.standIn.ms <= 280, info.expensive);
 // the Cauchy style, its residue plot's program (cauchyF) held: (z²−1)/(z²+1), a disc about its poles ±i selected, plane z
@@ -355,6 +356,7 @@ ok('the carried colour at rest past a cut, once linked: the stand-in had its col
 // while the coarse ones' jobs run. Then the zero's scene with the CPU six times slower from the page's start (CDP's
 // throttling), as a driver compiling on every core makes it: while the job's work does not fit its budget, the job
 // rests; the row holds that it finishes and that the rings are in colour
+const FINE_DEV = 32;   // SM_LINK_FINE_DEV: a linking stand-in's finer mesh's devExpiry
 const WAYS = { zero: ['z-1', 'z+0.2\\overline{z}'], pole: ['\\frac{1}{z-1}', '\\frac{1}{z}+\\frac{0.2}{\\overline{z}}'] };
 for (const [name, scene, slow, pace] of [['zero', 'zero', 1], ['pole', 'pole', 1], ['zero (its points job paced)', 'zero', 1, 150], ['slow', 'zero', 6]]) {
   const nsw = 'lsw' + name.replace(/\W/g, '') + Date.now(), [e1, e2] = WAYS[scene];
@@ -362,6 +364,9 @@ for (const [name, scene, slow, pace] of [['zero', 'zero', 1], ['pole', 'pole', 1
   if (slow > 1) await send('Emulation.setCPUThrottlingRate', { rate: slow });
   await go(`${base}/test.html?ns=${nsw}&glhold${pace ? '&glpace=' + pace : ''}`);
   await settled({ max: 20000 * slow, panes: false, until: loaded });
+  // (the finer stand-in meshes' SphereMesh.create calls, counted from here: their cfg's devExpiry, SM_LINK_FINE_DEV; the
+  // finer meshes are asked for once a coarse one is drawn)
+  await ev(`(() => { const make = SphereMesh.create; window.__fineMade = 0; SphereMesh.create = (cfg) => { if (cfg.devExpiry === ${FINE_DEV}) window.__fineMade++; return make(cfg); }; return 1; })()`);
   const Pw = await K.paneOf(), ring = [];
   for (const px of [4, 8, 12]) for (let i = 0; i < 12; i++) ring.push([px / Pw.v.s * Math.cos((i + 0.5) * Math.PI / 6), px / Pw.v.s * Math.sin((i + 0.5) * Math.PI / 6)]);
   const hw = await settled({ only: true, max: slow > 1 ? 90000 : 60000, until: `(() => { if (${carriedShort}) return true; const s = __cmwSteps(); if (s.stage !== 2 || s.T !== 1) return false; const q = ${K.pxIn(ring)}.px.filter(Boolean).map((p) => p[4]); return q.length > 0 && q.filter((p) => Math.max(p[0], p[1], p[2]) - Math.min(p[0], p[1], p[2]) > 40).length > 0.5 * q.length; })()` });
@@ -379,6 +384,14 @@ for (const [name, scene, slow, pace] of [['zero', 'zero', 1], ['pole', 'pole', 1
   // once its own points are done, never while the coarse one's job runs; the scene keeps its map and plane, and the
   // meshes fit the memory budget, so no other way loses one)
   if (gap) ok(`the carried colour past colour plane w₁ about its ${name}, the links held: no job of the stand-in meshes' points stopped unfinished`, !!job && job.lost === 0, job);
+  // (the stand-in's finer meshes (their content key's '+', after the linking stand-in's '|link') published, each made
+  // once: a finer mesh's job, which its slot wants while it is made though a coarser mesh is drawn, is kept until it is
+  // done, not dropped and asked for again by the next frame, smFor)
+  if (gap) {
+    const finer = await ev("({ finer: __cmwSphere().entries.map((e) => e.key).filter((k) => k.includes('|link+|')).length, made: window.__fineMade })");
+    info['finer' + name] = finer;
+    ok(`the carried colour past colour plane w₁ about its ${name}, the links held: the stand-in's finer meshes are published, each made once`, finer.finer > 0 && finer.made === finer.finer, finer);
+  }
   if (slow > 1) {
     // (the last of the meshes' points jobs, the finer mesh's after the coarse one's, once ended, still slowed)
     const ended = await settled({ only: true, max: 90000, until: "(() => { const c = __cmwCarried(); return !!c && !!c.end && !__cmwSphere().jobs.length; })()" });

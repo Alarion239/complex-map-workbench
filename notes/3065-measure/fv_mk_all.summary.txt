@@ -1,0 +1,60 @@
+
+cold: 6 passes; drawn by: ANGLE (Mesa, Vulkan 1.4.318 (llvmpipe (LLVM 20.1.2 256 bits) (0x00000000)), llvmpipe)
+| ms | median [min-max] |
+|---|---|
+| DOMContentLoaded end (script load and init) | 435 [402-509] |
+| getContext(webgl2), first call | 12 [10-14] |
+| example loaded (hook) | 2239 [2076-2651] |
+| program links before the first exact picture (sum of GLR.profile ms) | 22 [18-31] |
+|   their count | 1 [1-1] |
+| GPU waits before the picture: 2d.drawImage (pipeline builds + raster) | 5311 [4632-6164] |
+|   readPixels | 0 [0-0] |
+|   getProgramParameter (link reads) | 22 [17-30] |
+| all WebGL calls before the picture | 5337 [4650-6190] |
+| CPU and other (window minus all WebGL calls) | 129 [109-143] |
+| first frame drawn (left pane) | 7703 [6841-8981] |
+| **first exact picture** (pictureLDrawn) | 7703 [6841-8981] |
+| all links landed (doneLDrawn) | 7703 [6841-8981] |
+| gauge part full: ring | 29540 [13997-34827] |
+| gauge part full: meshes | 29540 [13997-34827] |
+| gauge part full: poles | 29184 [13588-34479] |
+| gauge part full: programs | 29683 [14198-35020] |
+| gauge part full: warm | 28868 [13482-34143] |
+| gauge part full: inverse | 35750 [34050-42715] |
+| **gauge ready (svReady)** | 37521 [34050-42715] |
+| settled (main thread free: responsive) | 37521 [34050-42715] |
+| links before ready (sum ms) | 988 [907-1147] |
+| long tasks before ready (n) | 15 [13-17] |
+| long tasks (ms) | 14269 [12472-38045] |
+| ScriptDuration (s, whole start) | 15719 [14003-39382] |
+| Play pressed: first exact frame (hook-timed) | 8980 [8980-8980] |
+
+warm: 6 passes; drawn by: ANGLE (Mesa, Vulkan 1.4.318 (llvmpipe (LLVM 20.1.2 256 bits) (0x00000000)), llvmpipe)
+| ms | median [min-max] |
+|---|---|
+| DOMContentLoaded end (script load and init) | 480 [453-498] |
+| getContext(webgl2), first call | 11 [11-12] |
+| example loaded (hook) | 1461 [1183-1552] |
+| program links before the first exact picture (sum of GLR.profile ms) | 20 [19-25] |
+|   their count | 1 [1-1] |
+| GPU waits before the picture: 2d.drawImage (pipeline builds + raster) | 1242 [1157-1305] |
+|   readPixels | 0 [0-0] |
+|   getProgramParameter (link reads) | 20 [19-25] |
+| all WebGL calls before the picture | 1263 [1176-1331] |
+| CPU and other (window minus all WebGL calls) | 126 [118-147] |
+| first frame drawn (left pane) | 2862 [2532-3030] |
+| **first exact picture** (pictureLDrawn) | 2862 [2532-3030] |
+| all links landed (doneLDrawn) | 2862 [2532-3030] |
+| gauge part full: ring | 7692 [6989-7969] |
+| gauge part full: meshes | 7692 [6989-7969] |
+| gauge part full: poles | 7263 [6600-7533] |
+| gauge part full: programs | 7859 [7132-8131] |
+| gauge part full: warm | 6969 [6426-7254] |
+| gauge part full: inverse | 10483 [9763-10946] |
+| **gauge ready (svReady)** | 10568 [9882-10946] |
+| settled (main thread free: responsive) | 10568 [9882-10946] |
+| links before ready (sum ms) | 1074 [1007-1166] |
+| long tasks before ready (n) | 17 [15-18] |
+| long tasks (ms) | 6947 [6219-7140] |
+| ScriptDuration (s, whole start) | 8126 [7509-8419] |
+| Play pressed: first exact frame (hook-timed) | 1751 [567-2112] |

@@ -47,13 +47,14 @@
     for (const s of planeShapes()) { if (s.visible === false) continue; try { if (Region.hitTest(s, z, tol, winOf(s))) return false; } catch (e) { /* */ } }
     return true;
   }
-  function zoomPane(pane, side, x, y, f) {
+  // (wheel: the change is a wheel notch's, whose view motion ends later: sourceViewChanged's WHEEL_END_MS)
+  function zoomPane(pane, side, x, y, f, wheel = false) {
     if (is3DSide(side)) { const c = camOf(); if (c) { const fit = camBaseOf(c).dist; c.dist = Math.min(4 * fit, Math.max(0.4 * fit, c.dist / f)); requestRender(side); } return; }
     // (on the Stack the zoom is about the floor's point under the pointer, or the floor's centre off the floor)
     if (stackOn()) { const h = stackPick(pane, x, y).floor; [x, y] = h && h.on ? h.p : [pane.w / 2, pane.h / 2]; }
     pane.setView(leftView()); pane.zoomAt(x, y, f);
     if (leftStage() > 0) leftAuto = false;
-    sourceViewChanged();
+    sourceViewChanged(wheel);
     requestRender('L');
   }
   // a two-finger drag moves a flat plane by the way its midpoint went (the pinch zooms about it): every tool, on touch
@@ -139,7 +140,7 @@
       e.preventDefault();
       const [x, y] = evXY(pane, e);
       const k = e.ctrlKey ? 0.012 : 0.0016;
-      zoomPane(pane, side, x, y, Math.exp(-e.deltaY * (e.deltaMode === 1 ? 0.05 : k)));
+      zoomPane(pane, side, x, y, Math.exp(-e.deltaY * (e.deltaMode === 1 ? 0.05 : k)), true);
       // a wheel zoom ends 250 ms after its last tick
       clearTimeout(pane.tourWheelT); pane.tourWheelT = setTimeout(() => tourViewMoved(side, 'zoom'), 250);
     }, { passive: false });
@@ -195,8 +196,11 @@
         ring = null;
         fired = null;
         if (PM()) PM().ringStart(e.clientX, e.clientY);
-        hold = { id: e.pointerId, x: x0, y: y0, ev: e, t: setTimeout(() => {
+        // (fire: the ring's work, run by its timer, or at once by a slide the finger made after the ring's time that the page handles
+        // before a late timer, pointermove)
+        const fire = () => {
           const ev = hold && hold.ev;
+          clearTimeout(hold && hold.t);
           hold = null;
           if (drag !== d0 || d0.moved || touches.size !== 1) { if (PM()) PM().ringStop(); return; }
           // undo what the touch began (a draft, a small pan), then probe under the finger, or open the integral
@@ -214,7 +218,8 @@
           onMove(pane, side, ev);
           // (Hear the function: the long press that engages the probe plays the pressed point, spec 3.9)
           sndQueryClick(pane, side, x0, y0);
-        }, HOLD_MS()) };
+        };
+        hold = { id: e.pointerId, x: x0, y: y0, ev: e, t00, fire, t: setTimeout(fire, HOLD_MS()) };
       }
     });
     cv.addEventListener('pointermove', (e) => {
@@ -229,8 +234,16 @@
         }
       }
       if (hold && e.pointerId === hold.id) {
-        const [x, y] = evXY(pane, e);
-        if (Math.hypot(x - hold.x, y - hold.y) > holdSlop()) endHold(); else hold.ev = e;
+        // (the samples in order, as for fired above: one past the slop inside the ring's time is a pan; one the finger made at or past
+        // the ring's time, before any passed the slop, finds a timer the busy page runs late, so the ring's work is done at once and the
+        // rest of the slide is the probe's)
+        const h = hold;
+        for (const c of e.getCoalescedEvents ? e.getCoalescedEvents().concat(e) : [e]) {
+          if (c.timeStamp - h.t00 >= HOLD_MS()) { h.fire(); break; }
+          const [x, y] = evXY(pane, c);
+          if (Math.hypot(x - h.x, y - h.y) > holdSlop()) { endHold(); break; }
+          h.ev = c;
+        }
       }
       if (ring && e.pointerId === ring.id && !ring.slid) {
         const [x, y] = evXY(pane, e);
@@ -258,6 +271,12 @@
       onMove(pane, side, e);
     });
     const up = (e) => {
+      // (a release the finger made at or past the ring's time, within the slop, finds a timer the busy page runs late: the ring's
+      // work is done first, and the release goes on as after a timer on time; a pointercancel is no release)
+      if (hold && e.pointerId === hold.id && e.type === 'pointerup' && e.timeStamp - hold.t00 >= HOLD_MS()) {
+        const [x, y] = evXY(pane, e);
+        if (Math.hypot(x - hold.x, y - hold.y) <= holdSlop()) hold.fire();
+      }
       if (fired && e.pointerId === fired.id) fired = null;
       if (hold && e.pointerId === hold.id) endHold();
       const rg = ring && e.pointerId === ring.id ? ring : null;
@@ -306,13 +325,29 @@
   // a drag) it waits for pointer-up (onUp calls sourceViewChanged.flush); a wheel or a key zoom applies it after 200 ms
   // without view changes. The meshes rebuilt for the new window keep their old (mesh, fix-up) pair on screen until
   // their own fix-ups land (shapeGPU's hold), so no unfixed intermediate is ever drawn.
-  function sourceViewChanged() {
+  // (viewMovedT: when the view last changed, for the steps view's view motion (svViewMoving); viewEndMs: how long after
+  // it, or after the frame that drew it, the view still counts as moving: WHEEL_END_MS after a wheel notch's change
+  // (wheel, from the wheel handler through zoomPane), VIEW_END_MS after any other)
+  function sourceViewChanged(wheel = false) {
+    viewMovedT = performance.now(); viewEndMs = wheel ? WHEEL_END_MS : VIEW_END_MS;
     if (leftStage() !== 0 && !clipDefault) return;
     clearTimeout(sourceViewChanged.t);
     sourceViewChanged.pending = true;
     sourceViewChanged.t = setTimeout(sourceViewChanged.apply, 200);
   }
   sourceViewChanged.t = undefined; sourceViewChanged.pending = false;
+  // The end windows cover the gap between one change's frame and the next change of the same motion, so the layers do
+  // not fade back in between them (test/steps_pan_peel_cmd.js R7):
+  // - WHEEL_END_MS: a wheel's notches come NOTCH_MS 250 apart at a hand's slow pace (R7's spacing). The gap after a
+  //   16.7 ms frame is then 233 ms, which VIEW_END_MS would not cover; llvmpipe's frames at 480 x 360 (100 to 250 ms)
+  //   left 108 to 123 ms, and a window of 100 ms let a frame at rest in between (R7 red), 150 ms not. 350 ms covers
+  //   the 233 ms gap with 117 ms to spare, a notch that much later than 250 ms;
+  // - VIEW_END_MS: a drag's or a pinch's changes come once a frame (a pointer's or touch's moves are coalesced to the
+  //   frame), at most 33 ms apart at 30 Hz, and a left-pane drag counts as moving while held (svViewMoving's
+  //   drag.mode 'panL') whatever the window; 150 ms covers four such frames late, and ends the motion of a key's zoom,
+  //   a view tween's end or an example's view 150 ms after its frame
+  const VIEW_END_MS = 150, WHEEL_END_MS = 350;
+  let viewMovedT = 0, viewEndMs = VIEW_END_MS;
   sourceViewChanged.flush = () => {
     if (!sourceViewChanged.pending) return;
     clearTimeout(sourceViewChanged.t);
@@ -1567,7 +1602,14 @@
       }
       if (e.key === 'Escape') {
         const tm = $('toolMore');
-        if (padEl) closePad(); else if (popEl) closePalette(); else if (tm && tm.open) tm.open = false;
+        // (a pop-up's own Escape hears the keys pressed in it: this one closes it from elsewhere, and when its focused control was
+        // lost to <body> the focus goes back to its opener, after closePalette has marked the opener unpressed)
+        if (padEl) closePad();
+        else if (popEl) {
+          const op = popEl._opener, okey = popEl._okey;
+          closePalette();
+          focusBack(op, okey);
+        } else if (tm && tm.open) tm.open = false;
         else if (closeTemp()) { requestRender('P'); } else if (closeDrawers()) { /* closed an overlay drawer */ } else if (stackUnpin()) { /* unpinned the glass's point, or put out the floor's lit twins */ } else if (landPickOff()) { /* put out the lit twins on the Landscape's sheets */ } else if (draft) { if (draft.pending) dropPending(); else draft = null; requestRender('L', 'OR'); } else if (selected) { selected = null; buildShapeList(); requestRender('L', 'R'); }
         else if (tool !== 'select') setTool('select');
         else if (escSound) { /* the sound was this Esc's level */ }

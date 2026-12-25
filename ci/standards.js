@@ -1,6 +1,6 @@
 'use strict';
 // The standards check: what CONTRIBUTING.md's Code rules and Review checklist let a script see, read from the lines a
-// change adds (the Plan job runs it; ci/README.md, Standards check). Three rules:
+// change adds (the Plan job runs it; ci/README.md, Standards check). Its rules:
 //   history   a comment that tells the code's history: the words, version and wave labels and changelog issue numbers
 //             of HISTORY below
 //   plan      a plan label in a comment: the labels of PLAN below (an entry's third part: the files it leaves alone)
@@ -11,8 +11,17 @@
 //             ci/browser_shards.js (a suite the base's shard lists never named ran in the catch-all shard, so it has no
 //             shard line to drop), or from ci/browser_suites.js (EXCLUDED). A unit test (test/t_*.js) runs because it
 //             exists, so its ledger line alone retires it. A ledger entry the diff adds for a file it does not delete is a
-//             finding
-// Only comments on added lines of src/, ci/, test/ and tools/ are read, and not the generated files. An added line
+//             finding, unless the file is at neither end (absent at the base and not in the diff: a suite added and
+//             retired inside the range, as a wave's diff holds them)
+//   keydown   a line of code in test/ that builds a keydown (new KeyboardEvent('keydown', ...)) without cancelable: dispatched in
+//             the page it is cancelable only when asked, so the preventDefault of the handler that takes it is lost and a later
+//             handler that reads defaultPrevented acts as no key a person presses would make it (#3664). The kit's key() and
+//             escIn(css) press keys as a person does (test/cdp_kit README); a dispatch meant to be non-cancelable says
+//             cancelable: false. Each KeyboardEvent built on a line is read on its own (to the next one built there), and one
+//             whose type is not a quoted name (a variable) counts as a keydown. Read on the line alone, so a keydown whose
+//             options go on the next line says cancelable on its first
+// Only added lines of src/, ci/, test/ and tools/ are read, and not the generated files: their comments for history and
+// plan, a test file's calls for asserts, and code in test/ for keydown. An added line
 // opts out with `standards-ok: <reason>` in its own comment; a test file opts out of the assertion count with the
 // same marker on any line it adds. A marker with no reason is itself a finding.
 //   node ci/standards.js [--ref REV] [--github] [--block]
@@ -68,6 +77,13 @@ const PLAN = [
     /^test\//],
 ];
 const MARKER = /standards-ok:(.*)$/;
+const KEYBOARD = /\bnew\s+KeyboardEvent\(\s*(?:(['"`])(\w+)\1)?/g, CANCELABLE = /\bcancelable\s*:/;
+// the KeyboardEvents a line of code builds without cancelable that are, or may be, a keydown: each from its `new` to the
+// next one's, its type a quoted name other than keydown left out
+function bareKeydowns(code) {
+  const at = [...code.matchAll(KEYBOARD)];
+  return at.filter((m, i) => (m[2] === undefined || m[2] === 'keydown') && !CANCELABLE.test(code.slice(m.index, i + 1 < at.length ? at[i + 1].index : undefined))).length;
+}
 // a call that checks something: check(, ok(, assert( and assert.method(; not a definition (function check(, ok = (...))
 const ASSERT = /(?<![.\w$])(?<!function\s)(?:check|ok|assert)\s*\(|(?<![.\w$])assert\.\w+\s*\(/g;
 
@@ -98,12 +114,14 @@ function commentParts(line, file) {
 }
 const commentOf = (line, file) => commentParts(line, file).join(' ');
 
-// the assertions on one line of code: how many calls it holds
-function assertionsOf(line, file) {
+// one line with its comments taken out
+function codeOf(line, file) {
   let code = line;
   for (const c of commentParts(line, file)) code = code.replace(c, '');
-  return (code.match(ASSERT) || []).length;
+  return code;
 }
+// the assertions on one line of code: how many calls it holds
+const assertionsOf = (line, file) => (codeOf(line, file).match(ASSERT) || []).length;
 
 // unified diff (-U0) -> [{ file, deleted, created, renamedFrom, added: [{ n, text }], removed: [text] }]: a renamed file under its
 // new name (renamedFrom its old one), a deleted file under its old one with only removed lines
@@ -130,8 +148,9 @@ function parseDiff(text) {
 
 const LEDGER = 'ci/retired_suites.js';
 // the suites a parsed diff retires (a Set of test/ paths), and the findings of ledger entries for files it does not delete.
-// baseOf(path): the text of a file at the diff's base, or null (a suite in no shard line there ran in the catch-all shard)
-function retiredBy(files, baseOf = () => null) {
+// baseOf(path): the text of a file at the diff's base, null when the base has no such file (a suite in no shard line
+// there ran in the catch-all shard), or undefined with no base to read (the default)
+function retiredBy(files, baseOf = () => undefined) {
   const byFile = (name) => files.find((f) => f.file === name) || { added: [], removed: [] };
   const entry = (b) => new RegExp(`^\\s*'${reEscape(b)}':`);
   const named = (b) => new RegExp(`'${reEscape(b)}[#']`);
@@ -145,7 +164,13 @@ function retiredBy(files, baseOf = () => null) {
     const m = /^\s*'([^']+_cmd\.js|t_[^']+\.js)':\s*(['`"])(.*)$/.exec(a.text);
     if (!m) continue;
     const file = 'test/' + m[1], b = m[1];
-    if (!deleted.has(file)) { found.push({ file: LEDGER, line: a.n, rule: 'retired', text: a.text.trim(), why: `names ${file}, which this change does not delete` }); continue; }
+    if (!deleted.has(file)) {
+      // (a suite added and retired inside the diff's range, as a wave's diff holds them: absent at its base and not in the
+      // diff, so at neither end; neither the base nor the head runs it, so its ledger line is no finding and retires nothing)
+      if (baseOf(file) === null && !files.some((f) => f.file === file)) continue;
+      found.push({ file: LEDGER, line: a.n, rule: 'retired', text: a.text.trim(), why: `names ${file}, which this change does not delete` });
+      continue;
+    }
     if (!m[3].replace(/['`",\s]/g, '')) continue;   // (no reason: not retired)
     if (b.startsWith('t_')) { retired.add(file); continue; }
     // (in ci/browser_suites.js only an EXCLUDED line, whose value is its reason string, counts: a SUITES or TIMING entry
@@ -179,6 +204,13 @@ function check(files, baseOf) {
         }
       }
     }
+    if (/^test\/.*\.(js|mjs|cjs)$/.test(f.file)) {
+      for (const a of f.added) {
+        const m = MARKER.exec(commentOf(a.text, f.file)), code = codeOf(a.text, f.file);
+        if ((m && m[1].trim()) || !bareKeydowns(code)) continue;
+        found.push({ file: f.file, line: a.n, rule: 'keydown', text: a.text.trim(), why: "a keydown built without cancelable: press it with the kit's key() or escIn(css), or say cancelable" });
+      }
+    }
     // (a file git reads as renamed from a retired suite is a new file: its old lines are the retired suite's)
     if (TEST_FILE.test(f.file) && !marked && !retired.has(f.file) && !retired.has(f.renamedFrom)) {
       const count = (lines) => lines.reduce((s, l) => s + assertionsOf(l, f.file), 0);
@@ -198,7 +230,7 @@ function check(files, baseOf) {
 }
 
 function report(found) {
-  const rules = { history: 'history words in a comment', plan: 'plan label in a comment', asserts: 'dropped test assertions', retired: 'ledger entry for a file kept', marker: 'opt-out without a reason' };
+  const rules = { history: 'history words in a comment', plan: 'plan label in a comment', asserts: 'dropped test assertions', retired: 'ledger entry for a file kept', marker: 'opt-out without a reason', keydown: 'keydown without cancelable' };
   if (!found.length) return '### Standards check: nothing found\n\nA finding fails the Gate, which runs this check with --block. Opt a line out with `standards-ok: <reason>` in its comment.\n';
   const rows = found.map((x) => `| ${x.rule} | \`${x.file}:${x.line}\` | ${esc(x.why)} | ${x.text ? '`' + esc(x.text.slice(0, SHOWN_CHARS)) + '`' : ''} |`);
   const by = Object.entries(rules).map(([k, v]) => [v, found.filter((x) => x.rule === k).length]).filter(([, c]) => c).map(([v, c]) => `${c} ${v}`);
@@ -213,7 +245,8 @@ function diffAgainst(ref) {
 if (require.main === module) {
   const a = process.argv.slice(2);
   const ref = a.includes('--ref') ? a[a.indexOf('--ref') + 1] : 'HEAD~1';
-  const found = check(parseDiff(diffAgainst(ref)), (file) => { try { return execFileSync('git', ['show', `${ref}:${file}`], { cwd: ROOT, encoding: 'utf8', maxBuffer: GIT_BUFFER }); } catch (e) { return null; } });
+  // (the base's text of a file, null when the base has none: git's own message for that is left out of the output)
+  const found = check(parseDiff(diffAgainst(ref)), (file) => { try { return execFileSync('git', ['show', `${ref}:${file}`], { cwd: ROOT, encoding: 'utf8', maxBuffer: GIT_BUFFER, stdio: ['ignore', 'pipe', 'ignore'] }); } catch (e) { return null; } });
   const gh = a.includes('--github') || !!process.env.GITHUB_ACTIONS;
   if (gh) for (const x of found.slice(0, MAX_ANNOTATIONS)) console.log(`::warning file=${x.file},line=${x.line},title=standards ${x.rule}::${x.why}`);
   for (const x of found) console.log(`${x.file}:${x.line}: ${x.rule}: ${x.why}${x.text ? '  ' + x.text.slice(0, SHOWN_CHARS) : ''}`);

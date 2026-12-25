@@ -1,7 +1,7 @@
 // Unit checks of ci/impact.js, the tier and the jobs of the Gate a change can affect (ci/README.md, CI tiers): each
 // tier, the same-build short-circuit, the label/event override, and the fallback for a path the map does not know.
 //   node test/t_impact.js
-const { select, rowOf, globRe, MAP, AREAS, CHIP, GL_UNIFORM, GLSL_JOBS, GLSL_CORE_JOBS } = require('../ci/impact.js');
+const { select, rowOf, globRe, MAP, AREAS, CHIP, GL_UNIFORM, GLSL_JOBS, GLSL_CORE_JOBS, suitesOfPlan } = require('../ci/impact.js');
 const { SHARDS, suitesOf } = require('../ci/browser_shards.js');
 const { PAGES } = require('../ci/glsl.js');
 let n = 0, fails = 0;
@@ -139,7 +139,7 @@ for (const f of ['src/i18n.js', 'src/i18n_ru.js']) ok(`T1: ${f} -> i18n and layo
 // (notes/ is read by unit tests at most: a notes-only diff, #516's deletions included, runs no browser shard)
 for (const f of ['notes/i18n/DESIGN.md', 'notes/i18n/ru/phase2b-fixes.json', 'notes/i18n/inventory_tools/build.js', 'notes/i18n/latex/xe.out', 'notes/sound/review-deformation/a.md']) ok(`T0: ${f} -> the unit tests only`, select([f]).tier === 'T0' && !select([f]).browser.length, select([f]));
 ok('T0: a notes-only diff (#516) selects no browser shard', (() => { const p = select(['notes/i18n/inventory_tools/extract.js', 'notes/i18n/latex/pdf.out', 'notes/proto/incremental/x.js', 'notes/v16-user5/review-regress-evidence/cmds/a_cmd.js']); return p.tier === 'T0' && !p.browser.length && !p.glsl.length; })());
-ok('T1: inspector, planemenu, params -> the four views parts and formulas', same(select(['src/inspector.js', 'src/planemenu.js', 'src/params.js']).browser, ['views-1', 'views-2', 'views-2b', 'views-3', 'formulas', 'smoke']));
+ok('T1: inspector, planemenu, params -> the views shards (the four parts, formulas, misc-1, misc-2, new and outline-stray)', same(select(['src/inspector.js', 'src/planemenu.js', 'src/params.js']).browser, ['views-1', 'views-2', 'views-2b', 'views-3', 'formulas', 'misc-1', 'misc-2', 'new', 'outline-stray', 'smoke']));
 // (desk.css styles the Inspector, which the phone shows in its edit sheet, and has :root.ph rules of its own)
 ok('T1: desk.css -> the desktop, phone and every layout shard', same(select(['src/desk.css'], { linesOf: () => ['.top-bar { gap: 8px; }'] }).browser, [...new Set([...AREAS.desktop, ...AREAS.phone, ...AREAS.layout]), 'smoke']), select(['src/desk.css']).browser);
 ok('T1: page.html -> desktop, phone and every layout shard', same(select(['src/page.html'], { linesOf: () => ['.top-bar { gap: 8px; }'] }).browser, [...new Set([...AREAS.desktop, ...AREAS.phone, ...AREAS.layout]), 'smoke']));
@@ -238,6 +238,7 @@ ok('T3: a new src/ file no row knows', select(['src/new.js']).tier === 'T3' && s
   ok('GL_UNIFORM: not a word that only contains uniform (uniforms, uniformly) or a call that only ends like a setter (menu1i()', !['the uniforms', 'uniformly spaced', 'menu1i(P, 1)'].some((l) => GL_UNIFORM && GL_UNIFORM.test(l)));
   ok('tools/join_src.js (tsc only) -> T0', select(['tools/join_src.js']).tier === 'T0');
   ok('tools/inspect.js and its page script (the visual inspection, by hand: #470) -> T0', ['tools/inspect.js', 'test/lib/inspect_page.js'].every((f) => select([f]).tier === 'T0'));
+  ok('tools/example_link_time.js (the link time of an example\'s programs, by hand) -> T0', select(['tools/example_link_time.js']).tier === 'T0');
   ok('the layout library and its matrix (#470) -> the layout shards', ['test/lib/layout.js', 'test/lib/layout_matrix.js'].every((f) => { const p = select([f]); return p.tier === 'T1' && p.browser.includes('layout-1') && p.browser.includes('layout-2'); }));
   // (the start-up file in its parts: the params and links, init() and the start stay T3; the constructions'
   // model and adapter are theirs and core; the test hooks select the suites that call a changed hook)
@@ -303,6 +304,76 @@ const mix = select(['src/tour.js', 'src/sound.js', 'README.md']);
 ok('several paths: the union of their shards', mix.tier === 'T1' && same(mix.browser, [...AREAS.tour, 'sound', 'smoke']));
 ok('skipped lists what does not run', mix.skipped.includes('perf') && mix.skipped.includes('GLSL inverse') && mix.skipped.includes('browser phone-swap-1') && !mix.skipped.includes('browser tour'), mix.skipped);
 ok('rowOf: the first matching row wins', rowOf('src/app/wrap.js').effect.full && rowOf('test/regress/README.md').glob === '**/*.md');
+
+// a train's floor (--suites): the suites a change's shards hold. Each of the five changes behind #3557's unrun reds (a
+// suite red at a wave's gate that no train had run since the change) selects its suite from its files
+{
+  const reach = (files, want) => suitesOfPlan(select(files)).some((r) => r.replace(/#.*/, '') === want);
+  ok('floor: #3419 (35e642010: the steps view, a 2-D GLSL part, Inverse) reaches steps_cut_specks', reach(['src/app/19-steps-view.js', 'src/gl/01-state-glsl-2d.js', 'src/inverse.js'], 'steps_cut_specks_cmd.js'));
+  ok('floor: #3491 (4e06f9eab: the glide\'s pole tracks) reaches steps_mesh_tie', reach(['src/app/19-steps-poles.js'], 'steps_mesh_tie_cmd.js'));
+  ok('floor: #3342 (1d69de2ad: the copy cull) reaches warm_bar', reach(['src/app/19-steps-view.js', 'src/app/19-steps-warm.js', 'src/gl/06-carry-cull.js', 'src/gl/06-land-warm.js'], 'warm_bar_cmd.js'));
+  ok('floor: #3088 (8890bf191: the Play gate) reaches chain_discard', reach(['src/app/19-steps-gate.js', 'src/app/19-steps-view.js', 'src/glsl.js'], 'chain_discard_cmd.js'));
+  ok('floor: #3090 (f00dfaf13: the glide table\'s fade and its suite) reaches steps_labels', reach(['src/app/03-glide-rev.js', 'test/steps_glide_rev_cmd.js'], 'steps_labels_cmd.js'));
+  ok('floor: the suites are each run once, sorted', (() => { const f = suitesOfPlan(select(['src/app/19-steps-poles.js'])); return f.length > 0 && JSON.stringify(f) === JSON.stringify([...new Set(f)].sort()); })());
+  // (a shard that no area names is reached by no app change, only by an edit of its own suites: every shard with suites is in an
+  // area, but smoke, which every app change adds, and the NEWT A/B runs, paired against a base by ci/newt_ab.js)
+  const named = new Set(Object.values(AREAS).flat());
+  const orphans = ALL.filter((id) => !named.has(id) && !['smoke', 'newt-ab', 'newt-ab-2'].includes(id));
+  ok('floor: every shard with suites is in an area (smoke and the NEWT A/B runs aside)', orphans.length === 0, orphans);
+}
+// the maths rows (#3577): the core shards and a few named suites, never a views shard; the inverse pass's and the series
+// reversion's files add their suites, and so do the app's glides by series reversion
+{
+  const FOUR = ['steps_glide_pow_flat_cmd.js', 'steps_glide_preimage_cmd.js', 'steps_glide_root_exp_cmd.js', 'steps_sphere_glide_cmd.js'];
+  const VIEWS = AREAS.views.filter((id) => id !== 'formulas');
+  const P = (f) => Object.assign({ suites: [] }, select([f]));
+  const has = (p, s) => p.suites.includes(s) || suitesOfPlan(p).includes(s);
+  // (the cost the maths rows were decided on, derived rather than counted, so that a suite joining a core shard moves both
+  // sides: the shards are the T2 core set and smoke, and the four sentinels add four runs, none already in a core shard)
+  const T2_CORE = [...AREAS.core, 'smoke'].sort();
+  const coreShards = (p) => JSON.stringify([...p.browser].sort()) === JSON.stringify(T2_CORE);
+  const fourOnTop = (p) => suitesOfPlan(p).length === suitesOfPlan(Object.assign({}, p, { suites: [] })).length + suitesOfPlan({ browser: [], suites: FOUR }).length;
+  const cxPlan = P('src/cx.js');
+  ok('maths: cx.js runs the core shards and smoke, no views shard', coreShards(cxPlan) && !cxPlan.browser.some((id) => VIEWS.includes(id)), cxPlan.browser);
+  ok('maths: cx.js names the four sentinels, none in a core shard: its runs are its shards\' and four more', JSON.stringify(cxPlan.suites) === JSON.stringify(FOUR) && fourOnTop(cxPlan), [cxPlan.suites, suitesOfPlan(cxPlan).length]);
+  // (each check fails on what it guards: a views shard among the shards; a named suite a core shard already runs)
+  const inCore = AREAS.core.flatMap((id) => suitesOf(id)).find((r) => !r.includes('#') && !FOUR.includes(r));
+  ok('control: a views shard among cx.js\'s shards fails the shards check', !coreShards(Object.assign({}, cxPlan, { browser: cxPlan.browser.concat('views-1') })));
+  ok('control: a named suite a core shard runs fails the runs check', !!inCore && !fourOnTop(Object.assign({}, cxPlan, { suites: FOUR.slice(1).concat(inCore) })), inCore);
+  ok('maths: glsl.js the same four, nothing more', JSON.stringify(P('src/glsl.js').suites) === JSON.stringify(FOUR));
+  ok('maths: inverse.js adds steps_glide_inverse', has(P('src/inverse.js'), 'steps_glide_inverse_cmd.js') && FOUR.every((s) => has(P('src/inverse.js'), s)));
+  ok('maths: invops.js too', has(P('src/invops.js'), 'steps_glide_inverse_cmd.js'));
+  ok('maths: reversion.js adds steps_glide_rev', has(P('src/reversion.js'), 'steps_glide_rev_cmd.js') && !has(P('src/reversion.js'), 'steps_glide_inverse_cmd.js'));
+  ok('maths: glslrev.js and revworker.js too', has(P('src/glslrev.js'), 'steps_glide_rev_cmd.js') && has(P('src/revworker.js'), 'steps_glide_rev_cmd.js'));
+  ok('app: 03-glide-rev.js reaches steps_glide_rev', has(P('src/app/03-glide-rev.js'), 'steps_glide_rev_cmd.js'));
+  ok('app: 02-sm-deep.js reaches steps_rest_front', has(P('src/app/02-sm-deep.js'), 'steps_rest_front_cmd.js'));
+  ok('app: 03-exact-images.js stays core only', P('src/app/03-exact-images.js').suites.length === 0);
+  ok('gl: 01-state-glsl-2d.js names steps_cut_specks (#3419 broke it)', P('src/gl/01-state-glsl-2d.js').suites.includes('steps_cut_specks_cmd.js'), P('src/gl/01-state-glsl-2d.js').suites);
+  ok('gl: 04-tex-pass.js does not', !has(P('src/gl/04-tex-pass.js'), 'steps_cut_specks_cmd.js'));
+  // (a named suite a selected shard already runs is not named again)
+  const both = Object.assign({ suites: [] }, select(['src/reversion.js', 'test/steps_glide_rev_cmd.js']));
+  ok('a named suite that a selected shard runs is left to the shard', both.browser.includes('views-2') && !both.suites.includes('steps_glide_rev_cmd.js'), both.suites);
+  ok('a core row with named suites stays T2, its suites beside its shards', P('src/app/03-glide-rev.js').tier === 'T2' && P('src/cx.js').tier === 'T2');
+  // (gate.yml runs every plan with --full: each named suite is then in a selected shard, so its suites output is [])
+  ok('a full plan names no suites: every shard runs, the named suites with them', select(['src/cx.js'], { full: 'a run by hand' }).suites.length === 0 && select(['src/inverse.js'], { full: 'x' }).suites.length === 0);
+  ok('every named suite exists and runs in the browser jobs', MAP.flatMap(([, e]) => e.named || []).every((s) => require('fs').existsSync(require('path').join(__dirname, s)) && !require('../ci/browser_suites').EXCLUDED[s]));
+}
+// the tools: each has a row of its own, and only the published page's strippers, the build's helpers and the bundler force
+// the whole gate; a tool a unit test names runs the unit tests, one the glide ratchet runs adds the smoke shard
+{
+  const fs = require('fs'), path = require('path');
+  const tools = fs.readdirSync(path.join(__dirname, '..', 'tools'), { withFileTypes: true }).filter((e) => e.isFile()).map((e) => `tools/${e.name}`);
+  const FULL = ['tools/bundle.mjs', 'tools/hook_marker.js', 'tools/src_parts.py', 'tools/strip_css.js', 'tools/strip_js.js', 'tools/ts_strip.js'];
+  const forced = tools.filter((f) => select([f]).full);
+  ok('tools: only the build\'s tools force the whole gate (a tool no test names would: T3)', JSON.stringify(forced.sort()) === JSON.stringify(FULL), forced);
+  ok('tools: each forcing one says why', FULL.every((f) => { const r = rowOf(f); return !!r && r.effect.full && !!r.effect.why; }));
+  ok('tools: glide_scoreboard, named by its unit test, is T0', select(['tools/glide_scoreboard.js']).tier === 'T0' && !select(['tools/glide_scoreboard.js']).full);
+  ok('tools: the glide ratchet\'s glide_kit adds the smoke shard', select(['tools/glide_kit.js']).browser.includes('smoke') && !select(['tools/glide_kit.js']).full);
+  ok('tools: a by-hand tool (vertex_reuse) is T0 with no browser shard', select(['tools/vertex_reuse.js']).tier === 'T0' && select(['tools/vertex_reuse.js']).browser.length === 0);
+  // (its name built here, so that no test file, this one included, names it)
+  const unnamed = `tools/${['zz', 'unnamed', 'tool'].join('_')}.js`;
+  ok('tools: a new tool no test names is T3', select([unnamed]).full && /no test names it/.test(select([unnamed]).why.join()));
+}
 
 console.log(`${n - fails}/${n} passed`);
 process.exit(fails ? 1 : 0);

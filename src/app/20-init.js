@@ -35,31 +35,37 @@
     document.body.append(inp);
     inp.click();
   }
-  // open a figure (a link's or a scene's state): it is checked like a saved state, written as the saved state, and the
-  // page reloads with it; the figure before it is kept for Undo (undoOpen)
-  function openFigure(state, how) {
-    let st = null;
-    // (constructions this build cannot read are freed here, before the reload; the toast after it says so)
+  // a figure (a link's or a scene's state) is checked like a saved state and written as the saved state, with the figure
+  // before it kept for Undo (undoOpen; '' when there was none: Undo then opens the page afresh) and the link's hash dropped;
+  // answers why it could not be, or ''
+  function storeFigure(state, how) {
+    // (constructions this build cannot read are freed here; the toast of the page that opens the figure says so)
     /** @type {any} */ (cmLoad).freed = 0;
+    let st = null;
     try { st = sanitizeState(JSON.parse(JSON.stringify(state))); } catch (e) { st = null; }
-    if (!st) { sndError(); toast(how === 'scene' ? $t('This scene could not be read.') : $t('This link does not hold a figure.')); return false; }
+    if (!st) return how === 'scene' ? $t('This scene could not be read.') : $t('This link does not hold a figure.');
     try {
-      const prev = writeState() || localStorage.getItem(LS_KEY);
-      if (prev) localStorage.setItem(lsk('cmw-before-open'), prev);
+      localStorage.setItem(lsk('cmw-before-open'), writeState() || localStorage.getItem(LS_KEY) || '');
       st.hideLeft = dockPref.L; st.hideRight = dockPref.R;
       localStorage.setItem(LS_KEY, JSON.stringify(st, noRuntime));
       sessionStorage.setItem(lsk('cmw-opened'), how + (/** @type {any} */ (cmLoad).freed ? ':freed' : ''));
-    } catch (e) { sndError(); toast($t('The figure cannot open here: this browser blocks site storage.')); return false; }
-    figureSwap = true;
+    } catch (e) { return $t('The figure cannot open here: this browser blocks site storage.'); }
     try { history.replaceState(null, '', location.href.replace(/#.*$/, '')); } catch (e) { /* the hash stays */ }
+    return '';
+  }
+  // open a figure in the open page: it is stored (storeFigure) and the page reloads with it
+  function openFigure(state, how) {
+    const no = storeFigure(state, how);
+    if (no) { sndError(); toast(no); return false; }
+    figureSwap = true;
     location.reload();
     return true;
   }
   function undoOpen() {
     let prev = null;
     try { prev = localStorage.getItem(lsk('cmw-before-open')); } catch (e) { prev = null; }
-    if (!prev) return;
-    try { localStorage.setItem(LS_KEY, prev); localStorage.removeItem(lsk('cmw-before-open')); } catch (e) { return; }
+    if (prev == null) return;
+    try { if (prev) localStorage.setItem(LS_KEY, prev); else localStorage.removeItem(LS_KEY); localStorage.removeItem(lsk('cmw-before-open')); } catch (e) { return; }
     figureSwap = true;
     location.reload();
   }
@@ -73,6 +79,8 @@
       h('button', { class: 'toast-act', onclick: () => t.remove() }, $t('Keep mine')));
     host.append(t);
   }
+  // the payload of the page's #cmw= link, or null
+  const linkIn = () => { const m = /[#&]cmw=([A-Za-z0-9_.-]+)/.exec(location.hash || ''); return m ? m[1] : null; };
   function setupParams(hadSaved) {
     // (the Parameters component lives in the Inspector's Parameters slot: inspector.js calls Params.mount)
     // a new name typed in a formula field: Enter (or leaving the field) adds the number before the field reads its text
@@ -108,11 +116,12 @@
       const freed = /:freed$/.test(opened) || !!(/** @type {any} */ (cmLoad)).freed, how = opened.replace(/:freed$/, '');
       setTimeout(() => toast((how === 'scene' ? $t('Opened the scene.') : $t('Opened the figure from the link.')) + (freed ? ' ' + $t('Some constructions could not be read and were opened as plain shapes.') : ''), $t('Undo'), undoOpen), 400);
     }
-    // a link: #cmw=<payload>, when the page opens, or pasted into the address bar of the open page (a hash change)
+    // a link: #cmw=<payload>, when the page opens (a page with nothing saved has opened it before init: 22-start.js), or pasted
+    // into the address bar of the open page (a hash change)
     const fromLink = (fresh) => {
-      const m = /[#&]cmw=([A-Za-z0-9_.-]+)/.exec(location.hash || '');
-      if (!m) return;
-      Params.decodeLink(m[1]).then((st) => {
+      const link = linkIn();
+      if (!link) return;
+      Params.decodeLink(link).then((st) => {
         try { history.replaceState(null, '', location.href.replace(/#.*$/, '')); } catch (e) { /* the hash stays */ }
         if (fresh) openFigure(st, 'link'); else askOpen(st);
       }).catch((e) => { sndError(); toast(e && e.message ? e.message : $t('This link does not hold a figure.')); });
@@ -159,7 +168,7 @@
     // canvas text (rulers, legend, plot labels) is redrawn once the Cyrillic faces have loaded (review i18n-12)
     I18N.onFonts(() => { for (const k in rulerCache) rulerCache[k] = null; drawLegend(); requestRender('L', 'R'); });
     GLR.init();
-    GLR.onRestore = () => { gpu.clear(); for (const e of sm.entries.values()) e.res = null; rebuild(); if (guard) guard.reset(); for (const g of Object.values(paneG)) { g.qs.length = 0; g.reads.length = 0; g.t = 0; } invWaiting.clear(); svContextRestored(); requestRender('L', 'R'); };
+    GLR.onRestore = () => { gpu.clear(); for (const e of sm.entries.values()) e.res = null; rebuild(); if (guard) guard.reset(); for (const g of Object.values(paneG)) { g.qs.length = 0; g.reads.length = 0; g.t = 0; } invWaiting.clear(); svContextRestored(); svGlideLinesForget(); requestRender('L', 'R'); };
     // a lost context shows its "restoring" note at once; a background compile that lands redraws with it
     GLR.onLost = () => requestRender('L', 'R');
     // w.main: the user's chain (panes, step thumbnails); w.side: example thumbnails (GLR side mode)
@@ -174,9 +183,13 @@
     const warmNext = () => {
       try {
         if (!GLR.ok || !GLR.prestartModes || warmI >= WARM.length) return;
-        // (no group starts while the user is active: the first after 300 ms of quiet, the later ones after a second; nor,
-        // where links are slow, while a formula is being typed, until the edit is committed: typingHold)
-        if (GLR.compiling || performance.now() - lastInputT < (warmI ? 1000 : 300) || typingHold() > 0) { modesT = setTimeout(warmNext, 400); warmKick(); return; }
+        // (no group starts while the user is active: the first after 300 ms of quiet, the later ones after a second;
+        // nor, where links are slow, while a formula is being typed, until the edit is committed: typingHold; nor while
+        // the steps view glides or plays, whose frames a group's links landing among them would hold up, or while a Play
+        // waits at its gate for the links of the glide that follows: it starts at rest, #3279. The first group, the map
+        // modes' programs, runs during that wait: they are what the gate waits for, and a chain edit's new chain has
+        // them listed only once it is ready, after the gate's own start, svPrestart)
+        if (GLR.compiling || svGliding() || (svGateWaiting() && warmI > 0) || performance.now() - lastInputT < (warmI ? 1000 : 300) || typingHold() > 0) { modesT = setTimeout(warmNext, 400); warmKick(); return; }
         WARM[warmI++]();
         modesT = setTimeout(warmNext, 400);
         warmKick();

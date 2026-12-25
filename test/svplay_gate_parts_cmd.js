@@ -6,7 +6,7 @@
 // - each part held (the links for the programs: ?glhold; the others: the test hook holdJobs, a list of part names) has
 //   the gate's first missing part (__cmwGateMissing) naming it, and the message after 10 s is that part's sentence (English, through the real wait);
 // - several held: the first in the order is named (the programs before the jobs; the pole tracks before the ring before the meshes);
-// - nothing named (no part missing): the message is the old sentence;
+// - nothing named (no part missing): the message is the fallback sentence;
 // - the sentences of the three languages are the strings below, through the page's translation (the test hook __cmwGateStill);
 // - at 360 px, for each language, the longest sentence keeps the message two rows tall (the words, then Retry, Cancel and the
 //   close button), inside the viewport;
@@ -18,7 +18,7 @@
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
 const ns = 'svp' + Date.now();
-// (the sentence before this change, now the fallback)
+// (the fallback sentence, for a gate with no part named)
 const OLD = { en: 'Still preparing the glide.', ru: 'Переход всё ещё готовится.', it: 'Preparazione del passaggio ancora in corso.' };
 const PARTS = ['programs', 'warm', 'poles', 'ring', 'meshes', 'redraw'];
 // the sentences, as the page must say them
@@ -51,7 +51,7 @@ const TEXT = {
 // (the toast's most at 360 px, as test/svplay_gate_cmd.js measures it: its padding and 1 px border either side, the words on two lines of 18 px, one row of 44 px buttons)
 const GATE_TOAST_PAD = 12, GATE_TOAST_BORDER = 2, GATE_TOAST_WORDS_MAX = 2 * 18, GATE_TOAST_BUTTON_ROW = 44, HANG_WAIT_MS = 14000, ROW_EDGE_PX = 1, ROW_SPREAD_PX = 4, STILL_MS = 100, STILL_TRIES = 40;
 const MSG = '#toastHost .toast';
-const esc = () => ev('(document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })), 1)');
+const esc = () => key('Escape');
 
 // the example's steps view, the links held (programs not done) or not
 async function open(w, h, lang, hold, mobile = false) {
@@ -128,7 +128,7 @@ await open(1440, 900, 'en', true);
   ok('the links held: the 10 s message is the programs\' sentence', g.text === TEXT.en.programs, g);
 }
 
-// 2. the sentences of the three languages, through the page's translation; nothing named: the old sentence
+// 2. the sentences of the three languages, through the page's translation; nothing named: the fallback sentence
 for (const lang of ['en', 'ru', 'it']) {
   await open(1440, 900, lang, false);
   const got = await ev(`(() => { const o = {}; for (const p of ${JSON.stringify(PARTS)}) o[p] = __cmwGateStill(p); o.none = __cmwGateStill(null); return o; })()`);

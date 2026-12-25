@@ -50,3 +50,9 @@
   // the layers' share of the whole plane's mesh and the frame's ring (svCarryRegions'; keyUniforms' own, less its
   // side): a polar ring's, svPolarOwn's (none without the key k); a plain ring's, past its outer radius less two cells
   const svLayerShare = (ring, k) => (!ring ? null : ring.polar ? k && svPolarOwn(ring, k) : { r: ring.r2 * (1 - 4 / SV_RING_BASE) });
+  // svPolarShare: the radius rho about the polar ring's centre (0: none) within which the ring keeps its own cells, and
+  // the whole plane's cell size h (19-steps-view.js: the shares of the whole plane's mesh and the polar ring)
+  function svPolarShare(ring) {
+    const h = svAllCell(), rho = h * SV_POLAR_NT / (2 * Math.PI) - h;
+    return { h, rho: ring.sing && ring.r1 < rho - h ? rho : 0 };
+  }

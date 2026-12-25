@@ -23,7 +23,7 @@ await load(NS, { v3: true, v4: true, v5: true, v6: true, unit: false, snap: true
 await nav(`${BASE}/test.html?ns=${NS}&lang=en&view=steps`); await settle(1500);
 ok('Orthogonal on the plane: a tool is picked', await tool('perp') === 1, null);
 ok('Orthogonal on the plane does not ask to switch to it', !SWITCH.test(await mchip() || ''), await mchip());
-await ev(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })), 1`); await settle(300);
+await key('Escape'); await settle(300);
 await ev(`__cmwSteps({ surf: 'sphere' }), 1`); await settle(1500);
 ok('the globe is shown', (await ev(`__cmwSteps().surf`)) === 'sphere', await ev(`__cmwSteps().surf`));
 ok('Orthogonal on the globe: a tool is picked', await tool('perp') === 1, null);

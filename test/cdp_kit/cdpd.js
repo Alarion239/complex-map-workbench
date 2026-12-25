@@ -71,9 +71,12 @@ const loadWait = [];
 // [#444] CMW_VENDOR=1: the page's CDN files (MathJax, the PDF library, the Google Fonts) from vendor/ (vendor.js), for a
 // machine with no route to the CDNs; a request it does not know goes on to the network. Off by default, and in CI.
 const VENDOR = process.env.CMW_VENDOR === '1' ? require(path.join(DIR, 'vendor.js')) : null;
+const { track } = require(path.join(DIR, 'added_scripts.js'));
 function vendorAnswer(p, sid) {
   // (H.holdSheet: the Google Fonts stylesheet request, vendored or not, goes on after HOLD.ms)
   if (HOLD.ms && /^https:\/\/fonts\.googleapis\.com\//.test(p.request.url)) { setTimeout(() => answerNow(p, sid), HOLD.ms); return; }
+  // (H.holdCdn: a request to the jsdelivr CDN, MathJax's host, waits unanswered until it is let go)
+  if (HOLD.cdn && /^https:\/\/cdn\.jsdelivr\.net\//.test(p.request.url)) { HOLD.paused.push([p, sid]); return; }
   answerNow(p, sid);
 }
 function answerNow(p, sid) {
@@ -86,7 +89,7 @@ function answerNow(p, sid) {
 }
 // H.holdSheet(ms): the Google Fonts stylesheet request waits ms before it goes on (0 stops holding), for a page whose
 // faces arrive after first paint
-const HOLD = { ms: 0 };
+const HOLD = { ms: 0, cdn: false, paused: [] };
 let S = null;
 const H = {};
 H.holdSheet = async (ms) => {
@@ -95,6 +98,15 @@ H.holdSheet = async (ms) => {
   await send('Fetch.enable', { patterns: patterns.map((urlPattern) => ({ urlPattern })) }, S);
   // (a sheet from the browser's cache never reaches the hold)
   await send('Network.enable', {}, S); await send('Network.setCacheDisabled', { cacheDisabled: ms > 0 }, S);
+};
+// H.holdCdn(on): the requests to cdn.jsdelivr.net (MathJax) are paused, never answered, as on a network that hangs where it would
+// refuse; off lets the paused ones go on (a page navigated away from has dropped its own)
+H.holdCdn = async (on) => {
+  HOLD.cdn = !!on;
+  const patterns = (VENDOR ? VENDOR.PATTERNS : []).concat(['https://fonts.googleapis.com/*', 'https://cdn.jsdelivr.net/*']);
+  await send('Fetch.enable', { patterns: patterns.map((urlPattern) => ({ urlPattern })) }, S);
+  await send('Network.enable', {}, S); await send('Network.setCacheDisabled', { cacheDisabled: !!on }, S);
+  if (!on) for (const [p, sid] of HOLD.paused.splice(0)) answerNow(p, sid);
 };
 H.send = (m, p) => send(m, p, S);
 // H.forgetCause(): the last navigation or crash is no longer what a failing call is explained by (for a check of the
@@ -177,11 +189,12 @@ H.reseed = async () => { const p = H.seeded && H.seeded.pattern; if (!p) return;
 // [#504] H.go(url): navigate and wait for the new page's load event (at most `ms`), instead of a fixed sleep after it.
 // It answers whether the load came in time; a page that did not load says so in the suite's log. A document whose body has stopped
 // arriving (docStalled) after GO_STALL_MS is opened again, at most LOAD_RELOADS times in all, inside the same limit. A link (#cmw=)
-// opens in a second document (the app decodes it, drops the hash, saves its figure and reloads), so a navigation of the same url
-// again lands, once the app has run, on the page that holds that figure and asks whether to open the link instead of opening it:
-// a link's document is opened again only while the page still has the hash, which the app drops first, so the app has not read the
-// link: it is reloaded (the same url again would be a navigation within the stalled document: no new request). A stalled second
-// document (no hash) is waited on for the whole limit, and a document that never arrives says so.
+// is read by the app, which saves its figure and drops the hash in one task: in a page with nothing saved before the app starts,
+// in the same document; over a saved state that does not read, and in builds before #4028, it reloads into a second document. So a
+// navigation of the same url again lands, once the app has run, on the page that holds that figure and asks whether to open the
+// link instead of opening it: a link's document is opened again only while the page still has the hash, so the app has not read
+// the link: it is reloaded (the same url again would be a navigation within the stalled document: no new request). A stalled
+// document without the hash (a second document) is waited on for the whole limit, and a document that never arrives says so.
 const GO_STALL_MS = 5000;
 H.GO_STALL_MS = GO_STALL_MS;   // (for a suite that holds a document back past it)
 H.go = async (url, ms = 15000) => {
@@ -204,10 +217,12 @@ H.go = async (url, ms = 15000) => {
 };
 // H.nav(url): navigate and wait for the new page as H.load does for the app: its load event (H.go), then, for the app's page, its
 // start-up (the app begins after the load event: the plane list answers) and the page quiet (H.settled, at most NAV_QUIET_MS).
-// A page that is not the app's (a helper page, an old build) has no start-up to wait for. A link (#cmw=) opens in a second load:
-// the app decodes it, drops the hash and reloads, so for such a url the wait also goes through that reload (the document that
-// answers is another one, for at most NAV_LINK_MS after the hash is gone), and a call the reload cuts off is asked again of the
-// new page. Answers the start-up wait's answer ({ ok, ms, busy, at }, with loaded: whether the load event came in time): when the
+// A page that is not the app's (a helper page, an old build) has no start-up to wait for. A link (#cmw=): the wait goes on until
+// the app has read it (the hash gone). A page with nothing saved opens it in the same document; a link that reloads into a second
+// document (over a saved state that does not read; every link in builds before #4028) has written its figure under the page's
+// cmw-opened key, which the second document's start-up removes: while that key stands, the wait goes through the reload (the
+// document that answers is another one, for at most NAV_LINK_MS after the hash is gone), and a call the reload cuts off is asked
+// again of the new page. Answers the start-up wait's answer ({ ok, ms, busy, at }, with loaded: whether the load event came in time): when the
 // app did not start in time that answer is a kit fault (H.settled), so the suite fails unless it reads ok and handles it.
 const NAV_QUIET_MS = 8000, NAV_LINK_MS = 2000;
 const navCall = async (f, t0) => { for (;;) { try { return await f(); } catch (e) { if (!NAV_GONE.test(String((e && e.message) || e)) || Date.now() - t0 > NAV_QUIET_MS) throw e; await sleep(100); } } };
@@ -216,8 +231,10 @@ H.nav = async (url) => {
   if (/[#&]cmw=/.test(url)) {
     const first = await navCall(() => H.ev('performance.timeOrigin'), t0);
     await navCall(() => H.settled({ only: true, max: NAV_QUIET_MS, until: `typeof window.__cmwPOpen !== 'function' || !/[#&]cmw=/.test(location.hash)` }), t0);
+    // (the page's own cmw-opened key, ?ns= included: absent, no reload is coming)
+    const reloading = `(() => { const ns = new URLSearchParams(location.search).get('ns'); return sessionStorage.getItem(ns ? 'cmw-opened:' + ns : 'cmw-opened') != null; })()`;
     for (const t1 = Date.now(); Date.now() - t1 < NAV_LINK_MS; await sleep(50)) {
-      try { if (await H.ev('performance.timeOrigin') !== first) break; } catch (e) { if (!NAV_GONE.test(String((e && e.message) || e))) throw e; break; }
+      try { if (await H.ev('performance.timeOrigin') !== first || !(await H.ev(reloading))) break; } catch (e) { if (!NAV_GONE.test(String((e && e.message) || e))) throw e; break; }
     }
   }
   const started = await navCall(() => H.settled({ only: true, max: NAV_QUIET_MS, until: `typeof window.__cmwSteps !== 'function' || (() => { try { return Array.isArray(__cmwSteps().planes); } catch (e) { return false; } })()` }), t0);
@@ -227,7 +244,10 @@ H.nav = async (url) => {
   return Object.assign(started, { loaded });
 };
 // [#504] H.settled(o): wait until the page is quiet, instead of a fixed sleep: after o.floor ms (default 0), until two
-// animation frames find the document loaded, neither pane's last GPU frame pending, compiling or awaiting its Landscape refinement (__cmwPaneStatus; not
+// animation frames find the document loaded (a document still loading LOAD_GRACE_MS after its DOMContentLoaded, with the app's hooks up,
+// and a request nothing answers, a CDN that hangs where it would refuse: the wait goes on the page's own state then, and the
+// answer's hung says what is unanswered; a document whose every request has answered is slow, not held, and is waited for), neither pane's last GPU frame pending, compiling or awaiting its Landscape refinement, nor the left pane fading a glide's
+// last carried frame into the plane's (__cmwPaneStatus; not
 // with o.panes false, for a check that needs no GL frame),
 // no finite animation or transition running (document.getAnimations(); an endless one, a spinner, never ends), and
 // o.until (an expression, e.g. '!__cmwSteps().moving') true. At most o.max ms (default 8000): it then answers why not,
@@ -236,31 +256,63 @@ H.nav = async (url) => {
 // o.until (polled without animation frames, so on a hidden page too): the wait for one condition to come true. o.poll:
 // the ms between two looks (default 50), finer for a wait read as a time. o.faces: also until the page's font faces have landed
 // (the layout is flushed first, since a face is requested when its text is first laid out, and document.fonts says it is loaded).
+// (a script that answers but takes longer than this after DOMContentLoaded, a slow CDN, also ends the wait early: a suite that reads what
+// such a script makes, MathJax's formulas, waits on it in its own `until`, as the export suites do: window.MathJax && MathJax.tex2svg)
+const LOAD_GRACE_MS = 5000;
+H.LOAD_GRACE_MS = LOAD_GRACE_MS;   // (for a suite that holds a request back past it)
+const HUNG = new Map();   // (what the settled calls of the running command file went on with the document still loading: its kitHung)
 const FACES_LANDED = `(document.body.offsetHeight, document.fonts.status === 'loaded')`;
 H.settled = async (o = {}) => {
   if (o.floor) await sleep(o.floor);
   const conds = [o.until, o.faces ? FACES_LANDED : null].filter(Boolean);
   const max = o.max || 8000, until = conds.length ? `() => (${conds.map((c) => `(${c})`).join(' && ')})` : 'null', poll = o.poll || 50;
-  const r = await H.ev(`await (async (until, max, panes, only) => {
+  const r = await H.ev(`await (async (until, max, panes, only, grace) => {
     const t0 = performance.now(), frames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    // a document still loading grace ms after its DOMContentLoaded, with the app's hooks up, that has a request nothing answers: the elements that
+    // hold the load event (a script, a stylesheet, a preload or modulepreload link, a non-lazy img not yet complete, an iframe, an object, an embed)
+    // with no resource entry yet. A document whose every request has answered is slow, not held (a slowed CPU): null, and the wait is for it.
+    // What the list cannot see (an image a stylesheet asks for, a media element) leaves 'loading' busy to the end of the wait: it fails loudly, the safe direction.
+    // Resource Timing keeps 250 entries, so on a page past that an answered request is listed as unanswered, which fires the waiver
+    const hungLoad = () => {
+      const n = performance.getEntriesByType('navigation')[0];
+      if (!n || !(n.domContentLoadedEventEnd > 0) || typeof window.__cmwPaneStatus !== 'function') return null;
+      const since = Math.round(performance.now() - n.domContentLoadedEventEnd);
+      if (since <= grace) return null;
+      const answered = new Set(performance.getEntriesByType('resource').map((e) => e.name));
+      const holders = document.querySelectorAll('script[src], link[rel=stylesheet][href], link[rel=preload][href], link[rel=modulepreload][href], img[src]:not([loading=lazy]), iframe[src], object[data], embed[src]');
+      const open = [...holders].filter((e) => !(e.tagName === 'IMG' && e.complete)).map((e) => e.src || e.href || e.data)
+        .filter((u) => u && !/^(data|blob|about|javascript):/.test(u) && !answered.has(u)).map((u) => (u.length > 90 ? u.slice(0, 90) + '…' : u));
+      if (!open.length) return null;
+      return { state: document.readyState, since, open };
+    };
+    let hung = null;
     for (;;) {
       if (!only) await frames();
       const busy = [];
       if (!only) {
-      if (document.readyState !== 'complete') busy.push('loading');
-      if (panes && typeof window.__cmwPaneStatus === 'function') for (const p of ['L', 'R']) { const st = window.__cmwPaneStatus(p); if (st && (st.pending || st.compiling || st.refining)) busy.push('pane ' + p + (st.compiling ? ' compiling' : st.refining ? ' refining' : ' pending')); }
+      hung = null;
+      if (document.readyState !== 'complete') { hung = hungLoad(); if (!hung) busy.push('loading'); }
+      if (panes && typeof window.__cmwPaneStatus === 'function') for (const p of ['L', 'R']) { const st = window.__cmwPaneStatus(p); if (st && (st.pending || st.compiling || st.refining || st.fading)) busy.push('pane ' + p + (st.compiling ? ' compiling' : st.refining ? ' refining' : st.fading ? ' fading' : ' pending')); }
       const an = document.getAnimations().filter((a) => a.playState === 'running' && a.effect && Number.isFinite(a.effect.getComputedTiming().endTime));
       if (an.length) busy.push(an.length + ' animation(s)');
       }
       if (until) { let u; try { u = until(); } catch (e) { u = false; } if (!u) busy.push('until'); }
       const ms = Math.round(performance.now() - t0);
-      if (!busy.length) return { ok: true, ms, busy };
-      if (ms > max) return { ok: false, ms, busy };
+      if (!busy.length) return { ok: true, ms, busy, hung };
+      if (ms > max) return { ok: false, ms, busy, hung };
       await new Promise((r) => setTimeout(r, ${poll}));
     }
-  })(${until}, ${max}, ${o.panes !== false}, ${!!o.only})`, max + 5000);
+  })(${until}, ${max}, ${o.panes !== false}, ${!!o.only}, ${LOAD_GRACE_MS})`, max + 5000);
   if (!r || r.__exc || !r.ok) LOG.push({ t: 'warn', m: `H.settled: ${o.only ? 'condition not met' : 'not quiet'} after ${max} ms (${JSON.stringify(r)})` });
   const ans = r && r.busy ? Object.assign(r, { at: r.ok ? r.ms : -1 }) : { ok: false, ms: max, busy: [(r && r.__exc) || 'no answer'], at: -1 };
+  if (!ans.hung) delete ans.hung;
+  else {
+    // (the document is still loading: the answer says what hangs, the log says so, and the command file's result lists it, kitHung)
+    const what = `the document is still ${ans.hung.state} ${ans.hung.since} ms after DOMContentLoaded; unanswered: ${ans.hung.open.join(', ')}`;
+    ans.hung = what;
+    HUNG.set(ans.hung.replace(/ \d+ ms after/, ' after'), true);
+    LOG.push({ t: 'warn', m: `H.settled: ${what}; settled on the page's own state` });
+  }
   return ans.ok ? ans : faultAnswer(ans, ['ok', 'at'], `H.settled ${conds.length ? JSON.stringify(conds.join(' && ').slice(0, 160)) : '(quiet)'} did not come within ${max} ms: ${JSON.stringify(ans.busy)}`);
 };
 // H.reloaded(old, readyExpr, { limitMs }): waits for the page a reload brings: a document other than the one that began at
@@ -291,7 +343,8 @@ H.reloaded = async (old, readyExpr = 'true', { limitMs = RELOAD_LIMIT_MS } = {})
   }
 };
 // After a chain was loaded (__cmwExample, a link, a state), the steps view adopts the chain's own view (scope, colour plane,
-// surface) at the left pane's next render: a view set before that render is overwritten. adopted() waits, with no sleep,
+// surface) at the left pane's next render; a choice made between the load and that render is held and kept (#2892, #2919), one made
+// before the load gives way. adopted() waits, with no sleep,
 // until that has happened (__cmwSteps().adopted; polled, the page renders on its own) and throws "the chain was not adopted" if it has not by `max` ms.
 H.ADOPT_MAX_MS = 60000;
 H.adopted = async (max = H.ADOPT_MAX_MS) => {
@@ -314,6 +367,17 @@ H.key = async (k, mods = 0) => {
   await send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code, windowsVirtualKeyCode: kc, modifiers: mods }, S);
 };
 H.type = async (s) => { await send('Input.insertText', { text: s }, S); };
+// escIn(css): Escape in the page as a key press gives it: a keydown that bubbles and is cancelable, on the element css finds
+// (the focused element for null). An in-page KeyboardEvent is cancelable only when asked, so the preventDefault of the handler
+// that takes the key is lost on it, and a later handler that reads defaultPrevented (a message's Esc, 15-examples-guide.js) acts
+// as no key a person presses would make it (#3664). Answers whether a handler took the key (defaultPrevented), or null where css
+// finds nothing.
+H.escIn = (sel = null) => H.ev(`(() => {
+  const e = ${sel == null ? 'document.activeElement || document.body' : `document.querySelector(${JSON.stringify(sel)})`};
+  if (!e) return null;
+  const k = new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true, cancelable: true, composed: true });
+  e.dispatchEvent(k);
+  return k.defaultPrevented; })()`);
 H.click = async (x, y, opts = {}) => {
   await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y }, S);
   await send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1, modifiers: opts.mods || 0 }, S);
@@ -391,8 +455,8 @@ H.LOAD_RELOADS = LOAD_RELOADS;   // (for a suite that checks how often a stalled
 const pageNow = () => H.ev(`(() => { const n = performance.getEntriesByType('navigation')[0], t = n ? Object.fromEntries(['startTime', 'responseStart', 'responseEnd', 'domInteractive', 'domContentLoadedEventEnd', 'loadEventEnd'].map((k) => [k, Math.round(n[k])])) : null; return { readyState: document.readyState, href: location.href, nav: t, scripts: document.scripts.length, sheets: document.styleSheets.length, planes: (() => { try { return __cmwSteps().planes.length; } catch (e) { return null; } })() }; })()`).catch((e) => ({ __exc: String(e && e.message || e) }));
 // docStalled(): the page is still "loading" with its response not finished (its body stopped arriving)
 const docStalled = async () => { const pg = await pageNow(); return pg.readyState === 'loading' && !!pg.nav && pg.nav.responseEnd === 0; };
-// H.reloadIfUnread(): reloads the page if it still has the #cmw= hash, and answers whether it did. The app drops the hash before it saves the
-// figure and reloads, so a page that has it has not read the link; the check and the reload are one call in the page, so the app cannot
+// H.reloadIfUnread(): reloads the page if it still has the #cmw= hash, and answers whether it did. The app saves the figure and drops the
+// hash in one task (and then, where it reloads, reloads), so a page that has it has not read the link; the check and the reload are one call in the page, so the app cannot
 // read the link between them and have the reload load the url without its hash (the page that asks whether to open the link). A call the
 // reload itself cuts off counts as reloaded. The reload is the page's own (location.reload): the same url again, hash included, is a
 // navigation within the document and makes no request; the server's answers are no-store, so the cache is not in it.
@@ -431,11 +495,42 @@ H.fs = fs; H.path = path; H.DIR = DIR; H.http = require('http');
 // (ci/steps_scenes.js, with its unescape of a quote)
 H.exampleNames = () => require(path.join(DIR, '..', '..', 'ci', 'steps_scenes.js')).exampleNames(path.join(DIR, '..', '..'));
 
+// CMW_COVERAGE_OUT: a file where the functions that ran are written after each command file (the probe's left out):
+// { scripts: [{ url, length, ran: [[start, end], ...] }] }, a script by its URL and length (its top-level function's
+// end), each function once, by its character offsets in the script
+const COVERAGE = process.env.CMW_COVERAGE_OUT || null, RAN = new Map();
+// (a command file that stops the coverage itself, as steps_glide_cost does to count its own calls: which functions it ran
+// is not known, so its file is removed and this daemon writes none from then on)
+let coverageLost = false;
+async function coverageTaken(keep) {
+  if (coverageLost) return;
+  let r;
+  try { r = await send('Profiler.takePreciseCoverage', {}, S); } catch (e) {
+    LOG.push({ t: 'info', m: `CMW_COVERAGE_OUT: ${e.message}: no coverage written` });
+    coverageLost = true;
+    fs.rmSync(COVERAGE, { force: true });
+    return;
+  }
+  if (!keep) return;
+  for (const sc of r.result) {
+    const top = sc.functions.find((fn) => fn.ranges[0].startOffset === 0);
+    if (!top || !sc.url) continue;
+    const key = `${sc.url} ${top.ranges[0].endOffset}`;
+    const ran = RAN.get(key) || RAN.set(key, { url: sc.url, length: top.ranges[0].endOffset, ran: new Set() }).get(key);
+    for (const fn of sc.functions) if (fn.ranges[0].count > 0) ran.ran.add(`${fn.ranges[0].startOffset},${fn.ranges[0].endOffset}`);
+  }
+  const scripts = [...RAN.values()].map((s) => ({ url: s.url, length: s.length, ran: [...s.ran].map((x) => x.split(',').map(Number)).sort((a, b) => a[0] - b[0] || a[1] - b[1]) }));
+  writeWhole(COVERAGE, JSON.stringify({ scripts }));
+}
+
 (async () => {
   const t = await send('Target.createTarget', { url: 'about:blank' });
   const a = await send('Target.attachToTarget', { targetId: t.targetId, flatten: true });
   S = a.sessionId;
   await send('Runtime.enable', {}, S); await send('Page.enable', {}, S); await send('Log.enable', {}, S); await send('Inspector.enable', {}, S);
+  // (CMW_COVERAGE_OUT: the functions the command files ran, for ci/suite_reach.js; V8's precise binary coverage, which keeps a
+  // script's counts across the page's navigations)
+  if (COVERAGE) { await send('Profiler.enable', {}, S); await send('Profiler.startPreciseCoverage', { callCount: false, detailed: false }, S); }
   if (VENDOR) { await send('Fetch.enable', { patterns: VENDOR.PATTERNS.map((urlPattern) => ({ urlPattern })) }, S); LOG.push({ t: 'info', m: 'CMW_VENDOR=1: the CDN files from vendor/' }); }
   await H.view(1440, 900, false);
   await send('Page.addScriptToEvaluateOnNewDocument', { source: fs.readFileSync(path.join(DIR, 'qa_inject.js'), 'utf8') }, S);
@@ -451,15 +546,17 @@ H.exampleNames = () => require(path.join(DIR, '..', '..', 'ci', 'steps_scenes.js
       done.add(f);
       const body = fs.readFileSync(path.join(Q, f), 'utf8');
       let out;
-      FAULTS.length = 0; FAULT.gone = 0;
+      FAULTS.length = 0; FAULT.gone = 0; HUNG.clear();
+      // (the scripts this file adds to its pages are removed when it ends: added_scripts.js; HF is H with that send, the same names)
+      const added = track(H.send), HF = Object.assign({}, H, { send: added.send });
       try {
         const argHead = (a) => { try { return JSON.stringify(a).slice(0, 110); } catch (e) { return '(not JSON)'; } };
-        let HW = H, prof = null, t0 = 0;
+        let HW = HF, prof = null, t0 = 0;
         if (process.env.CMW_PROF_FILE) {
           // (CMW_PROF_FILE: where a suite's time goes. Each kit call is timed by name, the outermost only, so a call a call makes is not counted
           // twice; a line of JSON per command file is appended to that file: file (the daemon's number for it in this run), the wall time, {name: [calls, ms]} and __slow, the calls over 1.5 s)
           prof = {}; let depth = 0; t0 = Date.now(); HW = {};
-          for (const [k, v] of Object.entries(H)) {
+          for (const [k, v] of Object.entries(HF)) {
             if (typeof v !== 'function') { HW[k] = v; continue; }
             HW[k] = (...a) => {
               const outer = depth === 0, t = Date.now(); depth++;
@@ -475,6 +572,9 @@ H.exampleNames = () => require(path.join(DIR, '..', '..', 'ci', 'steps_scenes.js
         out = await fn(...Object.values(HW));
         if (prof) fs.appendFileSync(process.env.CMW_PROF_FILE, JSON.stringify({ file: f, wall: Date.now() - t0, prof }) + '\n');
       } catch (e) { out = { __daemonError: String(e && e.stack || e) }; }
+      if (HUNG.size && out && typeof out === 'object' && !Array.isArray(out)) out.kitHung = [...HUNG.keys()];
+      if (COVERAGE) await coverageTaken(f !== '0.js');
+      await added.end();
       const unread = FAULTS.filter((x) => !x.handled).map((x) => x.what);
       if (unread.length && out && typeof out === 'object' && !Array.isArray(out)) out.kitFaults = unread;
       writeWhole(path.join(Q, f.replace('.js', '.out')), JSON.stringify(out, null, 1));

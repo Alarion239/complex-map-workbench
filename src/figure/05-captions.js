@@ -1,9 +1,11 @@
   // =====================================================================================================
   // 4. Captions (journal register, en-US), the build, the LaTeX snippet
   // =====================================================================================================
+  const capFirst = (t) => (t ? t.charAt(0).toUpperCase() + t.slice(1) : t);
+  // "<points of a plane> in the $v$-plane." (the points and shapes a plane's caption names, first letter capitalised)
+  const inPlane = (list, v) => $t('%{cap1} in the $%{lvar}$-plane.', { cap1: capFirst(list), lvar: v });
   const numTex = (v) => (+v.toPrecision(3)).toString();
   // captions are built inside using(lang): $t and I18N.lang give the caption's language
-  const capRu = () => !!I18 && I18.lang === 'ru';
   // a caption language with a decimal comma (Russian, Italian): numbers, points and lists of decimals as GLOSSARY 2.3
   const capComma = () => !!I18 && !!I18.comma && I18.comma();
   // ---- F's formula as a displayed equation (round 3: "it might be too complicated to fit inline") ----
@@ -97,10 +99,6 @@
   const us = (segs) => segs.map((s) => (s.t != null ? Object.assign({}, s, { t: s.t.replace(/colour/g, 'color').replace(/Colour/g, 'Color').replace(/grey/g, 'gray').replace(/ \(bar\)/g, '') }) : s));   // (a phrase's closing comma keeps its pc mark)
   // a point of the plane in a Russian or Italian caption: the decimal comma (a short number formula, never a snippet)
   const cxTexL = (z) => { const s = cxTex(z); return capComma() ? s.replace(/(\d)\.(\d)/g, '$1{,}$2') : s; };
-  const listTex = (zs) => zs.map((r) => `$${cxTexL(r.z)}$${(r.mult || 1) > 1 ? $t(' (order {mult})', { mult: r.mult }) : ''}`);
-  const joinWords = (a) => (a.length <= 1 ? a.join('') : a.length === 2 ? `${a[0]} and ${a[1]}` : `${a.slice(0, -1).join(', ')}, and ${a[a.length - 1]}`);
-  // Russian: «a, b и c», Italian: «a, b e c», with «;» between decimals («$0{,}5$; $1$ и $2$»)
-  const joinL = (a) => (!capComma() ? joinWords(a) : a.length <= 1 ? a.join('') : `${a.slice(0, -1).join(a.some((x) => /\{,\}/.test(x)) ? '; ' : ', ')} ${capRu() ? 'и' : $t('and')} ${a[a.length - 1]}`);
   // the landscape's clause on its sheets (app's sheetsClause, 'tex'): the window k and H, F as math, then the sentence on
   // the deformed pieces' paths on a sheet, if any
   const sheetsTex = (shc) => (shc.src ? $t(shc.src, Object.fromEntries(Object.entries(shc.p).map(([q, v]) => [q, q === 'k' || q === 'H' || q === 'F' ? `$${v}$` : v]))) : shc.p.text) + (shc.then ? $t(shc.then.src, shc.then.p) : '');
@@ -137,7 +135,7 @@
     // F(z) = ... as a displayed equation after the sentence that names F first
     const map = c.raw ? MAPTOK : c.mapTex ? `$${c.mapTex}$` : `$${c.Fname}$`;
     if (view === 'phase') {
-      const f = c.Fname, i = body.info, zs = i.zp.filter((r) => r.kind !== 'pole'), ps = i.zp.filter((r) => r.kind === 'pole');
+      const f = c.Fname, i = body.info;
       let s = $t('Phase portrait of %{map} on $%{box}$', { map, box: winTex(i.box) });
       if (i.bw) s += $t(', drawn as level sets of $\\arg %{f}$ at multiples of $\\pi/6$; heavy: $\\arg %{f}=0$, dashed: $\\arg %{f}=\\pi$. Bands: $\\lfloor\\log_2|%{f}|\\rfloor$ even (gray) or odd (white).', { f });
       else {
@@ -157,8 +155,9 @@
         // (the white line is |F| = 1: the renderer's unit level, on screen as in print)
         else { const n = c.sectors || 12; s += $t(': the color shows $\\arg %{f}$ (key at right), %{lv}, and the shading steps in $|%{f}|$ by factors of $e^{2\\pi/%{n}}\\approx %{x}$; the white line is $|%{f}|=1$.', { f, lv, n, x: tnum(+Math.exp(2 * Math.PI / n).toFixed(2)) }); }
       }
-      if (zs.length) s += zs.length <= 4 ? $t(' Zeros (dots) at %{list}.', { list: joinL(listTex(zs)) }) : $tn(' {n} zeros (dots).', ' {n} zeros (dots).', zs.length);
-      if (ps.length) s += ps.length <= 4 ? $t(' Poles (open circles) at %{list}.', { list: joinL(listTex(ps)) }) : $tn(' {n} poles (open circles).', ' {n} poles (open circles).', ps.length);
+      // (the steps view's plane 0: the points it draws, named as the other planes' captions name them)
+      const pl = i.points && i.points.length ? A.segsTex(us(c.shapeList || '')) : '';
+      if (pl) s += ' ' + inPlane(pl, c.lvar);
       return s;
     }
     if (view === 'land') {
@@ -183,7 +182,6 @@
     // X's plane: the shapes in it, or past the steps view's colour plane the images of the shapes carried there
     const i = body.info;
     const list = A.segsTex(us(c.shapeList));
-    const cap1 = list ? list.charAt(0).toUpperCase() + list.slice(1) : '';
     const many = c.nShapes > 1, lvar = c.lvar;
     // a carried caption (past the colour plane): the curves and regions of earlier planes are "the image of ... under the map";
     // the points and the shapes drawn on the plane itself are named as the panel draws them, "in the w-plane"
@@ -191,19 +189,19 @@
     const split = (m) => {
       const pv = c.plane || c.lvar;
       if (!c.carried || !c.shapeListIn || !inList) return null;
-      const cap = inList.charAt(0).toUpperCase() + inList.slice(1);
-      if (!imgList) return $t('%{cap1} in the $%{lvar}$-plane.', { cap1: cap, lvar: pv });
+      const cap = capFirst(inList);
+      if (!imgList) return inPlane(inList, pv);
       return c.nImg > 1 ? $t('%{cap1} in the $%{lvar}$-plane, and the images of %{list} under %{map}.', { cap1: cap, lvar: pv, list: imgList, map: m }) : $t('%{cap1} in the $%{lvar}$-plane, and the image of %{list} under %{map}.', { cap1: cap, lvar: pv, list: imgList, map: m });
     };
     if (o.for === 'homework' || o.for === 'slides') {
       if (o.for === 'slides') return '';
       const wmap = c.raw ? MAPTOK : map;
-      let s = list ? (split(wmap) || (!c.carried ? $t('%{cap1} in the $%{lvar}$-plane.', { cap1, lvar }) : many ? $t('The images of %{list} under %{map}.%{pat}', { list: genOf(), map: wmap, pat: '' }) : $t('The image of %{list} under %{map}.%{pat}', { list: genOf(), map: wmap, pat: '' }))) : $t('The map %{wmap}.', { wmap });
+      let s = list ? (split(wmap) || (!c.carried ? inPlane(list, lvar) : many ? $t('The images of %{list} under %{map}.%{pat}', { list: genOf(), map: wmap, pat: '' }) : $t('The image of %{list} under %{map}.%{pat}', { list: genOf(), map: wmap, pat: '' }))) : $t('The map %{wmap}.', { wmap });
       if (i.open && PRESET[o.for].dashOpen) s += $t(' Dashed: boundary not included.');
       if (i.chevrons) s += $t(' Arrowheads: orientation.');
       return s;
     }
-    if (!c.carried) return list ? $t('%{cap1} in the $%{lvar}$-plane.', { cap1, lvar }) : $t('The $%{lvar}$-plane.', { lvar });
+    if (!c.carried) return list ? inPlane(list, lvar) : $t('The $%{lvar}$-plane.', { lvar });
     return list ? (split(map) || (many ? $t('The images of %{list} under %{map}.%{pat}', { list: genOf(), map, pat: '' }) : $t('The image of %{list} under %{map}.%{pat}', { list: genOf(), map, pat: '' }))) : $t('The image under %{map}.%{pat}', { map, pat: '' });
   }
   // a Russian caption as LaTeX: Russian notation (tg, sh, ln), no-break spaces (GLOSSARY 3.6) written as ~

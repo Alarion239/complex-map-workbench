@@ -24,7 +24,7 @@
 const fs = require('fs');
 const path = require('path');
 const { execFileSync, spawnSync } = require('child_process');
-const { ROOT, PY } = require('./lib');
+const { ROOT, PY, onlyRe, noneSelected } = require('./lib');
 
 const NODE = process.execPath;
 // the branch agents' pull requests go into (CLAUDE.md, section 2): --tier's reference by default
@@ -51,9 +51,12 @@ function steps(plan, o) {
   add('shards', [NODE, ['ci/perf_shards.js', 'check']], [NODE, ['ci/browser_shards.js', 'check']]);
   add('unit', [NODE, ['ci/snapshots.js']], [NODE, ['ci/unit.js']], [PY, ['test/regress/test_compare.py']]);
   const glslPages = [...new Set((plan.glsl || []).map((j) => j.page))];
-  const needsBuild = plan.browser.length || glslPages.length || plan.quality.length || (o.perf && plan.perf);
+  const named = plan.suites || [];
+  const needsBuild = plan.browser.length || named.length || glslPages.length || plan.quality.length || (o.perf && plan.perf);
   if (needsBuild) add('build', [PY, ['build.py']]);
   for (const id of plan.browser) add(`browser:${id}`, [NODE, ['ci/browser.js', '--no-build', '--shard', id]]);
+  // (the plan's named suites, outside its shards: one step that runs exactly them)
+  if (named.length) add('browser:suites', [NODE, ['ci/browser.js', '--no-build', '--only', require('./browser_shards').onlyOf(named)]]);
   // (the smoke shard's GLSL chain that crashed Mesa 25's lavapipe: on lavapipe only, as the Gate's browser job runs it)
   if (plan.browser.includes('smoke') && o.lavapipe) {
     add('glsl:lavapipe-chain', [NODE, ['ci/glsl.js', '--only', 'glsl', '--filter', 'sheets sqrt d d', '--expect-compared', '7172'], { env: { CMW_ANGLE: 'vulkan' } }]);
@@ -113,11 +116,12 @@ function main(argv) {
     perfArgs: (opt('--perf-args', '') || '').split(/\s+/).filter(Boolean), perfShards,
     glslTier: opt('--glsl', glslTier(process.platform, full)),
     lavapipe: process.platform === 'linux' && !!lavapipeIcd(fs, require('os').arch()),
-    only: opt('--only') ? new RegExp(opt('--only')) : null,
+    only: opt('--only') ? onlyRe(opt('--only')) : null,
   };
   // (lavapipe's environment: only where lavapipe is, for the steps that draw with it)
   if (o.lavapipe) o.lavapipeEnv = lavapipeEnv(process.env, resolveRenderer);
   const S = steps(plan, o);
+  if (o.only && !S.length) return noneSelected('ci/gate.js', opt('--only'), steps(plan, Object.assign({}, o, { only: null })).length, 'steps');
   console.log(`the gate on this machine: ${full ? 'the whole gate' : `tier ${plan.tier}`}, reference ${ref.slice(0, 12)}, ${S.length} steps`);
   if (argv.includes('--print')) {
     for (const s of S) console.log(`${s.id}\n${s.cmds.map(([c, args]) => `  ${show(c, args)}`).join('\n')}`);

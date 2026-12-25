@@ -24,17 +24,25 @@
 //   they are the pane's (GLR.pending() reads none of them offView) and ready counts them (its programs part is never
 //   complete while one of them links);
 // - on a fresh page whose idle callbacks run only for their timeout, with no time left (as where every frame takes past
-//   its deadline: a software renderer's frames under a held play), ▶ pressed at once after loading the poles of the Gamma
-//   function (a Newton step whose poles move with t, Inside regions): the play waits on plane 0 for the glide's
-//   programs, then for its pole tracks, which no idle moment makes (svLinkHold); the frames that hold it make them, so
-//   the play reaches plane 1, and every glide frame the inverse pass draws after the hold has the whole tracks' key (none
-//   the poles a frame's own search found before them). Its place is polled in the page (__cmwSvX) with no frame asked
-//   for; control: those frames made the tracks;
-// - on a fresh page with no idle moment for the app's jobs, ▶ pressed on the poles of Γ with a frame's pole budget of a
-//   microsecond, so that the play stays held for its pole tracks: while nothing changes, the browser's idle callbacks
-//   are given time and the left pane draws at most a tenth of the animation frames (the held frame stays on the pane),
-//   the frame kept there is the one a frame asked for with no change draws afresh, and once the budget is given back
-//   the play reaches plane 1;
+//   its deadline: a software renderer's frames under a held play), ▶ pressed at once from plane 1 of z + 3 then Γ (a
+//   Newton step whose poles move with t, Inside regions; Γ the second step, so no table draws its glide): the play waits
+//   on plane 1 for the glide's programs, then for its pole tracks, which no idle moment makes (svLinkHold); the frames
+//   that hold it make them, so the play reaches plane 2, and every glide frame the inverse pass draws after the hold has
+//   the whole tracks' key (none the poles a frame's own search found before them). Its place is polled in the page
+//   (__cmwSvX) with no frame asked for; control: those frames made the tracks. Precondition: the seed check (#3478) finds
+//   the disc's points at every t, and the glide is the inverse pass's;
+// - the gallery's poles of the Gamma function (Γ its first step), ▶ at once on a fresh page with no idle moment: before
+//   its table lands the seed check sends the glide to the carried meshes (no inverse frame, no frame making tracks), and
+//   the play reaches plane 1; once its table has landed (at rest until it is in use), every glide frame is the table's;
+// - on a fresh page with no idle moment for the app's jobs, ▶ pressed on z + 3 then Γ from plane 1 with a frame's pole
+//   budget of a microsecond, so that the play stays held for its pole tracks: while nothing changes, the browser's idle
+//   callbacks are given time and the left pane draws at most a tenth of the animation frames (the held frame stays on
+//   the pane), the frame kept there is the one a frame asked for with no change draws afresh, and once the budget is
+//   given back the play reaches plane 2;
+// - z + 3 then Γ, its tracks dropped while a play at a fixed clock is past plane 1 with no idle moment, as the clock moves
+//   and with the next frame taking no time (as a frame the idle job asks for during a hold): the play is held at a glide
+//   frame, and the frame whose own slice makes the tracks whole again, drawn there, has their whole key, as every inverse
+//   frame after it (that frame's paths prepared again from the tracks);
 // - z + 1/z, then z⁴ + z, on a fresh page whose links land seconds late, ▶ pressed from plane 0: the play goes through the
 //   first glide and is held a second time, for the programs of the glide into plane 2; while that hold lasts with
 //   nothing changed (the play waiting where it is), the browser's idle callbacks are given time and the left pane draws
@@ -74,7 +82,7 @@ const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }
 const names = exampleNames();
 // ms a link reads not complete; the waits (ms) for a page, for the chain's programs, for a glide's frame, for a play to
 // its end and for the parked plane
-const LINK_MS = 2500, READY_MS = 60000, WARM_MS = 120000, FRAME_MS = 120000, PLAY_MS = 120000, PARKED_MS = 60000;
+const LINK_MS = 2500, READY_MS = 60000, WARM_MS = 120000, FRAME_MS = 120000, PLAY_MS = 120000, PARKED_MS = 60000, TABLE_MS = 180000;
 const { installLateLinks } = process.mainModule.require(path.join(DIR, '..', 'lib', 'late_links_kit.js'));
 // where a hold's ring may start at most (a share of the full ring)
 const RING_START_MAX = 0.5;
@@ -108,6 +116,23 @@ const loaded = 'typeof __cmwExample === "function" && typeof __cmwSteps === "fun
 // time left; the browser's own requestIdleCallback is kept as window.__browserIdle)
 const NO_IDLE = 'window.__browserIdle = window.requestIdleCallback.bind(window); window.requestIdleCallback = (f, o) => setTimeout(() => f({ didTimeout: true, timeRemaining: () => 0 }), (o && o.timeout) || 0);';
 // a fresh page (its storage namespace ns) with the example ex loaded, sheets off, in scope ('all': Everywhere)
+// z + 3 then Γ, the disc of radius 0.9 (G2): on a fresh page, sheets off, the colour layer alone, Inside regions, the Play
+// gate off, at rest on plane 1, its glide into plane 2's seed check run to its end there (#3478): that check's answer
+// (__cmwSteps().seedOf(2)). SEED_TS_N: the t's the check looks at
+const G2 = 'z + 3 then Γ', SEED_TS_N = 5, KEYED_CLOCK_MS = 50;
+// (the memo row: the play's place past which plane 2's tracks are dropped, and the seed search's opening, at the tracks'
+// steps a frame's slice has made: SV_POLE_K + 1, whole)
+const MEMO_X = 1.25, MEMO_OPEN = 65;
+const G2_STATE = { v3: true, v4: true, nextId: 50, focus: 0, shapes: [{ id: 's1', kind: 'disc', c: [0, 0], r: 0.9, ci: 0, visible: true }], steps: [{ type: 'mobius', params: { a: '1', b: '3', c: '0', d: '1' }, on: true }, { type: 'gamma', params: {}, on: true }], srcView: { cx: 2.5, cy: 0, s: 90 } };
+const gammaSecond = async (ns) => {
+  await loadView('steps', ns + Date.now(), G2_STATE);
+  await settled({ max: READY_MS, until: loaded });
+  await adopted();
+  await ev(`__cmwSet('sheets', false), __cmwSteps({ bare: true, scope: 'in', gate: false }), __cmwSteps({ go: 1, now: true }), 1`);
+  await settled({ only: true, max: READY_MS, until: '__cmwSvX() === 1 && !__cmwSteps().moving' });
+  await ev('__cmwSteps({ seedRun: 2 }), 1');
+  return ev('__cmwSteps().seedOf(2)');
+};
 const example = async (ns, ex, scope) => {
   await go(`${BASE}/test.html?ns=${ns}${Date.now()}&lang=en&view=steps`);
   await settled({ max: READY_MS, until: loaded });
@@ -292,45 +317,118 @@ try {
     ok(`${NEWT_EX}, the Landscape shown while the warm-up links its programs: they are the pane's, and ready counts them while one links`, r5.ok && r6.ok && !!smp && smp.linking > 0 && smp.bad.length === 0, { bad: smp && smp.bad, samples: smp && { n: smp.n, linking: smp.linking }, wait: [r5, r6] });
     info.land = smp && { n: smp.n, linking: smp.linking };
   }
-  // the poles of Γ on a fresh page with no idle moment, ▶ pressed at once after loading (sheets off, Inside regions): the
-  // play is held on plane 0 while the glide's programs link, then while its pole tracks are not made; the tracks' steps
-  // are counted where they are made (__svPathStats: by a frame, by the idle job), and each glide frame the inverse pass
-  // draws is recorded with the key it was prepared with (prep.sing, GLR.drawInverse's argument), to be compared once
-  // the play is over with the whole tracks' key at its place (__cmwSvKey(1, x))
+  // the glide's inverse frames recorded with the key each was prepared with (prep.sing, GLR.drawInverse's argument) while
+  // the thread is past plane a and short of a + 1, then compared, once the play is over, with the whole tracks' key at
+  // its place (__cmwSvKey(a + 1, u)); the tracks' steps counted where they are made (__svPathStats: by a frame, by the
+  // idle job): { r4, st, keys }. The play's time a frame is KEYED_CLOCK_MS (__cmwSteps({ clock })), so the glide draws
+  // a frame at each of many places (17 on llvmpipe) rather than the one a software renderer's wall clock leaves it
+  const playKeyed = async (a) => {
+    await ev(`(() => { const draw = GLR.drawInverse, rec = window.__llKeys = [];
+      GLR.drawInverse = function (o) { const x = __cmwSvX(); if (x > ${a} && x < ${a + 1}) rec.push({ x, sing: o && o.prep ? o.prep.sing.map((p) => [p.re, p.im]) : null }); return draw.apply(this, arguments); };
+      return 1; })()`);
+    await ev(`globalThis.__svPathStats = {}, __cmwSteps({ clock: ${KEYED_CLOCK_MS} }), __cmwSteps({ play: true }), 1`);
+    const r4 = await settled({ only: true, max: PLAY_MS, until: `__cmwSvX() === ${a + 1}` });
+    const st = await ev('(() => { const s = globalThis.__svPathStats || {}; globalThis.__svPathStats = null; return { frame: s.poleFrameSteps || 0, idle: s.poleIdleSteps || 0 }; })()');
+    const keys = await ev(`(() => { const near = (p, q) => Math.abs(p[0] - q[0]) + Math.abs(p[1] - q[1]) <= 1e-9 * (1 + Math.hypot(q[0], q[1]));
+      const out = window.__llKeys.map((f) => { const k = __cmwSvKey(${a + 1}, f.x - ${a}); return { x: f.x, whole: k.tracks.k === k.tracks.of, same: !!f.sing && f.sing.length === k.sing.length && f.sing.every((p) => k.sing.some((q) => near(p, q))), used: f.sing, tracks: k.sing }; });
+      return { n: out.length, off: out.filter((f) => !f.whole || !f.same).slice(0, 3) }; })()`);
+    return { r4, st, keys };
+  };
+  // z + 3 then Γ (Γ the second step, a Newton step whose poles move with t, its glide Newton's: a table serves only a
+  // chain's first step) on a fresh page with no idle moment, ▶ pressed at once from plane 1 (sheets off, Inside
+  // regions): the play is held on plane 1 while the glide's programs link, then while its pole tracks are not made.
+  // Precondition (#3478): the seed check, run to its end at rest (__cmwSteps({ seedRun })), finds the disc's points at
+  // every t it looks at, and the glide is the inverse pass's, so a scene that drifts onto the carried meshes fails here
   {
     const noIdle = await send('Page.addScriptToEvaluateOnNewDocument', { source: NO_IDLE });
     try {
-      await example('llp', POLES_EX, 'in');
-      await ev(`(() => { const draw = GLR.drawInverse, rec = window.__llKeys = [];
-        GLR.drawInverse = function (o) { const x = __cmwSvX(); if (x > 0 && x < 1) rec.push({ x, sing: o && o.prep ? o.prep.sing.map((p) => [p.re, p.im]) : null }); return draw.apply(this, arguments); };
-        return 1; })()`);
-      await ev('globalThis.__svPathStats = {}, __cmwSteps({ play: true }), 1');
-      const r4 = await settled({ only: true, max: PLAY_MS, until: '__cmwSvX() === 1' });
-      const st = await ev('(() => { const s = globalThis.__svPathStats || {}; globalThis.__svPathStats = null; return { frame: s.poleFrameSteps || 0, idle: s.poleIdleSteps || 0 }; })()');
-      const keys = await ev(`(() => { const near = (p, q) => Math.abs(p[0] - q[0]) + Math.abs(p[1] - q[1]) <= 1e-9 * (1 + Math.hypot(q[0], q[1]));
-        const out = window.__llKeys.map((f) => { const k = __cmwSvKey(1, f.x); return { x: f.x, whole: k.tracks.k === k.tracks.of, same: !!f.sing && f.sing.length === k.sing.length && f.sing.every((p) => k.sing.some((q) => near(p, q))), used: f.sing, tracks: k.sing }; });
-        return { n: out.length, off: out.filter((f) => !f.whole || !f.same).slice(0, 3) }; })()`);
-      const got = { wait: r4, steps: st, x: await ev('__cmwSvX()'), keys };
-      ok(`${POLES_EX}, ▶ at once with no idle moment: the play reaches plane 1 (the frames that hold it for its pole tracks make them)`, r4.ok, got);
-      ok(`${POLES_EX}, ▶ at once with no idle moment, control: the frames that held the play made its pole tracks`, st.frame > 0, got);
-      ok(`${POLES_EX}, ▶ at once with no idle moment: every glide frame the inverse pass draws after the hold has the whole tracks' key`, keys.n > 0 && keys.off.length === 0, got);
+      const seed = await gammaSecond('llp');
+      const { r4, st, keys } = await playKeyed(1);
+      const got = { wait: r4, steps: st, x: await ev('__cmwSvX()'), keys, seed };
+      ok(`${G2}, ▶ at once with no idle moment, precondition: the seed check finds the disc's points at every t (no miss), and the glide is the inverse pass's`, !!seed && seed.done && !seed.miss && seed.most === 0 && seed.n === SEED_TS_N && keys.n > 0, got);
+      ok(`${G2}, ▶ at once with no idle moment: the play reaches plane 2 (the frames that hold it for its pole tracks make them)`, r4.ok, got);
+      ok(`${G2}, ▶ at once with no idle moment, control: the frames that held the play made its pole tracks`, st.frame > 0, got);
+      ok(`${G2}, ▶ at once with no idle moment: every glide frame the inverse pass draws after the hold has the whole tracks' key`, keys.n > 0 && keys.off.length === 0, got);
       info.play = got;
     } finally {
       await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: noIdle.identifier });
     }
   }
-  // the poles of Γ on a fresh page whose idle callbacks give the app's jobs no time (NO_IDLE), ▶ pressed with a frame's
-  // pole budget of HELD_POLE_MS (__cmwSteps({ poleFrameMs })): the play waits on plane 0 for its pole tracks, which each
-  // held frame advances by a step of the search, and nothing changes its picture. Counted (record) once the hold is on,
-  // with the browser's own idle callbacks (__browserIdle); the pane is read before and after a frame asked for with no
-  // change. Then the budget is given back: the play goes on
+  // z + 3 then Γ, its pole tracks made whole at rest on plane 1, ▶ with no idle moment at KEYED_CLOCK_MS a frame and a
+  // frame's pole budget of HELD_POLE_MS; once the play is past MEMO_X its tracks are dropped (__cmwSteps({ dropTracks })),
+  // so a frame holds the play at a glide place until frames' own slices make the tracks whole again, the frame's own seed
+  // search held shut until then (__cmwSteps({ seedHold: [2, MEMO_OPEN] }): paths prepared before that have no stand-in
+  // poles). Twice: as the clock moves (the hold begins a step past the last frame drawn, where the play is held), and with
+  // the frame after the drop taking no time (__cmwSteps({ frameStill })), so the hold begins where the last frame was drawn,
+  // as a frame the idle job asks for during a hold does: the paths the hold prepares there are the held frames' own, and
+  // the frame whose own slice makes the tracks whole draws from them only once they are prepared again from the tracks
+  // (71e05ee29's reset of svHomMemo). Either way that frame, at the held place, and every inverse frame after it have the
+  // whole tracks' key at their place
+  for (const still of [false, true]) {
+    const noIdle = await send('Page.addScriptToEvaluateOnNewDocument', { source: NO_IDLE });
+    try {
+      await gammaSecond(still ? 'llms' : 'llm');
+      await ev('__cmwSvKey(2, 0.5, true), 1');
+      await ev(`(() => { const draw = GLR.drawInverse, rec = window.__llMemo = [];
+        GLR.drawInverse = function (o) { const x = __cmwSvX(); if (window.__llDropped && x > 1 && x < 2) rec.push({ x, h: __cmwSteps().hold, sing: o && o.prep ? o.prep.sing.map((p) => [p.re, p.im]) : null }); return draw.apply(this, arguments); };
+        return 1; })()`);
+      await ev(`__cmwSteps({ clock: ${KEYED_CLOCK_MS}, poleFrameMs: ${HELD_POLE_MS} }), __cmwSteps({ play: true }), 1`);
+      const w0 = await settled({ only: true, max: PLAY_MS, until: `__cmwSvX() > ${MEMO_X}` });
+      await ev(`window.__llDropped = true, __cmwSteps({ seedHold: [2, ${MEMO_OPEN}], dropTracks: true${still ? ', frameStill: true' : ''} }), 1`);
+      const w = await settled({ only: true, max: PLAY_MS, until: '__cmwSvX() === 2' });
+      const f = await ev(`(() => { const near = (p, q) => Math.abs(p[0] - q[0]) + Math.abs(p[1] - q[1]) <= 1e-9 * (1 + Math.hypot(q[0], q[1]));
+        const out = window.__llMemo.map((f) => { const k = __cmwSvKey(2, f.x - 1); return { x: f.x, h: f.h, n: f.sing ? f.sing.length : -1, nk: k.sing.length, same: !!f.sing && f.sing.length === k.sing.length && f.sing.every((p) => k.sing.some((q) => near(p, q))) }; });
+        const held = out.filter((q) => q.h), drawn = out.filter((q) => !q.h);
+        return { held: held.length, at: held.length ? held[0].x : null, first: drawn[0] || null, n: drawn.length, off: drawn.filter((q) => !q.same).slice(0, 3) }; })()`);
+      const got = { waits: { w0, w }, frames: f };
+      ok(`${G2}, its tracks dropped mid-glide with no idle moment${still ? ', the next frame taking no time' : ''}: the play is held at a glide frame (u > 0), and the frame whose own slice makes them whole, drawn there, and every inverse frame after it have the whole tracks' key`, w0.ok && w.ok && f.held > 0 && f.at > 1 && !!f.first && f.first.x === f.at && f.off.length === 0, got);
+      info[still ? 'memoStill' : 'memo'] = got;
+    } finally {
+      await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: noIdle.identifier });
+    }
+  }
+  // the poles of Γ (the gallery's example, Γ its first step) on a fresh page with no idle moment, ▶ pressed at once after
+  // loading: before its table lands the seed check sends its glide to the carried meshes (Newton's op, seeded about the
+  // region alone, misses its points, #3478), so no inverse frame is drawn and no frame makes pole tracks; the play
+  // reaches plane 1
   {
     const noIdle = await send('Page.addScriptToEvaluateOnNewDocument', { source: NO_IDLE });
     try {
-      await example('llh', POLES_EX, 'in');
+      await example('llq', POLES_EX, 'in');
+      const { r4, st, keys } = await playKeyed(0);
+      const got = { wait: r4, steps: st, x: await ev('__cmwSvX()'), keys };
+      ok(`${POLES_EX}, ▶ at once with no idle moment, before its table: the carried meshes draw the glide (no inverse frame, no frame making pole tracks), and the play reaches plane 1`, r4.ok && keys.n === 0 && st.frame === 0, got);
+      info.playExample = got;
+    } finally {
+      await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: noIdle.identifier });
+    }
+  }
+  // the poles of Γ once its table has landed: at rest on plane 0 until the view's table is in use and the glides are
+  // made ready, then ▶ (the gate on): every frame of the glide is the table's (its REV op), and the play reaches plane 1
+  {
+    await example('llt', POLES_EX, 'in');
+    await ev('__cmwSteps({ gate: true }), 1');
+    const t = await settled({ max: TABLE_MS, until: '__cmwGlideRev().key > 0 && !__cmwGlideRev().fading && __cmwSteps().ready.ready && __cmwSteps().invWarm' });
+    await ev(`(() => { const rec = window.__llOps = []; const tick = () => { const x = __cmwSvX(); if (x > 0 && x < 1) { const g = __cmwSteps().glide; rec.push(g ? (g.path === 'inverse' ? (g.ops || []).join(',') : g.path) : null); } if (x < 1) requestAnimationFrame(tick); }; requestAnimationFrame(tick); return 1; })()`);
+    await ev('__cmwSteps({ play: true }), 1');
+    const r = await settled({ only: true, max: PLAY_MS, until: '__cmwSvX() === 1' });
+    const ops = await ev('window.__llOps.slice()');
+    const got = { table: t, wait: r, n: ops.length, off: ops.filter((o) => !(o && /REV/.test(o))).slice(0, 5) };
+    ok(`${POLES_EX}, ▶ once its table has landed: every glide frame is the table's (its REV op), and the play reaches plane 1`, t.ok && r.ok && ops.length > 0 && got.off.length === 0, got);
+    info.playTable = got;
+  }
+  // z + 3 then Γ on a fresh page whose idle callbacks give the app's jobs no time (NO_IDLE), ▶ pressed from plane 1 with
+  // a frame's pole budget of HELD_POLE_MS (__cmwSteps({ poleFrameMs })): the play waits on plane 1 for its pole tracks,
+  // which each held frame advances by a step of the search, and nothing changes its picture. Counted (record) once the
+  // hold is on, with the browser's own idle callbacks (__browserIdle); the pane is read before and after a frame asked for
+  // with no change. Then the budget is given back: the play goes on
+  {
+    const noIdle = await send('Page.addScriptToEvaluateOnNewDocument', { source: NO_IDLE });
+    try {
+      await gammaSecond('llh');
       await record('__browserIdle');
       await ev(`__cmwSteps({ poleFrameMs: ${HELD_POLE_MS} }), __cmwSteps({ play: true }), 1`);
-      const h0 = await settled({ only: true, max: PLAY_MS, until: '__cmwSteps().hold === 1' });
+      const h0 = await settled({ only: true, max: PLAY_MS, until: '__cmwSteps().hold === 2' });
       const h1 = await recorded();
       const held = Object.assign(h1.got, await ev('(() => { window.__llHeld.kept = window.__llHeld.grab(); return { hold: __cmwSteps().hold }; })()'));
       // (a frame asked for with no change: the held frame drawn afresh, which the frames kept must show)
@@ -338,13 +436,13 @@ try {
       const h2 = await settled({ only: true, max: READY_MS, until: 'window.__llHeld.drawn > 0' });
       const same = await ev('(() => { const s = window.__llHeld, a = s.kept, b = s.grab(); s.count = false; let off = 0; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) off++; return { n: a.length, off, hold: __cmwSteps().hold }; })()');
       await ev('__cmwSteps({ poleFrameMs: 0 }), 1');
-      const h3 = await settled({ only: true, max: PLAY_MS, until: '__cmwSvX() === 1' });
+      const h3 = await settled({ only: true, max: PLAY_MS, until: '__cmwSvX() === 2' });
       await ev('window.__llHeld.done = true, 1');
-      const got = { held, same, waits: { h0, h1: h1.wait, h2, h3 } }, still = h0.ok && h1.wait.ok && held.hold === 1;
-      ok(`${POLES_EX}, ▶ held for its pole tracks with nothing changed: the browser's idle callbacks are given time (${HELD_IDLE} in ${HELD_TICKS} animation frames)`, still && held.withTime >= HELD_IDLE, got);
-      ok(`${POLES_EX}, ▶ held for its pole tracks with nothing changed: the left pane draws at most ${HELD_SHARE} of the animation frames`, still && held.drawn <= HELD_SHARE * held.ticks, got);
-      ok(`${POLES_EX}, ▶ held for its pole tracks: the frame kept on the pane is the one a frame asked for with no change draws afresh`, h2.ok && same.hold === 1 && same.off === 0, got);
-      ok(`${POLES_EX}, ▶ held for its pole tracks, then the frames' pole budget given back: the play reaches plane 1`, h3.ok, got);
+      const got = { held, same, waits: { h0, h1: h1.wait, h2, h3 } }, still = h0.ok && h1.wait.ok && held.hold === 2;
+      ok(`${G2}, ▶ held for its pole tracks with nothing changed: the browser's idle callbacks are given time (${HELD_IDLE} in ${HELD_TICKS} animation frames)`, still && held.withTime >= HELD_IDLE, got);
+      ok(`${G2}, ▶ held for its pole tracks with nothing changed: the left pane draws at most ${HELD_SHARE} of the animation frames`, still && held.drawn <= HELD_SHARE * held.ticks, got);
+      ok(`${G2}, ▶ held for its pole tracks: the frame kept on the pane is the one a frame asked for with no change draws afresh`, h2.ok && same.hold === 2 && same.off === 0, got);
+      ok(`${G2}, ▶ held for its pole tracks, then the frames' pole budget given back: the play reaches plane 2`, h3.ok, got);
       info.held = got;
     } finally {
       await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: noIdle.identifier });
@@ -582,7 +680,8 @@ try {
     await ev(`(() => {
       const s = window.__llCz = { ids: [], done: false };
       const tick = () => {
-        for (const p of GLR.pending()) if (/^inv\\|.*\\|carry(staged|whole)?(cz)?[|:]/.test(p.id) && !s.ids.includes(p.id)) s.ids.push(p.id);
+        const carried = /^inv\\|.*\\|carry(staged|whole)?(cz)?L?[|:]/;
+        for (const p of GLR.pending()) if (carried.test(p.id) && !s.ids.includes(p.id)) s.ids.push(p.id);
         if (!s.done) requestAnimationFrame(tick);
       };
       requestAnimationFrame(tick);
@@ -592,7 +691,7 @@ try {
     await ev('__cmwSteps({ go: 1 }), 1');
     const c1 = await settled({ only: true, max: PLAY_MS, until: "(() => { const q = __cmwSteps(), r = q.rest; return q.x === 1 && !q.anim && GLR.pendingLinks === 0 && !!r && r.a === 1 && r.path === 'inverse' && !r.end; })()" });
     const ids = await ev('(() => { const s = window.__llCz; s.done = true; return s.ids; })()');
-    const plain = ids.filter((id) => !/\|carry(staged|whole)?cz[|:]/.test(id));
+    const plain = ids.filter((id) => !/\|carry(staged|whole)?czL?[|:]/.test(id));
     ok(`${POLE_EX} in the Cauchy style, colour plane 0, › pressed: the carried colour's programs the glides' warm-up at rest asks for, the glide waits on and plane 1 at rest asks for are its Cauchy variants`, c0.ok && c1.ok && ids.length > 0 && plain.length === 0, { ids, plain, waits: { c0, c1 } });
     info.cauchyCarry = { ids: ids.length, plain };
   }

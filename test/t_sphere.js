@@ -419,5 +419,26 @@ if (!filt.length || filt.includes('app')) {
   const plain = run('|z+0.5|<1');
   ok('a plain formula region: the work is its map evaluations only', plain.work === plain.evals + 12 * plain.stepProbes && plain.levels > 0, { work: plain.work, evals: plain.evals, levels: plain.levels });
 }
+// cfg.fillPending at a budget's expiry (the steps view's coarse linking stand-in, #3498): [z^5 + z, then Cayley] at scale 90
+// in an 848 x 620 view, the budget 6000. The far pending leaves past devExpiry are drawn, behind the rest: their triangles
+// first in the order and only they with the cart's far bit (4), which the draw puts behind every other; a publication
+// sliced at 0.3 ms equals one in a single call; and the flag off publishes what no flag does
+{
+  const steps = [step('poly', { co: '1, 0, 0, 0, 1, 0' }), step('mobius', { a: '1', b: '-i', c: '1', d: 'i' })];
+  const run = (extra, ms) => {
+    const M = SphereMesh.create(Object.assign({ steps, injective: false, shape: { kind: 'formula', expr: '|z|>=0' }, left: { W: 848, H: 620, cx: 0, cy: 0, s: 90 },
+      view: { kind: 'flat', W: 848, H: 620, cx: 0, cy: 0, s: 90, guard: 2 }, Kmax: 1, pattern: { id: 1, cell: 1 }, budgetMs: 1e9, maxNodes: 3e6, maxWork: 6000, devExpiry: 16 }, extra));
+    let r; do { r = M.step(ms); } while (!r.done);
+    const p = M.publish(), st = M.stats();
+    M.dispose();
+    return { p, st };
+  };
+  const same = (a, b) => a.p.n === b.p.n && a.p.pos.every((v, i) => v === b.p.pos[i]) && a.p.attr.every((v, i) => v === b.p.attr[i]);
+  const one = run({ fillPending: true }, 1e9), sliced = run({ fillPending: true }, 0.3), none = run({}, 1e9), off = run({ fillPending: false }, 1e9);
+  const far = Array.from(one.p.cart, (c) => (c & 4 ? 1 : 0)), nFar = far.reduce((s, f) => s + f, 0);
+  ok('fillPending: at the budget\'s expiry far pending leaves are drawn, their triangles first and only they marked far', one.st.budgetHit && one.st.counts.filled > 0 && nFar > 0 && far.indexOf(0) === nFar && one.p.n === none.p.n + nFar, { filled: one.st.counts.filled, farTris: nFar, n: one.p.n, without: none.p.n });
+  ok('fillPending: a publication sliced at 0.3 ms equals one in a single call', same(one, sliced) && one.p.cart.every((c, i) => c === sliced.p.cart[i]), [one.p.n, sliced.p.n]);
+  ok('fillPending off: the publication is the one without the flag', same(none, off) && off.st.counts.filled === 0, [none.p.n, off.p.n]);
+}
 console.log(fails ? `\n${fails} FAILED` : '\nall passed');
 process.exit(fails ? 1 : 0);
