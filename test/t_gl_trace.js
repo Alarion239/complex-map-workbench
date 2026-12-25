@@ -32,6 +32,38 @@ eq('a line before any function: null', S.enclosingFunction(['const a = 1;', 'x()
 eq('a stack: the first caller line that is in a function names the site', S.siteOf('http://h/t.html:8:1<http://h/t.html:3:1', SRC), 'svInvWarmNext@8');
 eq('a stack with no line: "?"', S.siteOf('svWarmCarry', SRC), '?');
 
+// --isolate's per-key census (#4037): the llvmpipe opaque flag, the inlined KiB, ms per KiB, and the A/B of two saved runs
+const KEY = (mask, blend, fbo, ...more) => ['c1', 'p1', mask, blend, fbo, 'Arrays', ...more].join('|');
+eq('opaque: one target, s0, no blend, mask 1111, no depth', S.isOpaque(KEY('1111', '-', 'fb1'), 'f32x1 s0 64x64'), true);
+eq('opaque: the canvas (no attachment count) counts as one target', S.isOpaque(KEY('1111', '-', 'def'), 'def s0 64x64'), true);
+eq('not opaque: blending', S.isOpaque(KEY('1111', 'B', 'fb1'), 'f32x1 s0 64x64'), false);
+eq('not opaque: a colour mask', S.isOpaque(KEY('1110', '-', 'fb1'), 'f32x1 s0 64x64'), false);
+eq('not opaque: two targets', S.isOpaque(KEY('1111', '-', 'fb1'), 'f32x2 s0 64x64'), false);
+eq('not opaque: samples', S.isOpaque(KEY('1111', '-', 'fb1'), 'f32x1 s4 64x64'), false);
+eq('not opaque: depth test', S.isOpaque(KEY('1111', '-', 'fb1', 'depth'), 'f32x1 s0 64x64'), false);
+eq('not opaque: stencil test', S.isOpaque(KEY('1111', '-', 'fb1', 'stencil'), 'f32x1 s0 64x64'), false);
+eq('KiB: 2048 characters', S.kiB(2048), 2);
+eq('ms per KiB: 30 ms over 3 KiB', S.msPerKiB(30, 3), 10);
+eq('ms per KiB: no size, no figure', S.msPerKiB(30, null), null);
+eq('ms per KiB: an empty source, no figure', S.msPerKiB(30, 0), null);
+const isoRun = (builds, inl = 4096) => ({
+  pic: 1000, ready: 2000, inl: { h1: inl },
+  prof: [['chainA', 0, 500, 'k', 10, 100]],
+  keysAbs: [[500, KEY('1111', '-', 'fb1'), 'h1', 'f<g', 500, 1, builds[0], 'f32x1 s0 64x64', 100], [1500, KEY('1111', 'B', 'fb1'), 'h1', 'f<g', 500, 1, builds[1], 'f32x1 s0 64x64', 100]],
+});
+const rowsA = S.isolateRows([isoRun([40, 8]), isoRun([60, 12]), isoRun([50, 10])]);
+eq('one row per key over the runs, in first-use order', rowsA.map((r) => [r.name, r.n, r.opaque]), [['chainA', 3, true], ['chainA', 3, false]]);
+eq('the row: median build, inlined KiB, ms per KiB', [rowsA[0].med, rowsA[0].kib, rowsA[0].perKiB], [50, 4, 12.5]);
+eq('the row: min and max of the builds', [rowsA[0].min, rowsA[0].max], [40, 60]);
+eq('before: the first picture, then ready', rowsA.map((r) => r.before), ['P', 'R']);
+eq('a program with no inlined size has no KiB and no ms per KiB', S.isolateRows([Object.assign(isoRun([5, 5]), { inl: {} })])[0].perKiB, null);
+const rowsB = S.isolateRows([isoRun([20, 9]), isoRun([22, 11]), isoRun([24, 10])]);
+const ab = S.abRows(rowsA, rowsB);
+eq('A/B: matched by key, biggest change first', ab.map((r) => [r.a.med, r.b.med, r.delta]), [[50, 22, -28], [10, 10, 0]]);
+eq('A/B: a change beyond both runs\' spread is flagged, one inside it is not', ab.map((r) => r.beyond), [true, false]);
+eq('A/B: the totals of the medians', S.abTotals(ab), { a: 60, b: 32 });
+eq('A/B: a key on one side only', S.abRows(rowsA.slice(0, 1), rowsB.slice(1)).map((r) => [r.a && r.a.med, r.b && r.b.med]), [[50, null], [null, 10]]);
+
 // fences: sorted by submit, the length of each, null while unresolved
 const gd = [[3000, 9000, 'c'], [-500, 2900, 'b'], [-23000, -20000, 'a'], [9500, null, 'd']];
 eq('sorted by submit, with lengths', S.fences(gd).map((f) => [f.sub, f.done, f.len]), [[-23000, -20000, 3000], [-500, 2900, 3400], [3000, 9000, 6000], [9500, null, null]]);

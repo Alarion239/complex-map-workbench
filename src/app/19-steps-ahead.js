@@ -345,7 +345,7 @@
   const svAheadIdle = (f) => (window.requestIdleCallback ? window.requestIdleCallback(() => f(), { timeout: AHEAD_IDLE_TIMEOUT_MS }) : setTimeout(f, AHEAD_IDLE_FALLBACK_MS));
   function svAheadProbe() {
     const M = svAheadProbeM;
-    if (!M || svAheadProbing || !svAheadCan(M) || svAheadPlan(M) != null) { svAheadProbeM = null; return; }
+    if (!M || svAheadProbing || aheadTest('probe') === false || !svAheadCan(M) || svAheadPlan(M) != null) { svAheadProbeM = null; return; }
     svAheadProbeM = null; svAheadProbing = true;
     const key = svAheadKey(paneL, null), gkey = svAheadGlideKey(M), xs = HomRange.aheadPlaces(M.from, M.to, M.ms, M.eased, AHEAD_DT, M.warp), N = xs.length - 1;
     // (its middle frame first, then the quarters': a probe that ends on one frame ends on the middle one)

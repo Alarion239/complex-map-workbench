@@ -57,7 +57,7 @@
 // ci/browser_suites.js adds to the run) with no collection in them (a heap drop of GC_MB MB or more): the longest after a
 // job's first COLD slices, how many of those are past SLICE_CAP ms (twice SM_SLICE), and the cold ones' longest apart;
 // the other jobs' longest; the collections; the 1-min load at the run's start (after waiting up to QUIET_MS for it to
-// fall under ci/perf_busy.js's defaultLoadMax, quietWait) and end. A change to the meshes is judged by them paired
+// fall under ci/perf_busy.js's defaultLoadMax, quietWait) and its peak, the largest sample up to its end. A change to the meshes is judged by them paired
 // against the change undone, outside the suite (#3861: the median longest within 2 ms, and no more past SLICE_CAP); a
 // cap on the slices alone is #3883's, the stalls inside a single step of the mesher that llvmpipe's threads bring.
 // info: the frame right after the zoom, the old mesh's, with its share off (the old mesh stands in until the new view's
@@ -481,7 +481,7 @@ for (const [size, w, h, mobile, zooms] of CASES) for (const zf of zooms) {
 }
 // (the pump's slices over 6 ms, pooled over the run, those with a collection in them told apart, and a job's first COLD
 // slices apart)
-const load1 = os.loadavg()[0];
+const load1 = BUSY.sectionLoad();
 const gc = (x) => x.length >= 5 && x[3] - x[4] >= GC_MB, finer = (x) => /\+$/.test(x[5] || ''), cold = (x) => x[1] <= COLD;
 const warm = longs.filter((x) => !gc(x) && finer(x) && !cold(x));
 info.slices = { n: pump.n, long: longs.length, collections: longs.filter(gc).length, longestPlain: Math.max(0, ...warm.map((x) => x[0])),
