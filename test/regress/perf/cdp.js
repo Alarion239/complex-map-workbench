@@ -113,7 +113,7 @@ async function launch(opts = {}) {
   const send = (m, p) => sendRaw(m, p, S);
   await send('Runtime.enable'); await send('Page.enable'); await send('Log.enable'); await send('Performance.enable', { timeDomain: 'timeTicks' });
   const W = opts.width || 1440, H = opts.height || 900;
-  await send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: opts.dpr || 1, mobile: false });
+  await send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: opts.dpr || 1, mobile: !!opts.mobile });
   await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }, { name: 'prefers-reduced-motion', value: 'no-preference' }] });
   await send('Emulation.setFocusEmulationEnabled', { enabled: true }).catch(() => {});
   // the steps view pinned (test/cdp_kit/pin_view.js): the scenes stand in it through its hooks (__cmwSteps)
