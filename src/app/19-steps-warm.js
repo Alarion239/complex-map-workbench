@@ -326,8 +326,9 @@
   // 16 px of targets of its own does not make; it leaves the roots the landing seeds from, those of the same frame.
   // inverseOnly: the inverse pass alone (the scope not shown: its meshes and outlines are the scope shown's) -> whether
   // the colour was drawn
-  // (a test slot: svWarmOutlinesOff leaves the outlines out of the warm-ups' frames, svRestWarmDraw's and
-  // svInvWarmNext's; set by a test hook alone, __cmwSteps({ warmOutlines: false }), and false in the app)
+  // (a test slot: svWarmOutlinesOff leaves the outlines out of the warm-ups' frames, svRestWarmDraw's,
+  // svMaskedRestDraw's and svInvWarmNext's; set by a test hook alone, __cmwSteps({ warmOutlines: false }), and false in
+  // the app)
   let svWarmOutlinesOff = false;
   function svRestWarmDraw(b, f, into, inverseOnly) {
     // (the plane Play lands on past the colour plane, Inside regions: drawn as the landing's frame draws it, by the
@@ -992,7 +993,7 @@
       drawn = !!f.h && svDrawInverse(paneL, f.h.list, f.h.paths, T, into, f.nt ? 1 : null, null, null, k) === 'drawn';
       if (!drawn && !(GLR.carryOver && GLR.carryOver())) drawn = svCarryRegions(paneL, map, T, k, into, null);
     };
-    const outlines = () => { if (drawn && !SV.bare) svOutlines(paneL, map, into, false); };
+    const outlines = () => { if (drawn && !SV.bare && !svWarmOutlinesOff) svOutlines(paneL, map, into, false); };
     try {
       const masked = svMask(svUncopiedPane(), map, k, {
         paint: () => { GLR.clearRGB(TH.planeRGB); if (!SV.bare) svPaperGrid(paneL, false); into.open = true; colour(); },
