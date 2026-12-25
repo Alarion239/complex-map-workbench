@@ -77,6 +77,8 @@ ok(`the cold run's fresh cache directory holds at most ${COLD_START_BYTES} bytes
 const os = process.mainModule.require('os'), BUSY = process.mainModule.require(path.join(DIR, '..', '..', 'ci', 'perf_busy.js'));
 // (the 1-minute load above which a timed row is not judged)
 const LOAD_MAX = BUSY.defaultLoadMax(os.cpus().length);
+// (the host's CPU model and core count, which the ready bars depend on)
+info.host = { cpu: os.cpus()[0].model, cores: os.cpus().length };
 const RECORDER = `(() => {
   const R = window.__ac = { all: new Map(), press: null, ticks: [], long: [], links: [] };
   try { new PerformanceObserver((l) => { for (const e of l.getEntries()) R.long.push([e.startTime, e.duration]); }).observe({ type: 'longtask', buffered: true }); } catch (e) { R.long = null; }
