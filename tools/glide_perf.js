@@ -223,7 +223,7 @@ async function main() {
   const OUT = opt('out', null), LABEL = opt('label', o.url ? 'url' : path.basename(path.dirname(path.resolve(o.dist || path.join(ROOT, 'dist')))));
   const { base, close } = await pageBase(o);
   const PHONE = argv.includes('--phone');
-  const B = await launch(Object.assign({ inject: COUNT + '\n' + INJECT, dpr: DPR, kit: true }, PHONE ? { width: 390, height: 844, mobile: true } : {}));
+  const B = await launch({ inject: COUNT + '\n' + INJECT, dpr: DPR, kit: true, ...(PHONE ? { width: 390, height: 844, mobile: true } : {}) });
   const renderer = await B.renderer('?');
   const out = { meta: { label: LABEL, phone: PHONE, dpr: DPR, sync: SYNC, reps: REPS, scale: SCALE, core: CORE, setup: SETUP, chrome: B.version.product, renderer, base } };
   console.error(`[glide_perf] ${B.version.product}; ${renderer}; dpr ${DPR}; sync ${SYNC ? 1 : 0}`);
