@@ -449,7 +449,8 @@
   // dots move with it and no search runs mid-motion. A press on a dot in X drags it: the point goes where the dot's
   // image lands (a point bound to a free number moves the number), unless a step between uses that number
   const PRE_SHOW = 4, PRE_TRACK_MS = 4;
-  const preOf = { L: { key: '', want: '', timer: 0, sig: '', list: [], hits: [], runs: 0, tryKey: '', tries: 0, retryAt: 0 }, R: { key: '', want: '', timer: 0, sig: '', list: [], hits: [], runs: 0, tryKey: '', tries: 0, retryAt: 0 } };
+  const preSlot = () => ({ key: '', want: '', timer: 0, sig: '', list: [], hits: [], tryKey: '', tries: 0, retryAt: 0 });
+  const preOf = { L: preSlot(), R: preSlot() };
   // A search cut short (its result .incomplete or .stopped, or none: a busy main thread meets the time budget) is drawn
   // but not kept as final (P.key stays unset): the next updatePre for the same window and points (P.tryKey) searches
   // again, PRE_RETRY_MS after the first, second and third such search ends, and only at rest (preHeld). The result of
@@ -458,8 +459,10 @@
   const PRE_RETRY_MS = [300, 600, 1200];
   // a retry waits while a glide or a Play is under way, a press waits behind the Play gate or the deformation plays
   const preHeld = () => svGliding() || svGateWaiting() || morph.playing;
+  // TEST-HOOK (dropped from the published page by build.py)
   // how many of the next searches updatePre runs stop at once (a test's __cmwPreStop)
   let preStop = 0;
+  // TEST-HOOK
   const prePoints = (j) => S.shapes.filter((s) => s.visible !== false && s.kind === 'point' && !s._atInf && shapeStage(s) > j);
   const preSig = (j) => JSON.stringify([j, chainSig[nSteps()], prePoints(j).map((s) => [s.id, shapeStage(s)])]);
   // the solutions follow their points' moves (an entry keeps the p it was solved for)
@@ -518,13 +521,18 @@
       if (P.want !== key) return;
       const out = [], ms = Math.max(40, Math.min(200, 600 / pts.length));
       let cut = false;
-      P.runs++;
+      // TEST-HOOK (dropped from the published page by build.py)
+      P.runs = (P.runs || 0) + 1;
+      // TEST-HOOK
       for (const s of pts) {
         const st = shapeStage(s), F = rangeF(j, st), ex = exactPre(j, st, s.p);
         if (ex) { out.push({ id: s.id, s: st, p: s.p.slice(), sols: ex.zs.map((z, i) => ({ z, mult: ex.mult[i] })), more: false, exact: true }); continue; }
         let sols = null;
-        const stop = preStop > 0;
+        let stop = false;
+        // TEST-HOOK (dropped from the published page by build.py)
+        stop = preStop > 0;
         if (stop) preStop--;
+        // TEST-HOOK
         try { sols = zerosPolesTimed(F, box, { target: { re: s.p[0], im: s.p[1] }, max: 40 }, ms, stop); } catch (e) { sols = null; }
         cut = cut || !sols || !!sols.incomplete;
         out.push({ id: s.id, s: st, p: s.p.slice(), sols: (sols || []).filter((r) => r && r.z && CX.isFin(r.z) && r.kind !== 'pole').map((r) => ({ z: r.z, mult: r.mult || 1 })), more: !sols || !!(sols.truncated || sols.incomplete) });
@@ -743,7 +751,7 @@
   // TEST-HOOK (dropped from the published page by build.py)
   // the regions' off-window counts drawn in the last frame
   /** @type {any} */ (window).__cmwPullOff = () => pullOffDrawn.map((e) => Object.assign({}, e));
-  /** @type {any} */ (window).__cmwPre = (side = 'L') => ({ sig: preOf[side].sig, list: preOf[side].list.map((e) => ({ id: e.id, s: e.s, p: e.p, sols: e.sols.map((r) => [r.z.re, r.z.im]), more: e.more, exact: !!e.exact })), trackMs: preOf[side].trackMs, hits: preOf[side].hits.map((h) => ({ id: h.id, x: h.x, y: h.y })), runs: preOf[side].runs, retryMs: PRE_RETRY_MS });
+  /** @type {any} */ (window).__cmwPre = (side = 'L') => ({ sig: preOf[side].sig, list: preOf[side].list.map((e) => ({ id: e.id, s: e.s, p: e.p, sols: e.sols.map((r) => [r.z.re, r.z.im]), more: e.more, exact: !!e.exact })), trackMs: preOf[side].trackMs, hits: preOf[side].hits.map((h) => ({ id: h.id, x: h.x, y: h.y })), runs: preOf[side].runs || 0, retryMs: PRE_RETRY_MS });
   // the next n searches of the preimages stop at once, as at their hard deadline on a busy machine; the kept results and
   // the retries' count are dropped, so the planes search again at their next frame
   /** @type {any} */ (window).__cmwPreStop = (n) => { preStop = n; for (const P of [preOf.L, preOf.R]) { clearTimeout(P.timer); P.key = P.want = P.tryKey = ''; } requestRender('L', 'R'); };

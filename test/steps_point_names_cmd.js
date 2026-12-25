@@ -48,8 +48,9 @@ const r1 = await preRuns();
 await ev(`__cmwPreStop(Infinity)`);
 const four = await settled({ max: 20000, only: true, until: `__cmwPre('L').runs >= ${r1 + 4}` });
 // (a fifth search would start within the longest retry delay of the fourth ending, so the count is read once that delay and a margin
-// for timer slack on a loaded runner have passed: the window comes from the product's delays, __cmwPre('L').retryMs)
-const PRE_MARGIN_MS = 1500;
+// of ten re-arms of the retry timer, which waits in 150 ms steps while the page is busy, have passed: the window comes from the
+// product's delays, __cmwPre('L').retryMs; the margin is 10 x 150 ms, well over the 640 ms a stopped search was measured to take)
+const PRE_MARGIN_MS = 10 * 150;
 const retryMs = await ev(`__cmwPre('L').retryMs`);
 await sleep(Math.max(...retryMs) + PRE_MARGIN_MS);
 const made = (await preRuns()) - r1;
