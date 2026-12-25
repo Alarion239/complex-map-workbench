@@ -63,10 +63,13 @@ const open = async (alpha, s, pitch) => {
 };
 // the carried frame held at x, by cover or without (noClipCov), unrefined, kept as tag: its carry's record (the
 // canvas's stencil, whether the relief drew by cover, and its copies'), or null when it was not a carried frame or not
-// still
+// still. It is kept once the pole search has ended (__cmwLandPoleState().pending false), so that its patches are the
+// whole search's: past the nearest four, a patch is drawn about each pole found where the mesh tears (svLandPick), and
+// at x1/4 the box holds more poles than a frame's own search finds in its time, so the patches of a frame drawn before
+// the idle slices end the search depend on the machine's speed
 const heldAt = async (x, noClipCov, tag, clipShow = false) => {
   await ev(`GLR._lw = Object.assign(GLR._lw || {}, { noCarryRf: true, noClipCov: ${noClipCov}, clipShow: ${clipShow} }), __cmwSteps({ x: ${x} }), 1`);
-  await settled({ max: WAIT, until: `Math.abs(__cmwSvX() - ${x}) < 1e-12 && ${UNHELD} && ${DRAWN}` });
+  await settled({ max: WAIT, until: `Math.abs(__cmwSvX() - ${x}) < 1e-12 && ${UNHELD} && !__cmwLandPoleState().pending && ${DRAWN}` });
   const still = await grab(tag);
   return still ? await ev('(() => { const c = __cmwLandCarry(); return c && { stencil: c.stencil, clipCover: c.clipCover, copies: c.copies, copyAlpha: c.copyAlpha, copyDepth: c.copyDepth }; })()') : null;
 };
