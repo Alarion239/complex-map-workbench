@@ -5,7 +5,8 @@
 //   - the app's start is held LATE_MS after the page's load event (its DOMContentLoaded handlers run that much later, as a
 //     slow machine does): after nav the app answers, its plane list is there;
 //   - control: an app that starts later than nav's wait makes nav answer ok false (a kit fault that the suite handles by reading it);
-//   - a #cmw= link opens in a second load (the app decodes it, drops the hash and reloads): after nav the page is that reloaded
+//   - a #cmw= link over a saved state that does not read opens in a second load (the app decodes it, drops the hash and reloads;
+//     in a page with nothing saved it opens in the same document, with no reload to wait for): after nav the page is that reloaded
 //     page, and a call right after it is not cut off (whether the reload lands before that call depends on how long the link takes
 //     to decode, so a nav that did not wait for it fails this only some of the time; perp_cmd and touch_cmd open links too).
 // It runs in the steps view. A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
@@ -46,11 +47,14 @@ try {
   info.late = { planes: await ev('__cmwSteps().planes.length'), ms: Date.now() - t0, ok: r.ok };
   ok(`nav returns once the app has started, which its page begins ${LATE_MS} ms after its load event`, typeof info.late.planes === 'number' && info.late.planes >= 1 && info.late.ms >= LATE_MS && r.ok === true, info.late);
 } finally { await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: late.identifier }); }
-// a link opens in a second load: nav goes through the reload, so the page it answers on is the reloaded one
+// a link over a saved state that does not read opens in a second load: nav goes through the reload, so the page it answers on is
+// the reloaded one
 const payload = await ev('await Params.encodeLink(__cmwP().figure)');
 let linkErr = null;
 try {
-  await nav(`http://localhost:${PORT}/test.html?ns=kitnavlink${Date.now()}&view=steps#cmw=${payload}`);
+  const lns = `kitnavlink${Date.now()}`;
+  await ev(`localStorage.setItem('complex-map-workbench-v1:${lns}', '{"old":1}'); 1`);
+  await nav(`http://localhost:${PORT}/test.html?ns=${lns}&view=steps#cmw=${payload}`);
   info.link = await ev(`({ type: performance.getEntriesByType('navigation')[0].type, hash: location.hash, planes: __cmwSteps().planes.length })`);
 } catch (e) { linkErr = String((e && e.message) || e); }
 ok('nav on a #cmw= link answers on the reloaded page, and a call right after is not cut off', !linkErr && info.link && info.link.type === 'reload' && info.link.hash === '' && info.link.planes >= 1, { linkErr, link: info.link });

@@ -12,7 +12,7 @@
 // --dist DIR   a built dist/ (python3 build.py), served by this script on a free port; the default is the checkout's dist/.
 // --url URL    the base of a page server that serves dist/ instead, e.g. http://localhost:8793/ (test.html is opened under it).
 //              The page must be test.html: the published page has no test hooks (__cmwSteps), which the glides go through.
-// --scenes     the scenes below, comma-separated (default poly,rat,def,pull,land,defin)
+// --scenes     the scenes below, comma-separated (default poly,rat,def,pull,land,defin,rat12,rat16)
 // --reps N     measured glide pairs per scene, plane 0 -> last -> 0 (default 3), after one warm pair
 // --dpr N      the device pixel ratio (default 1; 2 for a Retina Mac's)
 // --sync 1     (default) each frame that drew ends with the perf suite's 1-px readPixels, so the GPU's time is the frame's gpu
@@ -88,7 +88,7 @@ const Frames = require('./glide_frames.js');
 // (the zeta and zeta4 scenes' chain)
 const ZETA_STEPS = [{ type: 'add', params: { c: '0.3' }, on: true }, { type: 'recip', params: {}, on: true }, { type: 'exp', params: {}, on: true }, { type: 'zeta', params: {}, on: true }];
 // the scenes run when --scenes is not given: the six of #2737's report (tools/glide_scoreboard.js's rows)
-const DEFAULT_SCENES = ['poly', 'rat', 'def', 'pull', 'land', 'defin'];
+const DEFAULT_SCENES = ['poly', 'rat', 'def', 'pull', 'land', 'defin', 'rat12', 'rat16'];
 // the saved pages: def and pull are the perf suite's scenes (default, stages3); poly and rat are this tool's own
 const SC = {
   poly: { shapes: [{ id: 's1', kind: 'disc', c: [0.2, 0.1], r: 0.9 }], steps: [{ type: 'pown', params: { n: 2 }, on: true }, { type: 'custom', params: { expr: 'z+0.2\\overline{z}', cut: 180 }, on: true }], srcView: { cx: 0, cy: 0, s: 110 } },
@@ -108,6 +108,12 @@ const SC = {
   sqexp: { shapes: [{ id: 's2', kind: 'disc', c: [1, 0.5], r: 0.4, stage: 2 }], steps: [{ type: 'root', params: { n: 2, cut: 180, k: 0 }, on: true }, { type: 'exp', params: {}, on: true }], srcView: { cx: 0, cy: 0, s: 240 } },
   cbsin: { shapes: [{ id: 's2', kind: 'disc', c: [0.5, 0.3], r: 0.4, stage: 2 }], steps: [{ type: 'root', params: { n: 3, cut: 180, k: 0 }, on: true }, { type: 'sin', params: {}, on: true }], srcView: { cx: 0, cy: 0, s: 240 } },
   spanlog: { shapes: [], steps: [{ type: 'root', params: { n: 2, cut: 180 }, on: true }, { type: 'log', params: { cut: 180, k: 0 }, on: true }], srcView: { cx: 0, cy: 0, s: 75 } },
+  // (#2558's rows: the rationals (z^d + z)/(z^2 + 2) of degree 12 and 16, by Aberth's roots up to the rational cap
+  // InvOps.NEWT_RAT_MAX, over steps_glide_look's disc at 270 px a unit; their glides Everywhere as rat12 and rat16)
+  rat12: { shapes: [{ id: 's1', kind: 'disc', c: [0.5, 0.3], r: 0.6 }], steps: [{ type: 'custom', params: { expr: '\\frac{z^{12}+z}{z^2+2}', cut: 180 }, on: true }], srcView: { cx: 0, cy: 0, s: 270 } },
+  rat16: { shapes: [{ id: 's1', kind: 'disc', c: [0.5, 0.3], r: 0.6 }], steps: [{ type: 'custom', params: { expr: '\\frac{z^{16}+z}{z^2+2}', cut: 180 }, on: true }], srcView: { cx: 0, cy: 0, s: 270 } },
+  // (#4044's row: the Mountain King's chain at its example's view, its glides Everywhere as king)
+  king: { shapes: [], steps: require(path.join(ROOT, 'src', 'seasong.js')).SEASONG.steps.map((st) => ({ type: st.type, params: Object.assign({}, st.params), on: true })), srcView: { cx: 0, cy: 0, s: 380 } },
 };
 const PERF_SCENE = { def: 'default', pull: 'stages3' };
 // a run: [the saved page, the surface ('plane' or 'land'), the scope]
@@ -115,6 +121,7 @@ const RUNS = {
   poly: ['poly', 'plane', 'all'], rat: ['rat', 'plane', 'all'], def: ['def', 'plane', 'all'], pull: ['pull', 'plane', 'all'],
   defin: ['def', 'plane', 'in'], land: ['def', 'land', 'all'], polyland: ['poly', 'land', 'all'],
   gamma: ['gamma', 'plane', 'all'], gammad: ['gammad', 'plane', 'in'], zeta: ['zeta', 'plane', 'all'], zeta4: ['zeta4', 'plane', 'all'], dh: ['dh', 'plane', 'all'],
+  rat12: ['rat12', 'plane', 'all'], rat16: ['rat16', 'plane', 'all'], king: ['king', 'plane', 'all'],
   cbexpin: ['cbexp', 'plane', 'in'], sqexpin: ['sqexp', 'plane', 'in'], cbsinin: ['cbsin', 'plane', 'in'], spanland: ['span', 'land', 'all'], spanlogland: ['spanlog', 'land', 'all'],
 };
 const stateOf = (run) => { const k = RUNS[run][0]; return PERF_SCENE[k] ? sceneState(PERF_SCENE[k]) : Object.assign({}, BASE, SC[k]); };
@@ -209,8 +216,8 @@ async function main() {
   if (CORE !== 'carry' && CORE !== 'still') throw new Error(`--core ${CORE}: carry or still`);
   const OUT = opt('out', null), LABEL = opt('label', o.url ? 'url' : path.basename(path.dirname(path.resolve(o.dist || path.join(ROOT, 'dist')))));
   const { base, close } = await pageBase(o);
-  const B = await launch({ inject: COUNT + '\n' + INJECT, dpr: DPR });
-  const renderer = await B.ev('(() => { try { const g = document.createElement("canvas").getContext("webgl2"), e = g.getExtension("WEBGL_debug_renderer_info"); return g.getParameter(e.UNMASKED_RENDERER_WEBGL); } catch (x) { return "?"; } })()');
+  const B = await launch({ inject: COUNT + '\n' + INJECT, dpr: DPR, kit: true });
+  const renderer = await B.renderer('?');
   const out = { meta: { label: LABEL, dpr: DPR, sync: SYNC, reps: REPS, scale: SCALE, core: CORE, setup: SETUP, chrome: B.version.product, renderer, base } };
   console.error(`[glide_perf] ${B.version.product}; ${renderer}; dpr ${DPR}; sync ${SYNC ? 1 : 0}`);
   try {
