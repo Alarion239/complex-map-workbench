@@ -3,8 +3,8 @@
 // press waiting behind the gate when all else is ready has it drawn at once, and its glide starts only once its fence
 // has passed, so the pipeline's build waits under the gate's ring, not in the glide's first frame (#3558's rule: no
 // pipeline is first built in a frame the user waits on). On a page opened fresh in the steps view (the default page; for the
-// presses also Douady–Hubbard as test/steps_glide_first_key_cmd.js has it, whose glide draws the colour plot in a state
-// its rest does not), every
+// presses also Douady–Hubbard as test/steps_glide_first_key_cmd.js has it, and Douady–Hubbard with PLOT_ONE_BLEND's switch
+// off from the page's first draw, GLR.plotOneBlend(false)), every
 // GLR.warmColorPlot call recorded from the page's first script ([ms, a press waiting behind the gate, the gauge's
 // reading]), each draw's pipeline key with the phase it was first drawn in (test/lib/first_keys.js: 'glide' from the
 // moment the press's play starts, read off the Play button's change, until it ends), and the gauge held
@@ -21,6 +21,10 @@
 // - Play pressed at the gauge's first ready reading, the warm draw not made yet (control; a page where the idle warm
 //   draw came first is opened again, up to TRIES times): the warm draw is made and its fence passes before the play
 //   starts, and no colour plot key is first drawn while the play runs.
+// The colour plot key rows read green on a build that skips the warm draw ahead of a waiting press while PLOT_ONE_BLEND is
+// on: with it on, the frame at rest already draws the plain plot in the state the glide draws it in, so the rest frame
+// holds the glide's state. With the switch off, the plain plot at rest is drawn with blending off and only the warm draw
+// draws the glide's state: the rows are red first with it off (the scene that turns it off).
 // A press after the warm draw at rest: test/steps_glide_first_key_cmd.js.
 // A command file for a CDP daemon (test/cdp_kit README). Prints {pass, fails, info}.
 const fails = [], info = {};
@@ -52,6 +56,8 @@ const REC = `(() => {
       return p;
     };
     G.__wpWrap = true;
+    // (a scene with PLOT_ONE_BLEND's switch off: off before the page's first draw)
+    if (window.__wpOneBlendOff && G.plotOneBlend) G.plotOneBlend(false);
     setInterval(() => { if (G.pendingLinks > 0) window.__busyAt = performance.now(); }, 50);
     return G;
   };
@@ -79,13 +85,15 @@ const plotKeys = (l) => l.filter((x) => /^colorPass /.test(x));
 const DH = { v3: true, v4: true, v5: true, v6: true, nextId: 50, focus: 0, srcView: { cx: 0, cy: 0, s: 90 },
   shapes: [{ id: 'd1', kind: 'disc', c: [0.4, 0.2], r: 0.8, ci: 0, visible: true }],
   steps: [{ on: true, type: 'dh', params: { N: 64 } }] };
-const SCENES = [{ name: 'default', tag: 'wpd' }, { name: 'Douady–Hubbard', tag: 'wph', state: DH,
-  setup: "__cmwSteps({ scope: 'all' }), __cmwSet('paths', false), __cmwSet('sheets', false), __cmwSteps({ bare: true, T: 0 })" }];
+const DH_SETUP = "__cmwSteps({ scope: 'all' }), __cmwSet('paths', false), __cmwSet('sheets', false), __cmwSteps({ bare: true, T: 0 })";
+const SCENES = [{ name: 'default', tag: 'wpd' }, { name: 'Douady–Hubbard', tag: 'wph', state: DH, setup: DH_SETUP },
+  { name: 'Douady–Hubbard, PLOT_ONE_BLEND off', tag: 'wpo', state: DH, setup: DH_SETUP, off: true }];
 const goOk = async (url) => { if (!(await go(url))) throw new Error('no load event for ' + url); };
 // (the default page opened fresh, the gauge held from the moment the hooks are up, then press(): the wait for the
 // links to land and stay quiet, or for a warm draw)
 const open = async (tag, press, sc = null) => {
-  const rec = await send('Page.addScriptToEvaluateOnNewDocument', { source: REC }), ns = `${tag}${Date.now()}`;
+  const rec = await send('Page.addScriptToEvaluateOnNewDocument', { source: `window.__wpOneBlendOff = ${!!(sc && sc.off)};\n${REC}` });
+  const ns = `${tag}${Date.now()}`;
   try {
     if (sc && sc.state) {
       await goOk(`http://localhost:${PORT}/gl-helpers.html`);
@@ -100,7 +108,7 @@ const open = async (tag, press, sc = null) => {
   await ev(`${sc && sc.setup ? `${sc.setup}, ` : ''}__cmwSteps({ holdJobs: true }), ${press ? `${WATCH}, __cmwSteps({ play: true }), ` : ''}1`);
   const q = await settled({ max: 180000, only: true, until: QUIET });
   return Object.assign({ quiet: q.ok }, await ev(`({ wp: __wp.slice(), gating: __cmwSteps().gating, ready: __cmwSteps().ready.ready,
-    pending: GLR.pendingLinks, done: __cmwSvWarmPlots().done, x: __cmwSvX() })`));
+    pending: GLR.pendingLinks, done: __cmwSvWarmPlots().done, x: __cmwSvX(), oneBlend: GLR.plotOneBlend ? GLR.plotOneBlend() : null })`));
 };
 const keys = await send('Page.addScriptToEvaluateOnNewDocument', { source: firstKeysSource });
 try {
@@ -111,6 +119,7 @@ try {
       const a = info[`press ${sc.name}`] = await open(sc.tag + 'p', true, sc);
       ok(`${sc.name}: press before ready: the press still waits behind the gate, no link pending (control)`, a.quiet && a.gating && a.pending === 0, a);
       ok(`${sc.name}: press before ready: no warm draw is made while the press waits`, a.wp.length === 0, a.wp);
+      if (sc.off) ok(`${sc.name}: the switch is off (control)`, a.oneBlend === false, a);
       await ev(`(() => {
         const x0 = __cmwSvX(); window.__mv = null; window.__rel = performance.now();
         const f = () => { if (__cmwSvX() > x0 + 0.001) { window.__mv = performance.now(); return; } requestAnimationFrame(f); };

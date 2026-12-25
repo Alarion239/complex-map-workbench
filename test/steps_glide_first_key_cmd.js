@@ -2,7 +2,7 @@
 // part of #3558): a renderer that builds a pipeline at its first draw of a program in a state (ANGLE's Vulkan and Metal back
 // ends, llvmpipe) would build it inside the glide's first frame, whose copy to the pane waits for it. The steps view's warm
 // draw at rest (svWarmPlots, GLR.warmColorPlot) draws the plots of the rest plane and the two next to it in the states a
-// glide draws them in (GLR's PLOT_WARM: the plain plot over the whole frame, in the no-value colour's blend state).
+// glide draws them in (GLR's plotWarm: the plain plot over the whole frame, in the no-value colour's blend state).
 // Each draw's pipeline key (test/lib/first_keys.js: the program, the target's formats, the blend, mask and depth state,
 // the vertex formats) is recorded with the phase it was first drawn in. For each scene, at rest on plane z until its jobs
 // are done and the colour plots' warm draw is made (__cmwSvWarmPlots().done, control):
