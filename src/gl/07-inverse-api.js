@@ -1590,10 +1590,12 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
   // write mask; uniforms left at 0 give alpha 0, so the pixel is unchanged, but for the half target's texel that the
   // unblended draw writes, which each half frame and coarse draw clears first; the next frame clears it anyway)
   // half: also the half-resolution pipelines that a refused half draw asked for (the app warms those only at a longer
-  // idle: they are not urgent, full resolution draws meanwhile)
+  // idle: they are not urgent, full resolution draws meanwhile). The Sphere's carried copies' cover's program is linked
+  // and drawn first here too (warmCopyCover: nothing to redraw)
   function warmInverse(half = true) {
     if (!ok || lost) return 0;
     flushHalf();
+    warmCopyCover();
     let nFull = 0;
     for (const e of progs.values()) {
       if (!e.p || !(invWarmable(e) || coarseHalfWanted(e))) continue;
@@ -1626,21 +1628,14 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
   // until a draw asks for it)
   const invWarmable = (e) => e.inv && (e.name === 'inv' || e.name === 'invS') && e.state === 'ready' && !e.offView && !sideMode && !!cur.info && !!cur.info.inverse
     && (e.ikey === cur.info.inverse.key || (e.rest && e.chainKey === cur.key));
-  // 2: a program waits for its first (full-resolution) draw; 1: only half-resolution pipelines are wanted; 0: none
+  // 2: a program waits for its first (full-resolution) draw, or the Sphere's carried copies' cover's program
+  // (copyCoverCold); 1: only half-resolution pipelines are wanted; 0: none
   const inverseColdState = () => {
-    let s = 0;
+    let s = copyCoverCold() ? 2 : 0;
     for (const e of progs.values()) { if (invWarmable(e)) { if (!e.warm) return 2; if (e.warmHalfWanted && !e.warmHalf) s = 1; } else if (coarseHalfWanted(e)) s = 1; }
     return s;
   };
   const inverseColdWaiting = () => inverseColdState() > 0;
-  // how many programs asked for their half-resolution pipelines (wantHalf, wantHalfSince, a refused half draw) and do
-  // not have them yet: warmInverse(true) builds them; 0 while the upsample fails to link, as then nothing builds them
-  const inverseHalfCold = () => {
-    let n = 0;
-    if (!ok || lost) return 0;
-    for (const e of progs.values()) { if (e.name === 'invUp' && e.state === 'error') return 0; if (coarseHalfWanted(e)) n++; }
-    return n;
-  };
   // the app predicts half resolution in motion for a pane (app.js predictLevel): the current chain's programs get their
   // half-resolution pipelines at the same quiet moment as their first draw, not when the first half draw is refused
   function wantHalf() {
@@ -1810,8 +1805,9 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     get globeHolesWhy() { return holesWhy; },
     reptTiles: () => { const r = Object.assign({ kept: reptAccs.size }, reptStat); for (const k of Object.keys(reptStat)) reptStat[k] = 0; return r; },
     setReptNodes: (n) => { reptNodes = n > 0 ? Math.floor(n) : 1 << 30; }, setPowStop: (on) => { powStopOn = !!on; }, get powStops() { return powStops; }, setLazyShade: (on) => { lazyShade = !!on; }, get lazyDraws() { return lazyDraws; }, setPerStop: (on) => { perStopOn = !!on; }, get perStops() { return perStops; }, setReptPoison: (p) => { reptPoison = p === 'nan' || p === 'inf' ? p : null; }, hatchAll, reptHatchFill, reptMarkCount, packShapes, INV_CURVE_MAX, revFree, setFormAnchor: (xy) => { formAnchor = Array.isArray(xy) && xy.every(Number.isFinite) ? xy.slice() : null; }, packShape, TKIND, drawInverse, newtRoots, inverseState, inverseWarmup, warmFullVariants, timer, CostGuard, warmInverse, flushHalf, beginHalfPre, compositeHalf, inverseEstimate, wantHalf, wantHalfSince, get useMark() { return useClock; },
-    // the carried programs' lazy variants made at a quiet moment after ready (no redraw needed: the picture is the same)
-    warmLazy,
+    // the carried programs' lazy variants made at a quiet moment after ready (no redraw needed: the picture is the same);
+    // the carried copies' cover let in once ready (06-carry-globe-mask.js)
+    warmLazy, copyCoverAllow,
     // a ready inverse program waits for warmInverse (call it at a quiet moment, then redraw)
     get inverseColdWaiting() { return inverseColdWaiting(); },
     inverseColdState, inverseHalfCold,
