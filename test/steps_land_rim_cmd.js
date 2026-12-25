@@ -12,12 +12,18 @@
 //   and 51);
 // - Plain: no white pixel (each channel over WHITE_MIN, spread at most WHITE_SAT) from top to yb + 2, the sea-level line's
 //   specks between the wall and the overflow region (integration: 208 at dpr 1, 232 at dpr 2). Plain's hard columns are
-//   reported, not judged: its wheel's colours along the wall come close to its overflow colour, where the 80 % test is
-//   not a reading of the edge.
+//   reported, not judged: Plain colours a w that is not finite by the wheel at its argument, which depends on the parts
+//   that overflowed (the region's w has a NaN part; a band of w with one finite part lies along the rim, in the
+//   wheel's axis hues), so the cover mixes the wall with that band, and the band's edge to the region is taken at each
+//   pixel's centre.
 // Reported, in info: the wall's top silhouette against the background (an MSAA edge), read the same way as a reference,
 // its hard columns in sil (Tiles: 54 or 55 of 205 at dpr 1, 121 of 410 at dpr 2); hardWall, the columns whose pixel above yb
-// is still wall-coloured (saturated or dark: a mix with a saturated colour counts too).
-// The counts are judged on llvmpipe at dpr 1 and 2; other renderers and ratios return noCheck with their name.
+// is still wall-coloured (saturated or dark: a mix with a saturated colour counts too, and so does Plain's overflow
+// colour, #F0B8B4 on llvmpipe, whose spread is 60).
+// Plain's control and its white pixels are judged on every renderer and ratio: neither reads a timing or an MSAA
+// edge. Plain's overflow colour is the wheel's at a NaN argument, which a renderer may draw white: where the region is
+// white in any column (ovWhite), the white pixels are not judged, noCheck with the renderer's name. Tiles' control and hard columns are judged on llvmpipe at dpr 1 and 2; other renderers and ratios return noCheck
+// with their name.
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names. Prints {pass, fails, noCheck, info}.
 const fails = [], info = {}, noCheck = [];
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
@@ -44,7 +50,7 @@ const count = () => evJson(`JSON.stringify((() => { const c = document.getElemen
   const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
   const wall = (p) => Math.max(...p) - Math.min(...p) > 25 || Math.min(...p) < 170;
   const x0 = Math.round(${WIN[0]} * W), x1 = Math.round(${WIN[2]} * W), y0 = Math.round(${WIN[1]} * H), y1 = Math.round(${WIN[3]} * H);
-  let cols = 0, hard = 0, hardWall = 0, sil = 0, white = 0;
+  let cols = 0, hard = 0, hardWall = 0, sil = 0, white = 0, ovWhite = 0;
   for (let x = x0; x < x1; x++) {
     let top = -1; for (let y = y0; y < y1; y++) if (wall(px(x, y))) { top = y; break; }
     if (top < 0) continue;
@@ -53,12 +59,13 @@ const count = () => evJson(`JSON.stringify((() => { const c = document.getElemen
     cols++;
     for (let y = top; y < yb + 3; y++) { const p = px(x, y); if (Math.min(...p) > ${WHITE_MIN} && Math.max(...p) - Math.min(...p) <= ${WHITE_SAT}) white++; }
     const ob = px(x, yb + 3), wb = px(x, yb - 3);
+    if (Math.min(...ob) > ${WHITE_MIN} && Math.max(...ob) - Math.min(...ob) <= ${WHITE_SAT}) ovWhite++;
     if (dist(px(x, yb - 1), ob) > 0.8 * dist(wb, ob)) hard++;
     if (wall(px(x, yb - 1))) hardWall++;
     const bg = px(x, top - 3), wl = px(x, top + 2);
     if (far(px(x, top - 1), bg) <= ${HARD_TOL} && dist(px(x, top), bg) > 0.8 * dist(wl, bg)) sil++;
   }
-  return { W, H, dpr: Math.round(W / c.clientWidth), of: x1 - x0, cols, hard, hardWall, sil, white };
+  return { W, H, dpr: Math.round(W / c.clientWidth), of: x1 - x0, cols, hard, hardWall, sil, white, ovWhite };
 })())`);
 let renderer = null;
 for (const [name, plain] of [['tiles', false], ['plain', true]]) {
@@ -66,8 +73,9 @@ for (const [name, plain] of [['tiles', false], ['plain', true]]) {
   if (renderer === null) info.renderer = renderer = String(await ev(`(() => { const g = window.GLR && GLR.gl, e = g && g.getExtension('WEBGL_debug_renderer_info'); return e ? String(g.getParameter(e.UNMASKED_RENDERER_WEBGL) || '') : ''; })()`));
   const r = await count();
   info[name] = r;
-  if (!/llvmpipe/.test(renderer) || !(r.dpr === 1 || r.dpr === 2)) { noCheck.push(`${name}: not judged (${renderer || 'renderer unknown'}, dpr ${r.dpr})`); continue; }
+  if (!plain && (!/llvmpipe/.test(renderer) || !(r.dpr === 1 || r.dpr === 2))) { noCheck.push(`${name}: not judged (${renderer || 'renderer unknown'}, dpr ${r.dpr})`); continue; }
   if (!ok(`control (${name}, dpr ${r.dpr}): the rim is found in at least ${COLS_MIN * 100} % of the window's ${r.of} columns`, r.cols >= COLS_MIN * r.of, r)) continue;
+  if (plain && r.ovWhite > 0) { noCheck.push(`plain: white pixels not judged: the overflow region is white in ${r.ovWhite} columns (${renderer || 'renderer unknown'}, dpr ${r.dpr})`); continue; }
   if (plain) ok(`the rim against the overflow region (Plain, dpr ${r.dpr}): no white pixel between the wall and the overflow region`, r.white === 0, r);
   else ok(`the rim against the overflow region (Tiles, dpr ${r.dpr}): at most ${HARD_MAX * 100} % of its columns step from the wall's colour to the overflow colour with no mixed pixel`, r.hard <= HARD_MAX * r.cols, r);
 }
