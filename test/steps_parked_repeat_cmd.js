@@ -97,7 +97,7 @@ const COLOUR_NS = [3, 5];  // the colour rows' repeat counts (the gallery exampl
 const COLOUR_SAMPLES = 30; // covered pixels of a colour row
 // COLOUR_TOL: RGB distance between the plane's colour at a pixel and the region's colour at the member's z. Form: pixel
 // count, "less is better", max(L + 2SD, 2L). The largest distance over the 30 samples reads 5.83 at ×3 and 11 at ×5,
-// the same in 6 runs (llvmpipe, Vulkan 1.4.318, 2026-12-25, #4029; a deterministic frame, SD 0), so L = 11 and
+// the same in 10 runs (llvmpipe, Vulkan 1.4.318, 2026-12-25, #4029; a deterministic frame, SD 0), so L = 11 and
 // 2L = 22. The ×5 sample at w = (−2.357, 1.5) has its first covering member at z = (0.043, −0.147), near the step's
 // pole 0, where the source plane's colour (its modulus shading) changes fastest, and the plane and the region differ
 // there in lightness alone, (−7, −6, −6). It is not on a forced cut (arg w 147.5°, 27.5° from the 120° ray) or the
