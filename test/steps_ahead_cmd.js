@@ -32,7 +32,7 @@
 //   live frame, and the glide starts on frames all exact, or plays live.
 // Every wait is on a state the page reaches (settled's only: the page is not asked to be quiet, which it is not while frames
 // are made or a glide runs).
-// A command file for a CDP daemon (test/cdp_kit README); CI runs it in the exact shard (ci/browser_shards.js).
+// A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names.
 // Prints {pass, fails, info}.
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return !!cond; };
