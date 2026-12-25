@@ -221,6 +221,12 @@ PR's head (`node ci/gate.js`, [The gate on this machine](#the-gate-on-this-machi
 wave PR; the wave merges into `main` when the gate is green, and Alexander then pushes the tag (CLAUDE.md, section 4). A GPU gate run (every chain with *force*; *machines*
 `both` for a Windows result) is by hand, when Alexander asks for one.
 
+**The release table of program-text hashes** (`ci/program_hashes.json`, #4047): the hashes of the prestart and first-glide program texts, built offline
+by `tools/prog_hashes.js`, which returning visitors' shader caches are keyed by. `test/t_program_hashes.js` fails when the table's `head` differs from the
+source; an edit that is meant to change those texts runs `node tools/prog_hashes.js --write` and commits the table. When the wave is merged, before the tag,
+`node tools/prog_hashes.js --release TAG` records the head under the release, with the rows that changed since the release before; the test
+prints when `GLChain.LIB` or the inverse program's shared text changed since the last recorded release.
+
 `ci/glsl.js --tier core|deep|all` runs one tier locally. A page whose browser uses no CPU for `CMW_GLSL_STALL_MIN`
 minutes (the GPU gate: 20) is stuck (a lost GPU, a hung driver): it fails as *stalled* then, not at the job's
 timeout. The Gate (`gate.yml`) runs on GitHub's machines only and never waits for one of ours; the GPU gate's pull
@@ -484,8 +490,14 @@ machines (`ci/perf_shard.js` without `--advisory`; GitHub's machines are never i
    BUSY, `compare_perf.py` and the shard exit **3**, "invalid: machine busy": no verdict either way; run again on a
    quiet machine.
 
-`test/t_perf_busy.js` (the wait, with a fake load source) and `test/regress/test_compare.py` (BUSY, the two clean
-passes, exit 3) test it.
+The browser suites that time a section (`standin_clock_cmd.js`, `steps_fix_cap_cmd.js`, `steps_hue_fade_cmd.js` and the
+other suites that call `quietWait`) judge it on the load the same way: `quietWait` waits for a quiet start and begins the section's
+watch, which reads the 1-minute load every second, and the suite reads `sectionLoad()` at its end: the largest load read
+since the start, so a lint run between two quiet readings makes the section loaded (#3970). The load is still the 1-minute
+average, which lags a burst of seconds; a machine's instantaneous CPU use is not read.
+
+`test/t_perf_busy.js` (the wait and the section's watch, with a fake load source and timer, and the mutant that reads the
+two ends only) and `test/regress/test_compare.py` (BUSY, the two clean passes, exit 3) test it.
 
 ### The glide-work ratchet (#2785)
 
