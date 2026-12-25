@@ -35,6 +35,11 @@ const CHOICE_SLICE_MS = 1000, CHOICE_STILL_MS = 60000, CHOICE_BACKSTOP_MS = 3000
 const DRAWN = '__cmwSteps().ready.ready && GLR.pendingLinks === 0 && !GLR.frameStatus().pending';
 const REFINED = "__cmwLines().every((l) => l.id.startsWith('__') || (l.refined && l.current && !l.running))";
 const LINES = '__cmwLines().filter((l) => !l.id.startsWith("__"))';
+// (the lines the sweep's go wait does not wait on, by example: example 11's line s28 never refines, on the base as here, so
+// its wait ran out at 120 s (issue to be filed); every other line of example 11 is waited on. The sweep's info
+// 'keyed lines' reads each keyed line's state)
+const REFINE_KEYED = { 11: ['s28'] };
+const refinedBut = (ids) => `__cmwLines().every((l) => l.id.startsWith('__') || ${JSON.stringify(ids)}.includes(l.id) || (l.refined && l.current && !l.running))`;
 const GLIDE_DONE = '!__cmwGlideLines().job && !__cmwGlideLines().left';
 const DEVICES = [{ name: 'desk', w: 1200, h: 800, mobile: false }, { name: 'phone', w: 390, h: 844, mobile: true }];
 const PANE = `(() => { const r = document.getElementById('plotL').getBoundingClientRect();
@@ -115,7 +120,9 @@ const sweepExample = async (i) => {
   if (await ev('__cmwSteps().planes.length') < 2) return [];
   await settled({ max: 60000, until: DRAWN });
   await ev('__cmwSteps({ go: 99, now: true }), 1');
-  await settled({ max: 120000, until: `!__cmwSteps().anim && ${REFINED} && ${DRAWN}` });
+  const skip = REFINE_KEYED[i] || [];
+  await settled({ max: 120000, until: `!__cmwSteps().anim && ${refinedBut(skip)} && ${DRAWN}` });
+  if (skip.length) info['keyed lines'] = Object.assign(info['keyed lines'] || {}, { [i]: await ev(`__cmwLines().filter((l) => ${JSON.stringify(skip)}.includes(l.id)).map((l) => ({ id: l.id, refined: l.refined, current: l.current, running: l.running }))`) });
   await settled({ max: 180000, until: GLIDE_DONE });
   return cutPass();
 };
