@@ -4,7 +4,7 @@
 // gauge, then the first glide; cold and warm passes, each its own fresh profile, with the viewport, the page's own timings and the WebGL
 // context's creation recorded:
 //
-//   [VW=1440 VH=900 DPR=1] [WARM=1] node tools/first_visit_prof.js [--dist DIR] [--rounds N] [--paired N --vs DIST2 [--need-renderer TEXT]] [--mark gauge|responsive] [--scope all|in] [--example N] [--clear-metal-cache] [--out FILE]
+//   [VW=1440 VH=900 DPR=1] [WARM=1] node tools/first_visit_prof.js [--dist DIR] [--rounds N] [--paired N --vs DIST2 [--need-renderer TEXT]] [--mark gauge|responsive] [--scope all|in] [--example N] [--url-hash HASH | --link-example N] [--kit] [--no-glide] [--clear-metal-cache] [--out FILE]
 //
 // VW, VH, DPR   the window's size and device pixel ratio (default 1440 x 900 at 1)
 // WARM=1        a worker makes a WebGL2 context on an OffscreenCanvas at the page's start, to see whether the browser's GPU process is up
@@ -51,6 +51,16 @@ if (!['gauge', 'responsive'].includes(MARK)) throw new Error('--mark: gauge or r
 // --need-renderer TEXT (with --vs): a pass whose renderer string does not hold TEXT ("Vulkan 1.4.318") ends the run, so no pair is timed on another driver; a pair in which a pass
 // timed out is run again in its own slot (once)
 const NEED = opt('need-renderer', '');
+// --url-hash HASH: a first visit by a link, the page's url ending in HASH (#cmw=...); --link-example N: the hash is the share link of example N
+// (__cmwExample(N), its figure encoded as Copy link encodes it), made once in the --dist build before the passes. A link's page may open in a
+// second document (a reload): its marks are counted from the navigation (start.navOffset, the final document's timeOrigin after it, is added)
+let HASH = opt('url-hash', '');
+// --kit: draw with the browser suites' renderer (test/cdp_kit/renderer.js: lavapipe where the machine has it) instead of the platform's
+const KIT = argv.includes('--kit');
+// --no-glide: each pass ends at its start's marks, with no Play after them (the paired differences read only the start)
+const NO_GLIDE = argv.includes('--no-glide');
+const LINK_EX = opt('link-example', null);
+if (HASH && !/^#/.test(HASH)) HASH = '#' + HASH;
 const CLEAR_METAL = argv.includes('--clear-metal-cache') && process.platform === 'darwin';
 const START_MS = 180000, GLIDE_MS = 600000;
 
@@ -107,13 +117,18 @@ const LINKS = 'GLR.profile().map((x) => [x.name, x.inv ? 1 : 0, x.vs + x.fs, Mat
 const longSum = (l) => ({ n: l.length, ms: l.reduce((s, x) => s + x[1], 0), max: Math.max(0, ...l.map((x) => x[1])) });
 
 async function pass(base, profile, label) {
-  const B = await launch({ cache: profile, inject: INJECT, width: +(process.env.VW || 1440), height: +(process.env.VH || 900), dpr: +(process.env.DPR || 1) });
+  const B = await launch({ cache: profile, inject: INJECT, width: +(process.env.VW || 1440), height: +(process.env.VH || 900), dpr: +(process.env.DPR || 1), kit: KIT });
   const r = { label };
   try {
     const prof = async (on) => { if (on) { await B.send('Profiler.enable'); await B.send('Profiler.setSamplingInterval', { interval: 500 }); await B.send('Profiler.start'); return null; } return selfTimes((await B.send('Profiler.stop')).profile); };
     await prof(true);
-    await B.nav(`${base}test.html?glprof&view=steps&ns=fv${Date.now()}`);
-    await B.until('typeof __cmwSteps === "function" && !!window.GLR', START_MS, 50);
+    const navAt = Date.now();
+    await B.nav(`${base}test.html?glprof&view=steps&ns=fv${Date.now()}${HASH}`);
+    // (a link: the page that opened it, its hash gone and its cmw-opened key read by its start-up; a call that a reload cuts off is asked again)
+    const up = HASH ? 'typeof __cmwSteps === "function" && !!window.GLR && !/[#&]cmw=/.test(location.hash) && !Object.keys(sessionStorage).some((k) => /^cmw-opened/.test(k))' : 'typeof __cmwSteps === "function" && !!window.GLR';
+    for (const t0 = Date.now(); !(await B.ev(up).catch(() => false)); await sleep(50)) if (Date.now() - t0 > START_MS) throw new Error(`${label}: the page did not start within ${START_MS} ms`);
+    r.navType = await B.ev("(performance.getEntriesByType('navigation')[0] || {}).type || ''");
+    const navOffset = HASH ? Math.round((await B.ev('performance.timeOrigin')) - navAt) : 0;
     if (EXAMPLE != null) {
       r.start = { exampleAt: await B.ev(`(__fv.after = performance.now(), __fv.marks = {}, __fv.parts = {}, __fv.glEx = JSON.parse(JSON.stringify(__fv.gl)), __cmwExample(${+EXAMPLE}), Math.round(__fv.after))`) };
       await B.ev(`(__cmwSteps({ scope: ${JSON.stringify(SCOPE || 'all')}, surf: 'plane', go: 0, now: true }), 1)`);
@@ -130,6 +145,7 @@ async function pass(base, profile, label) {
     // (the loop above reads the gauge itself, which the in-page poll, every 50 ms, may not have marked yet: a pass that ends there has no mark)
     if (!r.startTimedOut) await B.until('!!__fv.marks.gauge', 3000, 20).catch(() => { r.gaugeUnmarked = true; });   // (a dead poll leaves the pass without the mark, as a pass that never reached a full gauge: its pair is run again)
     r.start = {
+      navOffset,
       exampleAt: r.start ? r.start.exampleAt : null, glPic: glSum(await B.ev('__fv.glPic || {}')), glEx: glSum(await B.ev('__fv.glEx || {}')),
       dcl: await B.ev("Math.round((performance.getEntriesByType('navigation')[0] || {}).domContentLoadedEventEnd || 0)"),
       marks: await B.ev('__fv.marks'), parts: await B.ev('__fv.parts'),
@@ -150,6 +166,7 @@ async function pass(base, profile, label) {
     r.start.marks.responsive = responsiveAt(r.start.marks.gauge, lt);
     const tail = tailLong(r.start.marks.responsive, lt, tp);
     r.start.marks.tailLong = tail.ms; r.start.marks.tailCovered = tail.covered;
+    if (NO_GLIDE) { await prof(false); return r; }
     await B.ev(SC.glide('last'));
     const tg = Date.now();
     for (;;) {
@@ -173,6 +190,19 @@ async function pass(base, profile, label) {
   const { server, base } = await serve(DIST);
   const res = [];
   try {
+    if (LINK_EX != null) {
+      const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'cmw-first-visit-link-'));
+      const B = await launch({ cache: profile, width: +(process.env.VW || 1440), height: +(process.env.VH || 900), dpr: +(process.env.DPR || 1), kit: KIT });
+      try {
+        await B.nav(`${base}test.html?view=steps&ns=fvlink${Date.now()}`);
+        await B.until('typeof __cmwExample === "function" && typeof __cmwSteps === "function" && !!window.GLR', START_MS, 50);
+        await B.ev(`__cmwExample(${+LINK_EX})`);
+        await B.until('(() => { try { const q = __cmwSteps(); return q.adopted && !q.moving; } catch (e) { return false; } })()', START_MS, 100);
+        await B.ev('Params.encodeLink(__cmwP().figure).then((p) => { window.__fvLink = p; }), 1');
+        HASH = '#cmw=' + await B.until('window.__fvLink', 15000, 50);
+      } finally { await B.close(); }
+      console.log(`[first_visit] the link of example ${LINK_EX}: ${HASH.length - 5} characters: ${HASH}`);
+    }
     if (PAIRED && !VS) throw new Error('--paired N needs --vs DIST2 (--need-renderer and --mark act only with --vs)');
     if (PAIRED && VS) {
       const other = await serve(path.resolve(VS)), bases = { A: base, B: other.base };
@@ -189,9 +219,9 @@ async function pass(base, profile, label) {
               const r = await pass(bases[v], profileV, `pair ${i + 1} ${v}`);
               res.push(r);
               if (NEED && !String(r.renderer).includes(NEED)) throw new Error(`pair ${i + 1} ${v}: drawn by "${r.renderer}", not "${NEED}": the run is void`);
-              got[v] = r.startTimedOut ? null : r.start.marks[MARK];
+              got[v] = r.startTimedOut || r.start.marks[MARK] == null ? null : r.start.marks[MARK] + r.start.navOffset;
               if (i === 0 && v === 'A') console.log(`[first_visit] drawn by: ${r.renderer}${r.parallelCompile ? '' : ' (no parallel compile)'}`);
-              console.log(`[first_visit] pair ${i + 1} ${v}: first picture ${r.start.marks.firstLDrawn}, Play ready ${r.start.marks.gauge} (main thread free ${r.start.marks.responsive}, longest task in the ${r.start.marks.tailCovered} ms after it ${r.start.marks.tailLong} ms)${r.startTimedOut ? ' (timed out)' : ''}${r.lean ? ` | carried draws: lean ${r.lean.lean}, full ${r.lean.full}` : ''} | ${r.renderer}`);
+              console.log(`[first_visit] pair ${i + 1} ${v}: ${HASH ? `a link (${r.navType}; the final document ${r.start.navOffset} ms after the navigation, added to the marks taken), ` : ''}first picture ${r.start.marks.firstLDrawn}, Play ready ${r.start.marks.gauge} (main thread free ${r.start.marks.responsive}, longest task in the ${r.start.marks.tailCovered} ms after it ${r.start.marks.tailLong} ms)${r.startTimedOut ? ' (timed out)' : ''}${r.lean ? ` | carried draws: lean ${r.lean.lean}, full ${r.lean.full}` : ''} | ${r.renderer}`);
             }
             if (got.A != null && got.B != null) break;
             if (!attempt) console.log(`[first_visit] pair ${i + 1}: a pass did not reach a full gauge; the pair is run again in its slot`);
@@ -220,9 +250,10 @@ async function pass(base, profile, label) {
         res.push(r);
         const s = r.start, g = r.glide, mk = s.marks;
         console.log(`[first_visit] ${r.label}: ${r.renderer}${r.parallelCompile ? '' : ' (no parallel compile)'}`);
+        if (HASH) console.log(`  a link: ${r.navType}, the final document's start ${s.navOffset} ms after the navigation (add it to the times below)`);
         console.log(`  start: DOMContentLoaded ${s.dcl}, first picture drawn ${mk.firstLDrawn} (picture complete ${mk.pictureLDrawn}, all links landed ${mk.doneLDrawn}), gauge full ${mk.gauge}, main thread free ${mk.responsive}, longest task in the ${mk.tailCovered} ms after it ${mk.tailLong} ms${r.startTimedOut ? ' (timed out)' : ''}; parts full at ${Object.entries(s.parts).map(([k, v]) => `${k} ${v.full}`).join(', ')}`);
         console.log(`         GL ${s.gl.ms} ms (${s.gl.top.slice(0, 3).map((x) => `${x[0]} ${x[2]}`).join(', ')}), long tasks ${s.long.n} (${s.long.ms} ms, max ${s.long.max}), ${s.links.length} links`);
-        console.log(`  Play (hook-timed): motion ${g.moving}, first frame ${g.firstFrame}, first exact ${g.firstExact}${r.glideTimedOut ? ' (timed out)' : ''}, end ${g.end}; GL ${g.gl.ms} ms (${g.gl.top.slice(0, 3).map((x) => `${x[0]} ${x[2]}`).join(', ')}), long tasks ${g.long.n} (${g.long.ms} ms, max ${g.long.max}), ${g.links.length} links: ${g.links.map((l) => `${l[0]}${l[1] ? ' (inverse)' : ''} ${l[2]} B`).join(', ')}`);
+        if (g) console.log(`  Play (hook-timed): motion ${g.moving}, first frame ${g.firstFrame}, first exact ${g.firstExact}${r.glideTimedOut ? ' (timed out)' : ''}, end ${g.end}; GL ${g.gl.ms} ms (${g.gl.top.slice(0, 3).map((x) => `${x[0]} ${x[2]}`).join(', ')}), long tasks ${g.long.n} (${g.long.ms} ms, max ${g.long.max}), ${g.links.length} links: ${g.links.map((l) => `${l[0]}${l[1] ? ' (inverse)' : ''} ${l[2]} B`).join(', ')}`);
       }
     }
   } finally {

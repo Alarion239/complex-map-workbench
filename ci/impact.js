@@ -40,7 +40,7 @@ const AREAS = {
   // lists yet, so a change to the view reaches them as it reaches views-1 to -3)
   views: ['views-1', 'views-2', 'views-2b', 'views-3', 'formulas', 'misc-1', 'misc-2', 'new', 'outline-stray'],
   desktop: ['views-1', 'views-2', 'views-2b', 'views-3', 'formulas', 'misc-1', 'misc-2', 'new', 'outline-stray', 'ux165-1', 'ux165-2', 'tour-audit-desktop', 'i18n-desktop'],
-  core: ['images', 'exact', 'deform', 'formulas'],
+  core: ['images', 'exact-1', 'exact-2', 'deform', 'formulas'],
   // the layout gate (#470): a change that can move layout runs every language (#611: Russian and Italian have the longest
   // words, where text spills first); the languages' tables alone run Russian and Italian
   layout: ['layout-1', 'layout-2'],
@@ -80,7 +80,7 @@ const GL_UNIFORM = /\buniform(?:[1-4](?:i|f|ui)v?|Matrix[2-4](?:x[2-4])?fv)?\b|\
 const chipLines = (effect) => Object.assign(effect, { lines: [...(effect.lines || []), [CHIP, 'chip']] });
 const HARNESS = { harness: true };
 // (the maths rows' named suites: the exp after √z, a power's float32 underflow and overflow, the glide on the Sphere, and
-// far preimages through √'s cut; the exact shard, which the core rows select, holds the negative powers, the trigonometric
+// far preimages through √'s cut; the exact-1 and exact-2 shards, which the core rows select, hold the negative powers, the trigonometric
 // zoom paths, NEWT's warm-up and the exact look)
 const MATHS_SENTINELS = ['steps_glide_root_exp_cmd.js', 'steps_glide_pow_flat_cmd.js', 'steps_sphere_glide_cmd.js', 'steps_glide_preimage_cmd.js'];
 const MAP = [
@@ -110,7 +110,7 @@ const MAP = [
   ['src/app/19-thread-edit.js', ui('views', 'desktop', 'phone', 'layout')],                        // chain editing on the thread, a part of the steps view
   ['src/app/19-steps-arrive.js', { core: true, areas: ['views'] }],                             // the steps view's glide frames near arrival: the departure plane's no-value colour fades out
   ['src/app/19-steps-warp.js', { core: true, areas: ['views'] }],                               // the steps view's glide departure: a pace that does not depend on the zoom
-  ['src/app/19-steps-ahead.js', { core: true, areas: ['views'] }],                              // the steps view's render-ahead frames (#1339; its suite is in the exact shard)
+  ['src/app/19-steps-ahead.js', { core: true, areas: ['views'] }],                              // the steps view's render-ahead frames (#1339; its suite is in the exact-1 or exact-2 shard)
   ['src/app/19-steps-half.js', { core: true, areas: ['views'] }],                               // the steps view's glide frames' kept layers: the plots, and the half-resolution colour layer
   ['src/app/19-steps-choice.js', { core: true, areas: ['views'] }],                             // the steps view's choices made while a loaded chain waits to be adopted (#2892, #2919)
   ['src/app/19-steps-cut-hold.js', { core: true, areas: ['views'] }],                           // the steps view's page held while a cut's handle is dragged, the readout written once a frame (#1159)
@@ -151,8 +151,8 @@ const MAP = [
   // (the 2-D shaders' state, and the suite that holds a glide frame's cut free of specks against the inverse pass, named
   // here because ci/suite_reach.json gives this file as broad)
   ['src/gl/01-state-glsl-2d.js', { core: true, lines: [[GL_UNIFORM, 'glsrc']], named: ['steps_cut_specks_cmd.js'] }],
-  ['src/gl/{01-colorplot,01-sheet-key,01-state-glsl-carry,01-state-glsl-far-test,02-glsl-inverse,02-glsl-inverse-fade,02-glsl-inverse-staged,02-glsl-inverse-union,03-carry-centre,03-carry-strip,04-line-pieces,04-programs-resources,04-tex-pass,05-frames-2d-draws,06-carry-strip,06-inverse-coarse,06-inverse-lazy,06-inverse-lean,06-warm-first,07-inverse-api}.js', { core: true, lines: [[GL_UNIFORM, 'glsrc']] }],
-  ['src/gl/{03-carry-cull,03-carry-far,03-glsl-3d,03-glsl-carry,03-carry-refine,06-draws-3d,06-carry-copies,06-carry-cull,06-carry-far,06-carry-passes,06-carry-refine,06-carry-sheets,06-carry-walls,06-land-carry-hooks,06-land-gap-hooks,06-land-near,06-land-refine,06-land-stand-ins,06-land-warm}.js', { core: true, areas: ['views'], lines: [[GL_UNIFORM, 'glsrc']] }],   // the Landscape, the sphere; the carried surface's refinement, far ring and copies (and their cull), the carried sheets' far ring (and its test hooks)
+  ['src/gl/{01-colorplot,01-sheet-key,01-state-glsl-carry,01-state-glsl-far-test,02-glsl-inverse,02-glsl-inverse-fade,02-glsl-inverse-staged,02-glsl-inverse-union,03-carry-centre,03-carry-strip,04-line-pieces,04-programs-resources,04-tex-pass,05-frames-2d-draws,06-carry-strip,06-inverse-coarse,06-inverse-lazy,06-inverse-lean,06-warm-first,07-inverse-api,06-inverse-need}.js', { core: true, lines: [[GL_UNIFORM, 'glsrc']] }],
+  ['src/gl/{03-carry-cull,03-carry-far,03-glsl-3d,03-glsl-carry,03-carry-refine,06-draws-3d,06-carry-copies,06-carry-cull,06-carry-far,06-carry-passes,06-carry-refine,06-carry-sheets,06-carry-walls,06-land-carry-hooks,06-land-gap-hooks,06-land-near,06-land-refine,06-land-stand-ins,06-land-warm,06-carry-globe-mask}.js', { core: true, areas: ['views'], lines: [[GL_UNIFORM, 'glsrc']] }],   // the Landscape, the sphere; the carried surface's refinement, far ring and copies (and their cull), the carried sheets' far ring (and its test hooks)
   ['src/view.js', full('the planes\' view transform, under every area')],
   ['build.py', full('the build itself')],
   ['tools/src_parts.py', full('how build.py joins the split files')],
