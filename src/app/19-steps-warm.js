@@ -326,6 +326,9 @@
   // 16 px of targets of its own does not make; it leaves the roots the landing seeds from, those of the same frame.
   // inverseOnly: the inverse pass alone (the scope not shown: its meshes and outlines are the scope shown's) -> whether
   // the colour was drawn
+  // (a test slot: svWarmOutlinesOff leaves the outlines out of the warm-ups' frames, svRestWarmDraw's and
+  // svInvWarmNext's; set by a test hook alone, __cmwSteps({ warmOutlines: false }), and false in the app)
+  let svWarmOutlinesOff = false;
   function svRestWarmDraw(b, f, into, inverseOnly) {
     // (the plane Play lands on past the colour plane, Inside regions: drawn as the landing's frame draws it, by the
     // landing mask's warm, svWarmMaskDraw, once)
@@ -337,7 +340,7 @@
       drawn = !!f.h && svDrawInverse(paneL, f.h.list, f.h.paths, T, into, f.nt ? 1 : null, null, null, b) === 'drawn';
       if (inverseOnly) return drawn;
       if (!drawn && !(GLR.carryOver && GLR.carryOver())) drawn = svCarryRegions(paneL, map, T, b, into, null);
-      if (drawn && !SV.bare) svOutlines(paneL, map, into, false);
+      if (drawn && !SV.bare && !svWarmOutlinesOff) svOutlines(paneL, map, into, false);
     } catch (e) {
       // (the landing's own frame draws it, and makes what this one did not)
       drawn = false;
@@ -646,7 +649,7 @@
             if (drawn && !job.scope) svLayerJob(job);
             // (and the outlines over it, into the same frame, which no pane shows: the first glide frame would build
             // their pass's scratch and pipeline otherwise; the scope shown's job draws them for the scope not shown)
-            if (drawn && !SV.bare && !job.scope) { try { svOutlines(pane, svBetween(svPlanes().indexOf(job.b) - 1 + job.u).map, warmFrame, false); } catch (e) { /* the glide frame draws them */ } }
+            if (drawn && !SV.bare && !job.scope && !svWarmOutlinesOff) { try { svOutlines(pane, svBetween(svPlanes().indexOf(job.b) - 1 + job.u).map, warmFrame, false); } catch (e) { /* the glide frame draws them */ } }
             if (drawn && GLR.gpuDone) { svInvFlushing = true; GLR.gpuDone().then(() => { svInvFlushing = false; again(); }); return; }
           }
         }
@@ -795,8 +798,8 @@
   // outline under the warm draw's map, drawn as soon as that draw has run on the GPU (svWarmCarry's fence:
   // svWarmCarryMade kicks it, so a read of the GL state then waits for no build) once the lines' programs have linked
   // (it links nothing of its own, so with no KHR_parallel_shader_compile too it holds the main thread for its draw
-  // alone, unlike svWarmLazy's links), and once the gauge reads ready; else in an idle moment, as the other warm draws.
-  // Into svWarmPane's small frame. Made once GLR.gpuDone's fence has passed, once a chain (svWarmLinesSig, at
+  // alone, unlike svWarmLazy's links), and once the gauge reads ready with no SphereMesh job left; else in an idle
+  // moment, as the other warm draws. Into svWarmPane's small frame. Made once GLR.gpuDone's fence has passed, once a chain (svWarmLinesSig, at
   // svWarmLinesAt). svReady does not count it, and it waits for ready: neither holds the other back, so a press in the
   // first moment after ready may still find the outline's build running (#3932). The warm-up's jobs left at ready wait
   // for it while it is asked for the chain shown (svWarmLinesDue, svInvWarmNext). Past
@@ -809,8 +812,11 @@
   const svWarmLinesDue = () => !svWarmLinesDone() && svWarmLinesAsked === chainSig[nSteps()];
   // TEST-HOOK (dropped from the published page by build.py)
   // (test/steps_press_points_cmd.js) the step's draw throwing (__cmwSteps({ warmLinesThrow: true })), and the throws made;
-  // the draw held back svWarmLinesDelay ms past the first ready its step saw (__cmwSteps({ warmLinesDelay: ms }))
+  // the draw held back svWarmLinesDelay ms past the first ready its step saw (__cmwSteps({ warmLinesDelay: ms })); each
+  // step's record, svWarmLinesLog: [ms, ready, the lines' programs linked, the view moving, 'drew' | 'again' | 'unfinished',
+  // the ms it ended at]
   let svWarmLinesThrow = false, svWarmLinesThrown = 0, svWarmLinesDelay = 0, svWarmLinesReadyAt = null;
+  const svWarmLinesLog = [];
   // TEST-HOOK
   // (svWarmCarry's draw made for the chain shown: the outline's step in a task of its own, not in the animation frame
   // its fence settles in, where a pane's frame draws)
@@ -823,11 +829,14 @@
     svWarmLinesAsked = sig;
     // (the carried colour's warm draw first: its fence starts this step, svWarmCarryMade)
     if (svWarmSig !== sig) { svWarmLinesKick = () => svWarmLines(n, t0, true); return; }
-    const step = () => {
+    let step = () => {
       // (once the gauge reads ready: its build on the GPU just before ready held ready back by 0.1-1.2 s on lavapipe;
       // looked at again every SV_WARM_RETRY_MS meanwhile, not counted as tries, as svWarmLazy's wait. Into a frame of
-      // SV_WARM_NR_PX a side, svWarmPane: a pipeline is keyed by its state, not the target's size)
-      if (!svReady(null, true).ready) { setTimeout(() => svWarmLines(n, t0), SV_WARM_RETRY_MS); return true; }
+      // SV_WARM_NR_PX a side, svWarmPane: a pipeline is keyed by its state, not the target's size. Nor while the
+      // SphereMesh pump has a job, sm.running or sm.jobs, waited for the same way: a linking stand-in's mesh and its pane
+      // pass yield to idle callbacks between slices, and the build would hold the pane's frames and the pump's slices
+      // behind them, the stand-in's pass after a zoom by over a second on lavapipe)
+      if (!svReady(null, true).ready || sm.running || sm.jobs.size) { setTimeout(() => svWarmLines(n, t0), SV_WARM_RETRY_MS); return true; }
       // TEST-HOOK (dropped from the published page by build.py)
       if (svWarmLinesReadyAt == null) svWarmLinesReadyAt = performance.now();
       if (performance.now() - svWarmLinesReadyAt < svWarmLinesDelay) { setTimeout(() => svWarmLines(n, t0), SV_WARM_RETRY_MS); return true; }
@@ -853,6 +862,14 @@
       if (GLR.gpuDone) GLR.gpuDone().then(made, made); else made();
       return true;
     };
+    // TEST-HOOK (dropped from the published page by build.py)
+    const step0 = step;
+    step = () => {
+      const e = [Math.floor(performance.now()), svReady(null, true).ready, !!GLR.linked(['tfLine', 'lineC'], svWarmMap()), svMoving()], r = step0();
+      svWarmLinesLog.push([...e, r !== true ? 'unfinished' : svWarmLinesFlushing === sig || svWarmLinesSig === sig ? 'drew' : 'again', Math.ceil(performance.now())]);
+      return r;
+    };
+    // TEST-HOOK
     if (kicked && step() === true) return;
     svWarmWhenIdle(svWarmLines, n, t0, step);
   }
@@ -860,12 +877,12 @@
   const svPlotSt = (pane, m, more) => Object.assign({ map: m, view: pane.view, dpr: pane.dpr, style: S.dc, sectors: S.sectors || 12,
     grid: dcGridStep(), plane: TH.planeRGB, ink: TH.inkRGB, dark: TH.dark, cauchy: null, alpha: 1, exact: true }, more);
   // The colour plots of the planes a glide from the rest plane draws (the plane and the two next to it, those coloured),
-  // drawn once in the states a glide draws them in and the plane at rest does not (GLR.warmColorPlot: into one pixel of the
-  // GL canvas, which no pane shows until a frame copies it), in an idle moment as svWarmCarry's: a renderer that builds a
-  // pipeline at its first draw in a state builds it then, not in the glide's first frame, whose copy would wait for it
-  // (#3531). Not while the view moves, nor while a program links: the links ready waits for go first, as the one idle
-  // queue of #3065 has them. Made once GLR.gpuDone's fence has passed; once a chain, place, colour plane, look and pane
-  // (svWarmPlotsSig)
+  // drawn once in the state a glide draws them in, which the plane at rest draws its own plot in only Everywhere
+  // (GLR.warmColorPlot: into one pixel of the GL canvas, which no pane shows until a frame copies it), in an idle moment as
+  // svWarmCarry's: a renderer that builds a pipeline at its first draw in a state builds it then, not in the glide's first
+  // frame, whose copy would wait for it (#3531). Not while the view moves, nor while a program links: the links ready waits
+  // for go first, as the one idle queue of #3065 has them. Made once GLR.gpuDone's fence has passed; once a chain, place,
+  // colour plane, look and pane (svWarmPlotsSig)
   let svWarmPlotsSig = null;
   const svWarmPlotsKey = () => JSON.stringify([chainSig[nSteps()], SV.g.x, svT(), S.dc, S.sectors, dcGridStep(), TH.dark,
     paneL ? [paneL.pw, paneL.ph, paneL.dpr] : 0]);
