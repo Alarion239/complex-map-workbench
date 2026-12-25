@@ -1393,7 +1393,7 @@ float invLeaf(Lf L, out bool cov) {
       vec2 sh = (1.0 - L.lvl) * lgi, dz = sh.x * dX + sh.y * dY;
       z += dz; pv += dz; plam += sh.x * pdLX + sh.y * pdLY;
     }
-    IX_FADE_LEAF(D + ixDSx, tz, z, zf, dX, dY)
+    IX_FADE_LEAF(D + ixDSx, tz, z, zf, dX, dY, cv)
     ixAdmit(D, tz, cv, ga, cx_abs(dX) + cx_abs(dY), z, zf, dX, dY, L, pv, pq, pk, pg, phl, plam, pdLX, pdLY);
   }
   IX_RECORD(L, D, cov)
