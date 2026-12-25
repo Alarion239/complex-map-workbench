@@ -65,6 +65,19 @@ const showExample = async (i) => {
   return true;
 };
 const open15 = async (partzoom) => { await plainPage(partzoom); await showExample(15); };
+// (the sweep's example i: the glide polylines kept so far dropped first, so that the pass's entries read are example
+// i's alone. An example of one plane has no glide, and its frame is never ready: no entries. The pass's entries, or
+// false: no such example)
+const sweepExample = async (i) => {
+  await ev('__cmwGlideLines({ drop: true }), 1');
+  if (!await ev(`(() => { try { return __cmwExample(${i}) === true; } catch (e) { return false; } })()`)) return false;
+  if (await ev('__cmwSteps().planes.length') < 2) return [];
+  await settled({ max: 60000, until: DRAWN });
+  await ev('__cmwSteps({ go: 99, now: true }), 1');
+  await settled({ max: 120000, until: `!__cmwSteps().anim && ${REFINED} && ${DRAWN}` });
+  await settled({ max: 180000, until: GLIDE_DONE });
+  return cutPass();
+};
 for (const d of DEVICES) {
   await view(d.w, d.h, false, d.mobile);
   const ms = { t0: Date.now() }, lap = (k) => { ms[k] = Date.now() - ms.t0; };
@@ -135,8 +148,8 @@ for (const d of DEVICES) {
   await plainPage(false);
   const counts = [];
   for (let i = 0; i < EXAMPLE_MAX; i++) {
-    if (!await showExample(i)) break;
-    const g = await cutPass();
+    const g = await sweepExample(i);
+    if (!g) break;
     counts.push({ example: i, judged: g.length, splits: splitsOf(g) });
   }
   info['shipped examples, splits'] = counts;
