@@ -2838,7 +2838,7 @@ int ixRepClosed(vec2 w, float px, out float dz) {
 }
 `;
   };
-  // the op's cells: (n, own (1: the op's map is its step's own, InvOps.opRept), -, -), then P and Q high-first, two coefficients to a cell, then the head's P and Q the same
+  // the op's cells: (n, own (1: the op's map is its step's own, InvOps.opRept), sg (its cut sign, InvOps.reptCutSign), -), then P and Q high-first, two coefficients to a cell, then the head's P and Q the same
   // way (the op's own P and Q where it has no head). _eval: Horner's p(z), p'(z); _node(v, dv, l): the certified roots
   // of P - v Q at level l, the head's at level 0 (InvOps.reptNode: reptSolve's closed form and polish, reptCert's
   // certificate), false when it fails; _dudv(z, l): 1 / R'(z) for level l's map; _out: the prune (Inverse.enumerate's,
@@ -2900,8 +2900,8 @@ bool ${P}_node(vec2 v, float dv, int l) {
     vec2 ps = p / (s * s), qs = q / (s * s * s);
     vec2 h = -0.5 * qs, sq = csqrtp(cmul(h, h) + cmul(cmul(ps, ps), ps) / 27.0);
     vec2 A1 = h + sq, A2 = h - sq, A = cx_abs(A1) >= cx_abs(A2) ? A1 : A2;
-    float am = cx_abs(A), th = carg(A) / 3.0;
-    vec2 c0 = (am > 0.0 ? exp2(log2(am) / 3.0) : 0.0) * vec2(cos(th), sin(th));
+    float am = cx_abs(A), sg = ${U(0)}.z, th = carg(sg * A) / 3.0;
+    vec2 c0 = sg * (am > 0.0 ? exp2(log2(am) / 3.0) : 0.0) * vec2(cos(th), sin(th));
     z0 = ${P}_cardT(c0, ps) * s - b3;
     z1 = ${P}_cardT(cmul(c0, vec2(-0.5, ${R(Math.sqrt(3) / 2)})), ps) * s - b3;
     z2 = ${P}_cardT(cmul(c0, vec2(-0.5, ${R(-Math.sqrt(3) / 2)})), ps) * s - b3;
@@ -3121,7 +3121,7 @@ bool ${P}_out(vec2 v, float dv, int r, float js) {
       }
       case 'QUAD': case 'RAT2': case 'REV': case 'BLEND': GLSLRoots.closedValues(o, put, c); break;
       case 'REPT': {
-        put(c, p.n, p.own ? 1 : 0, 0, 0);
+        put(c, p.n, p.own ? 1 : 0, p.sg, 0);
         const hd = p.head || p;
         for (const [at, A, B] of [[c + 1, p.P, p.Q], [c + 5, hd.P, hd.Q]]) {
           for (let i = 0; i < 4; i += 2) { put(at + i / 2, A[i].re, A[i].im, A[i + 1].re, A[i + 1].im); put(at + 2 + i / 2, B[i].re, B[i].im, B[i + 1].re, B[i + 1].im); }
