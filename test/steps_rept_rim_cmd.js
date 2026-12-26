@@ -27,7 +27,9 @@ const TANGENT = { c: [0, 0.95], r: 0.05 }, SQUARE = { kind: 'rect', a: [-2, -2],
 const ready = () => settled({ max: SETTLE_LONG, until: 'typeof __cmwExample === "function" && typeof __cmwSteps === "function" && !!window.GLR' });
 const { PARKED_DRAWN, parkInside } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'parked_kit.js'), 'utf8'))({ ev, settled, exampleNames });
 await view(VIEW_W, VIEW_H, false, false);
-const HATCH_SAID = "(document.getElementById('overlayLSay') || { textContent: '' }).textContent === " + JSON.stringify(HATCHED);   // the pane has said it (a frame after the hatch's draw)
+// (the note is the description's first part, the plane's cuts after it: hatchSaid(said) reads whether the description says it)
+const hatchSaid = (said) => (said || '').startsWith(HATCHED);
+const HATCH_SAID = "(document.getElementById('overlayLSay') || { textContent: '' }).textContent.startsWith(" + JSON.stringify(HATCHED) + ')';   // the pane has said it (a frame after the hatch's draw)
 const open = async (name, step, shape) => {
   const ns = 'rim' + Date.now();
   const steps = [Object.assign({ on: true, repeat: { n: COPIES, len: 1 } }, step)];
@@ -50,7 +52,7 @@ const look = () => ev(`(() => {
   const say = document.getElementById('overlayLSay'), cv = document.getElementById('overlayL');
   return { share: h / (d.length / 4), perimeterShare: 2 * (c.width + c.height) / (c.width * c.height), note: __cmwNoteBox('L'), tip: led && led.getAttribute('data-tip'), led: led && led.className, said: say ? say.textContent : null, described: cv ? cv.getAttribute('aria-describedby') : null, paths: __cmwPaths() };
 })()`);
-const quiet = (a) => !a.note && !/\berr\b/.test(a.led || '') && a.tip !== HATCHED && a.said !== HATCHED;
+const quiet = (a) => !a.note && !/\berr\b/.test(a.led || '') && a.tip !== HATCHED && !hatchSaid(a.said);
 
 // the tangent disc: the ring drawn, nothing said
 {
@@ -79,6 +81,6 @@ const quiet = (a) => !a.note && !/\berr\b/.test(a.led || '') && a.tip !== HATCHE
   info.starved = a;
   await ev('__cmwRept({ nodes: 0 }); 1');
   ok(`${name}: the hatch is an area (at least ${AREA_MIN_SHARE * 100} % of the plane)`, a.share >= AREA_MIN_SHARE, a.share);
-  ok(`${name}: a note on the pane, the LED red with the sentence as its tip, and the sentence as the pane's description`, !!a.note && /\berr\b/.test(a.led || '') && a.tip === HATCHED && a.said === HATCHED && a.described === 'overlayLSay', { note: a.note, led: a.led, tip: a.tip, said: a.said, described: a.described });
+  ok(`${name}: a note on the pane, the LED red with the sentence as its tip, and the sentence as the pane's description`, !!a.note && /\berr\b/.test(a.led || '') && a.tip === HATCHED && hatchSaid(a.said) && a.described === 'overlayLSay', { note: a.note, led: a.led, tip: a.tip, said: a.said, described: a.described });
 }
 return { pass: fails.length === 0, fails, info };
