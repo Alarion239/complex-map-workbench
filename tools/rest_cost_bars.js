@@ -5,14 +5,15 @@
 // result file (.ci/browser/steps_rest_reach_cmd.js.json, kept before the next run clears it) or from a log holding its
 // REST-COST line (ci/browser_suites.js's logLine). A run counts when the suite judged it (costJudge.judged: llvmpipe,
 // the load under the guard) and its rounds ran on, off, off, on; each other run is listed with why, and left out.
-// Every round of the runs that count is pooled, none dropped; SD is the sample SD of those rounds.
-// - the median row, CONTRIBUTING's "median of exactly n" (n the suite's COST_ROUNDS): the rounds' median
-//   + 3 x 1.2533 x SD / sqrt n, rounded up to 0.01;
-// - the tail row, its "ratio of two scenes in the same run", on the largest: the largest round + 2 SD, rounded up to 0.01.
+// A run has its own level, so the rows are derived as ratios judged once a run (the bars reviewer's ruling 8092687744):
+// - the median row: the largest of the runs' medians (each the median of its rounds) + 2 x the sample SD of those
+//   medians, rounded up to 0.01;
+// - the tail row, judged on the largest round: every round of the runs that count pooled, none dropped; the largest
+//   round + 2 x the sample SD of those rounds, rounded up to 0.01.
 // Each is printed against the suite's bar (COST_MED, COST_TAIL); one above it is a raise. The halfway check: a rest layer
-// slower by SLOWER (--slower, a fraction) reads its row's statistic (the median, the largest) times 1 + SLOWER, and a
-// bar sits halfway when it is at most the statistic times 1 + SLOWER / 2; a tail bar that does not is a regression
-// ceiling.
+// slower by SLOWER (--slower, a fraction) reads its row's statistic (the largest run median, the largest round) times
+// 1 + SLOWER, and a bar sits halfway when it is at most the statistic times 1 + SLOWER / 2; a bar that does not is a
+// regression ceiling.
 //   node tools/rest_cost_bars.js [--slower 0.10] FILE...
 // Exit 0 with at least MIN_RUNS runs that count, 2 with fewer (the numbers still print).
 const fs = require('fs');
@@ -40,7 +41,8 @@ const ceil2 = (x) => Math.ceil(x * 100 - 1e-9) / 100;
 const median = (v) => { const s = v.slice().sort((a, b) => a - b), m = s.length; return m % 2 ? s[(m - 1) / 2] : (s[m / 2 - 1] + s[m / 2]) / 2; };
 const sd = (v) => { const m = v.reduce((a, b) => a + b, 0) / v.length; return Math.sqrt(v.reduce((a, b) => a + (b - m) ** 2, 0) / (v.length - 1)); };
 
-// (runs, the suite's constants, slower -> { counted, left: [why], rounds, med, sd, max, bars: { med, tail }, halfway })
+// (runs, the suite's constants, slower -> { counted, left: [why], rounds, runMeds, medMax, medSd, sd, max, bars: { med, tail },
+// halfway })
 function derive(runs, k, slower = 0.10) {
   const abba = Array.from({ length: 2 * k.slices }, (_, i) => (i % 4 === 0 || i % 4 === 3 ? 'on' : 'off')).join();
   const counted = [], left = [];
@@ -52,10 +54,11 @@ function derive(runs, k, slower = 0.10) {
   });
   const v = counted.flatMap((x) => x.rounds.map((y) => y.r));
   if (v.length < 2) return { counted: counted.length, left, rounds: v.length };
-  const med = median(v), s = sd(v), max = Math.max(...v);
-  const bars = { med: ceil2(med + 3 * 1.2533 * s / Math.sqrt(k.rounds)), tail: ceil2(max + 2 * s) };
-  const halfway = { med: bars.med <= med * (1 + slower / 2) + 1e-9, tail: bars.tail <= max * (1 + slower / 2) + 1e-9 };
-  return { counted: counted.length, left, rounds: v.length, med: +med.toFixed(4), sd: +s.toFixed(4), max, bars, halfway };
+  const runMeds = counted.map((x) => +median(x.rounds.map((y) => y.r)).toFixed(4));
+  const medMax = Math.max(...runMeds), medSd = runMeds.length > 1 ? sd(runMeds) : 0, s = sd(v), max = Math.max(...v);
+  const bars = { med: ceil2(medMax + 2 * medSd), tail: ceil2(max + 2 * s) };
+  const halfway = { med: bars.med <= medMax * (1 + slower / 2) + 1e-9, tail: bars.tail <= max * (1 + slower / 2) + 1e-9 };
+  return { counted: counted.length, left, rounds: v.length, runMeds, medMax, medSd: +medSd.toFixed(4), sd: +s.toFixed(4), max, bars, halfway };
 }
 
 if (require.main === module) {
@@ -66,8 +69,9 @@ if (require.main === module) {
   for (const l of d.left) console.log(l);
   console.log(`runs counted ${d.counted} of ${runs.length}, rounds ${d.rounds}`);
   if (d.bars) {
-    console.log(`rounds: median ${d.med}, SD ${d.sd}, largest ${d.max}`);
-    console.log(`median row: ${d.med} + 3 x 1.2533 x ${d.sd} / sqrt ${k.rounds} -> ${d.bars.med} (COST_MED ${k.med}${d.bars.med > k.med ? ': a raise' : ''}); halfway to +${slower * 100}%: ${d.halfway.med ? 'yes' : 'no'}`);
+    console.log(`per-run medians: ${d.runMeds.join(', ')}; largest ${d.medMax}, SD ${d.medSd}`);
+    console.log(`median row: ${d.medMax} + 2 x ${d.medSd} -> ${d.bars.med} (COST_MED ${k.med}${d.bars.med > k.med ? ': a raise' : ''}); halfway to +${slower * 100}%: ${d.halfway.med ? 'yes' : 'no: a regression ceiling'}`);
+    console.log(`rounds: SD ${d.sd}, largest ${d.max}`);
     console.log(`tail row: ${d.max} + 2 x ${d.sd} -> ${d.bars.tail} (COST_TAIL ${k.tail}${d.bars.tail > k.tail ? ': a raise' : ''}); halfway to +${slower * 100}%: ${d.halfway.tail ? 'yes' : 'no: a regression ceiling'}`);
   }
   process.exit(d.counted >= MIN_RUNS ? 0 : 2);

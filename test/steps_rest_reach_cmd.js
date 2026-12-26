@@ -26,16 +26,17 @@
 //   their readings. COST_ROUNDS rounds, each timing the two sides in COST_SLICES slices a side of COST_N / COST_SLICES
 //   redraws, in the order on, off, off, on (ABBA: restStaged true, false, false, true), a switch and settled() between
 //   slices, so that a drift of the machine's speed over a round falls on both sides alike; a round's ratio is the least
-//   redraw at rest of its on slices over the least of its off slices. Rows: the rounds' median at most COST_MED (CONTRIBUTING's
-//   "median of exactly n", n COST_ROUNDS), and the largest round at most COST_TAIL (its "ratio of two scenes in the same
-//   run", judged on the largest), so that one slow round cannot hide behind the median. The bars' derivation from the
+//   redraw at rest of its on slices over the least of its off slices. Rows: the rounds' median at most COST_MED, and the
+//   largest round at most COST_TAIL (judged on the largest), so that one slow round cannot hide behind the median; both
+//   regression ceilings (beside the constants). The bars' derivation from the
 //   rounds of at least 6 quiet runs is tools/rest_cost_bars.js's (beside the constants). The order row, on every
 //   renderer and load: each round's slices drew the layers on, off, off, on, read from the page after each slice
 //   (restLayer.path), which info.cost lists per round with the round's ratio. costJudge's own rows check that each bound
 //   goes red alone;
 // - work, ∛z then exp and ∛z then sin at dpr 1: a redraw at rest (one frame, after a change of scale) makes exactly
 //   WORK's draws of the inverse pass (GLR.drawInverse) and of drawPreimage (GLR.drawPreimage), with the layer the inverse
-//   pass's and under restStaged false;
+//   pass's and under restStaged false; and its GL work as ci/glide_ratchet.js counts it (draws, full-screen draws,
+//   megapixels, uniform calls), the inverse pass's layer's at most WORK_MORE's more than drawPreimage's (beside it);
 // - cold landings on ∛z then exp's plane 1, a page opened there (its saved place) and a jump there from plane 0 before
 //   any job ran: no main-thread task (PerformanceObserver's long tasks, buffered from the page's start) of LONG_MS or more
 //   falls between the layer's warm draw and its fence (restLayer.warm: its start, own time and time to the fence: a frame
@@ -57,7 +58,8 @@
 // the layer drawn cold in the live frame (no warm-up first): the cold landings' single switch (n 0). Red with the plane's
 // job at rest not drawing the layer: the jump once warm (n 1). Red with COST_MED under the rounds' median: the median
 // row; with COST_TAIL under the largest round and COST_MED left: the tail row alone. Red with the slices in a fixed order
-// (CMW_RR_ORDER=fixed: on, on, off, off): the order row. Red without the crossfade (the
+// (CMW_RR_ORDER=fixed: on, on, off, off): the order row. Red with one full-screen pass more in the staged rest frame
+// (CMW_RR_WORK=extra): the full-screen work rows. Red without the crossfade (the
 // switch in one frame): the two fade rows. Red with the fade left running over a later frame at rest: the mid-fade rows
 // (the pane left on the frame before the new view).
 // Each page is opened in the steps view (carry_kit's openSteps: test.html?view=steps).
@@ -70,10 +72,15 @@ const { DRAWN, openSteps } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'c
 const { grab, compare } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
 const MARGIN = 3, BAND = 4, INK_OUT = 4, INK_IN = 20, LONG_MS = 300, OUT_TOL = 24, WAIT = 120000, SW_STEP_MAX = 0.5, SW_GRID = 4, MIDFADE_OFF = 0.005;
 // The cost rows (the header's cost): COST_N redraws a side in each of COST_ROUNDS rounds, in COST_SLICES slices a side.
-// COST_MED and COST_TAIL hold from 18 rounds of one side after the other (lavapipe, locally: mean 1.004, SD 0.060,
-// largest 1.088; COST_TAIL the largest plus 2 SD, rounded up), not yet from the interleaved rounds; their forms (the header's)
-// on at least 6 quiet runs' info.cost give them: node tools/rest_cost_bars.js <the runs' results or logs> (#4093).
-const COST_N = 10, COST_SLICES = 2, COST_ROUNDS = 8, COST_MED = 1.10, COST_TAIL = 1.21;
+// Their bars come from 9 gate-runner runs on three runners (A-P1P12, B-P3P8, D-P4) at bf6ae0a18, 72 rounds, as ratios
+// judged once a run (node tools/rest_cost_bars.js <the runs' results or logs>; the bars reviewer's ruling,
+// https://github.com/Alarion239/complex-map-workbench/pull/4157#issuecomment-8092687744):
+// - COST_MED: the largest of the runs' medians, 1.11 (1.1095), + 2 x the SD of the 9 medians, 0.039, rounded up: 1.19;
+// - COST_TAIL: the largest round, 1.187, + 2 x the SD of the 72 rounds, 0.064, rounded up: 1.32, an attributed raise from
+//   1.21 (the bar was set on 18 local rounds; this is the gate runners' spread).
+// Each is a regression ceiling: it fails the halfway check against a rest layer 10% slower (1.19 > 1.1095 x 1.05,
+// 1.32 > 1.187 x 1.05), so it catches a gross regression only; the work rows (WORK_MORE) catch a costlier layer.
+const COST_N = 10, COST_SLICES = 2, COST_ROUNDS = 8, COST_MED = 1.19, COST_TAIL = 1.32;
 // (slice i of a round is on, restStaged true, when i mod 4 is 0 or 3: on, off, off, on, ...)
 const ABBA = (i) => i % 4 === 0 || i % 4 === 3;
 // (the order the rounds run: ABBA; CMW_RR_ORDER=fixed, set by hand to check the order row, runs a side's slices
@@ -143,14 +150,54 @@ const COUNT = `(() => {
 // (scene -> { staged, preimage }: one rest frame's [inverse pass draws, drawPreimage draws]; the regions' mask is one
 // drawPreimage of either, the layer one drawPreimage or two draws of the inverse pass, its band's mask and its band)
 const WORK = { '∛z then exp': { staged: [3, 1], preimage: [1, 2] }, '∛z then sin': { staged: [3, 1], preimage: [1, 2] } };
-// one redraw at rest's draws, once the jobs at rest are done (no warm draw among them): [inverse pass, drawPreimage, the
-// rest frames drawn]
-const work = async (sc) => {
+// The work rows: one redraw at rest's GL work, counted as ci/glide_ratchet.js counts a glide frame's, by
+// tools/glide_kit.js's WORK (installed before the page's scripts, as the app keeps its own references to the GL calls
+// it makes, in a page of the scene opened for these rows alone, so the cost rounds run without its wrappers), summed
+// over the redraw's frames: draws, full-screen draws (full), the megapixels the draws' viewports cover (mpx) and
+// uniform calls (uni). The staged rest frame's excess over drawPreimage's (restStaged false), per scene, is at most
+// WORK_MORE's: a ratchet at the counts measured on llvmpipe (Vulkan 1.4.318; the staged frame 8 draws, 7 of them
+// full-screen, 3.7132 Mpx, 49 uniform calls; drawPreimage's 7, 7, 3.6803, 14), exact on every run (the work is counted, not
+// timed), lowered when the staged layer does less; it catches a rest layer made costlier that the cost rows, regression
+// ceilings, cannot (#4093; the bars reviewer's ruling:
+// https://github.com/Alarion239/complex-map-workbench/pull/4157#issuecomment-8092687744).
+const GL_WORK = process.mainModule.require(path.join(DIR, '..', '..', 'tools', 'glide_kit.js')).WORK;
+const WORK_KEYS = ['draws', 'full', 'mpx', 'uni'];
+const WORK_MORE = { '∛z then exp': { draws: 1, full: 0, mpx: 0.0329, uni: 35 }, '∛z then sin': { draws: 1, full: 0, mpx: 0.0329, uni: 35 } };
+// (in the page: WORK recording every animation frame from now; and its frames' sums, recording ended)
+const GW_START = '__gw.start(() => true)';
+const GW_STOP = `(() => { const s = { draws: 0, full: 0, px: 0, uni: 0 }; for (const x of __gw.stop()) for (const k in s) s[k] += x[k]; return { draws: s.draws, full: s.full, mpx: +(s.px / 1e6).toFixed(4), uni: s.uni }; })()`;
+// (CMW_RR_WORK=extra, set by hand to check the work rows: the staged rest frame draws one full-screen pass more, a draw
+// over the whole drawing buffer with colour writes off after its first inverse-pass draw, window.__rrSide 'on' marking
+// the staged side's redraw)
+const EXTRA = process.env.CMW_RR_WORK === 'extra' ? `(() => {
+  if (window.__rrExtra) return 1;
+  window.__rrExtra = 1;
+  const di = GLR.drawInverse;
+  GLR.drawInverse = function (...a) {
+    const r = di.apply(this, a);
+    if (window.__rrSide === 'on' && !window.__rrExtraDone) {
+      window.__rrExtraDone = 1;
+      const g = GLR.gl, v = g.getParameter(g.VIEWPORT), m = g.getParameter(g.COLOR_WRITEMASK);
+      g.viewport(0, 0, g.drawingBufferWidth, g.drawingBufferHeight); g.colorMask(false, false, false, false);
+      g.drawArrays(g.TRIANGLES, 0, 3);
+      g.colorMask(...m); g.viewport(v[0], v[1], v[2], v[3]);
+    }
+    return r;
+  };
+  return 1;
+})()` : '1';
+// one redraw at rest's work, once the jobs at rest are done (no warm draw among it), on: the side (restStaged) ->
+// [inverse pass draws, drawPreimage draws, the rest frames drawn, the GL work (GW_STOP's)]
+const work = async (sc, on) => {
   await settled({ max: 300000, until: `__cmwSteps().invWarm && ${DRAWN}` });
   await ev(COUNT);
+  await ev(EXTRA);
+  await ev(`window.__rrSide = '${on ? 'on' : 'off'}'; window.__rrExtraDone = 0; 1`);
+  await ev(GW_START);
   const n = await redraw(sc);
+  const gl = await ev(GW_STOP);
   const w = await ev('window.__rrWork');
-  return [w.inv, w.pre, n];
+  return [w.inv, w.pre, n, gl];
 };
 // (in the page: the long tasks since the page began (buffered), { d: duration, t: start } each)
 const LONG = `(() => { window.__rrLongT = []; try { if (window.__rrObs) window.__rrObs.disconnect(); window.__rrObs = new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__rrLongT.push({ d: Math.round(e.duration), t: Math.round(e.startTime) }); }); window.__rrObs.observe({ type: 'longtask', buffered: true }); } catch (e) { window.__rrLongT = null; } return 1; })()`;
@@ -312,16 +359,6 @@ for (const dpr of [1, 3]) {
     const t = info[`${at}: at rest`] = await truth('r', sc);
     ok(`${at}: at rest, no band ink more than ${MARGIN} px past the reach`, t.out > 100 && t.outInk <= INK_OUT, t);
     ok(`${at}: at rest, the band's outer ring within the reach is inked`, t.ringInk >= INK_IN, t);
-    if (dpr === 1 && WORK[sc[0]]) {
-      // work: a redraw's draws, the layer the inverse pass's and drawPreimage's
-      const on = await work(sc);
-      await ev(`__cmwSteps({ restStaged: false }); 1`);
-      const off = await work(sc);
-      await ev(`__cmwSteps({ restStaged: true }); 1`);
-      await settled({ max: WAIT, until: `${STAGED} && ${DRAWN}` });
-      const want = WORK[sc[0]], got = info[`${at}: work`] = { staged: on, preimage: off };
-      ok(`${at}: a redraw at rest (one frame) makes ${want.staged[0]} inverse-pass draws and ${want.staged[1]} drawPreimage draws (${want.preimage[0]} and ${want.preimage[1]} under restStaged false)`, on[2] === 1 && off[2] === 1 && on.slice(0, 2).join() === want.staged.join() && off.slice(0, 2).join() === want.preimage.join(), { got, want });
-    }
     if (dpr === 1 && sc === SCENES[0]) {
       // cost: the rest frame's redraw against drawPreimage's
       await ev(TIMER);
@@ -351,6 +388,23 @@ for (const dpr of [1, 3]) {
         ok(medRow, j.medOk, { j, rounds });
         ok(tailRow, j.tailOk, { j, rounds });
       }
+    }
+    if (dpr === 1 && WORK[sc[0]]) {
+      // work: a redraw's draws and GL work, the layer the inverse pass's and drawPreimage's, in the scene opened again
+      // with WORK installed before its scripts, at rest on plane 1
+      const gw = await send('Page.addScriptToEvaluateOnNewDocument', { source: GL_WORK });
+      await open(sc, 'in');
+      await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: gw.identifier });
+      await place(1, true);
+      const on = await work(sc, true);
+      await ev(`__cmwSteps({ restStaged: false }); 1`);
+      const off = await work(sc, false);
+      await ev(`__cmwSteps({ restStaged: true }); 1`);
+      await settled({ max: WAIT, until: `${STAGED} && ${DRAWN}` });
+      const want = WORK[sc[0]], got = info[`${at}: work`] = { staged: on, preimage: off };
+      ok(`${at}: a redraw at rest (one frame) makes ${want.staged[0]} inverse-pass draws and ${want.staged[1]} drawPreimage draws (${want.preimage[0]} and ${want.preimage[1]} under restStaged false)`, on[2] === 1 && off[2] === 1 && on.slice(0, 2).join() === want.staged.join() && off.slice(0, 2).join() === want.preimage.join(), { got, want });
+      const more = info[`${at}: work more`] = Object.fromEntries(WORK_KEYS.map((k) => [k, +(on[3][k] - off[3][k]).toFixed(4)])), bar = WORK_MORE[sc[0]];
+      for (const k of WORK_KEYS) ok(`${at}: a redraw at rest by the inverse pass's layer does at most ${bar[k]} ${k} more than drawPreimage's`, on[2] === 1 && off[2] === 1 && Number.isFinite(more[k]) && more[k] <= bar[k], { more, bar, staged: on[3], preimage: off[3] });
     }
   }
   // guards: drawPreimage's layer where the rest frame keeps it
