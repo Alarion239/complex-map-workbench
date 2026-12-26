@@ -34,14 +34,16 @@ const SHARE_STEP = 0.12, SHARE_END = 0.25;
 // is a flash. The worst frame is 3. Without the pop, #4135, the total is 35.)
 const FLASH = { 'play 90': [282, 41], 'play 22.5': [36, 3], 'arrow 90': [2063, 307], 'arrow 22.5': [312, 66] };
 const FLASH_X025_IN = 58, FLASH_X025_OUT = 254;
-// pixels: the arrival on plane 2 by the arrow back, 22539 on llvmpipe (base 2d2868914: 22470, 69 or 0.3 % fewer), from
-// the start front's switch edges, anti-aliased (#3936): the last moving frame (share 0.984) differs from base's in 768
-// pixels, all inside base's 3x3 colour range (mixed edge values; 618 of them on a hard edge at base); against the rest
-// frame 101 pixels newly differ and 32 no longer do. `edge` in the row's info is the share of the arrival's pixels
+// pixels: the arrival on plane 2 by the arrow back, 22549 on llvmpipe, 6 runs (base 2d2868914: 22470, 79 or 0.4 %
+// fewer), from two causes. (1) The start front's switch edges, anti-aliased (#3936): 69 px. The last moving frame (share
+// 0.984) differs from base's in 768 pixels, all inside base's 3x3 colour range (mixed edge values; 618 of them on a hard
+// edge at base); against the rest frame 101 pixels newly differ and 32 no longer do. (2) The jump guard
+// (steps_key_fade_dots): 10 px where the pair's two preimages swap tie order inside a quad, drawn as the front instead
+// of taking up to a quarter of the runner-up's colour, the leak that drew the dots. `edge` in the row's info is the share of the arrival's pixels
 // (0.0114) within their own 3x3 rest-frame range and `out` the count beyond it: recorded, not a row, because which
 // pixels are newly changed is known only against base's frame, and the arrival's other pixels change by whole regions,
 // not by an edge step.
-const ARRIVE_MAX = 22539;
+const ARRIVE_MAX = 22549;
 const PARK_X = 2.5;
 const HALT_U = 0.02;               // (the arrow's u at tau 0.17, its share about 0.2: the ease reaches tau 0.25 at u 0.0625)
 const WAIT = 120000;               // ms

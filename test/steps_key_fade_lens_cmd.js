@@ -42,8 +42,9 @@ const BYTE_U = [0.2778, 0.2963, 0.3148, 0.5, 0.999];
 // against plane w₂ at rest, and each frame k/54's edges)
 const FIRST_MAX = 20202, EDGE_TODAY = [645, 651, 623, 722, 1626, 1262, 822, 576, 486, 444, 410, 369, 410], CUT_R = 3;
 // (the bars: max(2L, L + 2SD) of the readings, a deterministic frame's, 2L: 6 runs of the blended front (4 at f1bbe918,
-// 2 at its merge with 2d2868914) on llvmpipe, Vulkan 1.4.318, 25 Dec, read 3 / 17 / 6 / 7 / 55 / 36 / 6 / 25 / 16 / 12
-// / 5 each, and 75 / 80 / 64 / 47 at k 4-7 in the disc, of which 74 / 79 / 64 / 45 are steps where one side's start
+// 2 at its merge with 2d2868914) on llvmpipe, Vulkan 1.4.318, read 3 / 17 / 6 / 7 / 55 / 36 / 6 / 25 / 16 / 12 / 5 each;
+// with the jump guard (steps_key_fade_dots) the frame reads 3 / 17 / 6 / 7 / 59 / 46 / 8 / 25 / 16 / 14 / 5 (3 runs),
+// within those bars; and 75 / 80 / 64 / 47 at k 4-7 in the disc, of which 74 / 79 / 64 / 45 are steps where one side's start
 // front is none of the other side's covering candidates (Inverse.enumerate's leaves), #4101's drop; f4754564a, the
 // front's switch drawn unblended, read 315 / 337 / 343 / 275 / 959 / 921 / 511 / 374 / 285 / 171 / 30 / 10 / 1. At k 12
 // and 13, start share 3 % and under, the frame's steps are f4754564a's (10 and 1): no bar there sits halfway to it, so
