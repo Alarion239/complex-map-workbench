@@ -60,6 +60,9 @@ const SUITES = {
   // (the linking stand-in's fill at the device pixel ratio 1 and at 2, the kit's CMW_DPR: its hue rows' bars are per ratio,
   // and the phone's far leaves show at 2 alone)
   'steps_standin_bare_cmd.js': { runs: [{ label: 'dpr1' }, { label: 'dpr2', env: { CMW_DPR: '2' } }] },
+  // (the rest frame's cost rounds in the log: each round's ratio and its slices' sides, and the judge with its loads, the
+  // input of tools/rest_cost_bars.js, #4093)
+  'steps_rest_reach_cmd.js': { logLine: (o) => 'REST-COST ' + JSON.stringify({ judge: o.info.costJudge, rounds: (o.info.cost || []).map((x) => ({ r: x.r, sides: x.sides })) }) },
   // (the start front's blend at the first frames of a fading glide, #3936: the eyes reviewer's dots, counted at dpr 1
   // and 2)
   'steps_key_fade_dots_cmd.js': { runs: [{ label: 'dpr1' }, { label: 'dpr2', env: { CMW_DPR: '2' } }] },
@@ -191,6 +194,7 @@ const TIMING = {
   'steps_glide_closed_cmd.js': [t(/^timing: /)],
   'steps_glide_warm_cmd.js': [t(/waits at most/)],
   'steps_press_points_cmd.js': [t(/^timing: /)],
+  'steps_press_scope_warm_cmd.js': [t(/^timing: /)],
   'steps_sphere_copies_mask_cmd.js': [t(/^timing: first visit/)],
   'sound_cmd.js': [t(/^frames: Hear F keeps the hover sweep/), t(/^tracker cost:/)],
   'seasong_cmd.js': [t(/60 fps while it plays \(p95 under 20 ms\)$/)],
