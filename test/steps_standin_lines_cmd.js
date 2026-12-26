@@ -8,6 +8,11 @@
 //   which a chord's bound does not limit). A ratchet (#3908, only lowered, to 0 with it): in the stand-in frame at the
 //   pass's end, the most pixels more than OFF levels off the linked frame in any WIN x WIN px window, outside BORDER px
 //   of the pane's edges, at most LINES_MAX;
+// - the lines' offset at the pass's end, against the dense reference (#3908): in each triangle of the finer mesh kept
+//   after its pass (SphereMesh's chords, __cmwSmChords with lines) whose leaf lies in the pane and that a line of the
+//   style crosses (Contours: ln |z| and arg z in sectors; Grid: Re z and Im z in grid steps), at 28 points a triangle,
+//   the offset of that line where the draw puts it from its true place, device px: the value's error over its
+//   gradient. At most LINE_DEV_MAX;
 // - the switch between the pass's interim publication (t2, 2 CSS px) and its last (t1): every line pixel of the t1
 //   frame (luminance under LINE_Y) lies within SWITCH_MAX px of a line pixel of the t2 frame (searched to SEARCH px;
 //   a ratchet, only lowered, at most 2 CSS px), so the second publication moves the lines no farther.
@@ -33,6 +38,10 @@ const LINES_MAX = { modulus: { 1.5: 278, 2: 270 }, grid: { 1.5: 272, 2: null } }
 const SWITCH_MAX = { modulus: { 1.5: 2, 2: 1.42 }, grid: { 1.5: 1.42, 2: null } };
 // (T1_HASH: the t1 frame's hash (HASH) on llvmpipe, as 610ef55d1 and ff137c098 draw it, the pass to 1 CSS px with one
 // publication: the interim publication leaves the last one's frame byte for byte as it was)
+// (LINE_DEV_MAX by case, device px: the largest offset over 6 runs of #3908's head, the same in each, rounded up to
+// 0.01; the pass bounds it at its leaves' edge midpoints at half a CSS px, 02-gpu-regions.js's SM_LINK_PANE_LINE_DEV.
+// Base 10f93fb86, whose pass bounds the chords alone: 1.90, 1.86, 1.97 and 1.96)
+const LINE_DEV_MAX = { modulus: { 1.5: 1.00, 2: 0.97 }, grid: { 1.5: 1.27, 2: 1.07 } };
 const T1_HASH = { modulus: { 1.5: 3061376786, 2: 541865588 }, grid: { 1.5: 1462144234, 2: 1935555918 } };
 let DRAWN_BY;
 const drawn = `(() => { const g = __cmwPaneStatus('L'); return !!g && !g.pending && !g.compiling; })()`;
@@ -114,7 +123,7 @@ for (const [dc, zf] of CASES) {
     { alpha: 1, shapes: [], steps: [P5, CAYLEY], srcView: { cx: 0, cy: 0, s: 90 }, homAll: true }, { lang: 'en' });
   await settled({ max: 60000, until: `typeof __cmwSteps === 'function' && !!document.querySelector('#svStrip .sv-plane')` });
   await adopted();
-  await ev(`__cmwSet('alpha', 1), __cmwSet('paths', false), __cmwSet('dc', '${dc}'),
+  await ev(`typeof __cmwSmKeep === 'function' && __cmwSmKeep(true), __cmwSet('alpha', 1), __cmwSet('paths', false), __cmwSet('dc', '${dc}'),
     __cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true, bare: true }), 1`);
   await settled({});
   await ev('__cmwSteps({ T: 0 }), 1'); await settled({});
@@ -136,6 +145,10 @@ for (const [dc, zf] of CASES) {
   R.meshed = (await settled({ max: 180000, until: MESHED, only: true })).ok;
   await settled({ max: 10000, until: '!!window.__lines.seen.t1 && window.__lines.seen.t1.k === 3', only: true });
   R.seen = await ev('(window.__lines.on = false, window.__lines.seen)');
+  R.pass = await ev(`${MESHES}.filter((e) => e.key.includes('|link+|')).map((e) => ({ slot: e.slot.split('|')[0], pane: e.pane && `
+    + `{ mid: e.pane.mid, midWork: e.pane.midWork, work: e.pane.work, late: e.pane.late, cut: e.pane.cut }, `
+    + `midMs: e.midMs, settleMs: e.settleMs }))`);
+  R.dev = await ev(`typeof __cmwSmChords === 'function' ? __cmwSmChords('^__sv(All|Ring)\\|', true) : []`);
   await ev('(GLR.holdLinks(false), 1)');
   await settled({ max: 180000, until: `${drawn} && GLR.pendingLinks === 0 && !__cmwSteps().moving` }); await sleep(2000); await settled({});
   R.size = await ev(KEEP_LINKED);
@@ -160,6 +173,10 @@ for (const [dc, zf] of CASES) {
     ok(`${name}: at most ${lb} px in a ${WIN} px window of the stand-in at the pass's end are more than ${OFF} levels off `
       + `the linked frame: its lines' corners, a ratchet (#3908) (dpr ${dpr})`, !!R.t1 && R.t1.worst <= lb, R.t1);
   }
+  const lm = LINE_DEV_MAX[dc][zf], lv = (R.dev || []).map((x) => x.chords && x.chords.lines);
+  ok(`${name}: after the pane pass no line of the style lies farther than ${lm} device px from its true place, its value's `
+    + `error over its gradient sampled at 28 points a triangle against the map (#3908) (dpr ${dpr})`,
+  lv.length > 0 && lv.every((x) => !!x && x.n > 0 && Number.isFinite(x.max) && x.max <= lm), R.dev);
   if (sb != null) {
     ok(`${name}: every line pixel of the pass's last frame lies within ${sb} px of one of its interim frame's (t2), a ratchet (dpr ${dpr})`,
       !!R.switch && R.switch.n > 0 && R.switch.most <= sb, R.switch);

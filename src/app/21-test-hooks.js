@@ -99,9 +99,13 @@
     return !!smKeep;
   };
   // the chords of the kept finer mesh drawn now for each slot matching re (SphereMesh's chords: crossed and other, n and
-  // max, device px); a slot whose kept mesh is not its published one reads null
-  window.__cmwSmChords = (re) => [...(smKeep || new Map()).entries()].filter(([slot]) => new RegExp(re).test(slot))
-    .map(([slot, x]) => ({ slot, key: x.key, chords: sm.entries.has(x.key) ? x.mesh.chords() : null }));
+  // max, device px; with lines, the lines' offsets of the page's style, Contours or Grid, as the colour plane is z's own);
+  // a slot whose kept mesh is not its published one reads null
+  window.__cmwSmChords = (re, lines) => {
+    const ln = lines && (S.dc === 'modulus' || S.dc === 'grid') ? { style: S.dc, sectors: S.sectors || 12, grid: dcGridStep() } : null;
+    return [...(smKeep || new Map()).entries()].filter(([slot]) => new RegExp(re).test(slot))
+      .map(([slot, x]) => ({ slot, key: x.key, chords: sm.entries.has(x.key) ? x.mesh.chords(ln) : null }));
+  };
   window.__cmwSmReset = () => { for (const e of [...sm.entries.values()]) smDrop(e); for (const j of [...sm.jobs.values()]) smCancel(j); sm.want.clear(); Object.assign(sm.stats, { built: 0, ms: 0, slices: 0, maxSlice: 0, cancelled: 0, partial: 0, idle: 0 }); requestRender('L', 'R'); return true; };
   // (issue #4134) plane b's frame at rest drawn by the inverse pass alone into a frame no pane shows, as the steps view's
   // warm job draws it (svRestWarmDraw), from a timer: outside any pane's frame. Its answer lands in __cmwRestWarmDrew:

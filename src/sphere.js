@@ -1644,11 +1644,18 @@ const SphereMesh = (() => {
     // draw interpolates them (polar, z or 1/z by pub.cart; z itself for patId 4), its image by F against the triangle's
     // own (device px). crossed: the leaves a boundary crosses (tieLeaf); other: the rest. n and the largest (max) of
     // each; its evaluations count in no budget. Read on a mesh kept from dispose (the app's __cmwSmKeep)
+    // lines (optional, {style: 'modulus' | 'grid', sectors, grid}: the colour plane's lines, z's own): out.lines, n of
+    // those triangles that a line of a family crosses (Re or Im of g = log z / q, q = tau / sectors, or of z / grid, through
+    // an integer among the points' values, arg continued from the first point) and the largest offset (max, device px)
+    // of such a family's lines at the points: the value's error over its gradient, |Re or Im of h (F(s) - p)| / |h|,
+    // h = g' / F' (F' by a difference)
     const CH_N = 6;
-    chordStats = () => {
+    chordStats = (lines) => {
       const D = pubCache;
       if (!D || !flat || !D.pos || !pane || !pubLeaf || !TA) return null;
       const n0 = nEval, out = { crossed: { n: 0, max: 0 }, other: { n: 0, max: 0 } }, kind = new Map(), B = [0, 0, 0, 0];
+      const lg = !!lines && lines.style !== 'grid', lq = lines ? (lg ? TAU / lines.sectors : lines.grid) : 1;
+      if (lines) out.lines = { n: 0, max: 0 };
       const ox = D.origin[0], oy = D.origin[1], sc = view.s, sg = TAU / 16;
       for (let k = 0; k < D.n; k++) {
         const t = pubLeaf[k];
@@ -1659,8 +1666,8 @@ const SphereMesh = (() => {
         }
         const o = kind.get(t);
         if (!o) continue;
-        const c = D.cart[k] & 3, a = D.attr, p = D.pos;
-        let dev = 0;
+        const c = D.cart[k] & 3, a = D.attr, p = D.pos, V = [[Infinity, -Infinity], [Infinity, -Infinity]];
+        let dev = 0, off0 = 0, off1 = 0, a0 = null;
         for (let i = 0; i <= CH_N; i++) {
           for (let j = 0; i + j <= CH_N; j++) {
             const l = [i / CH_N, j / CH_N, (CH_N - i - j) / CH_N];
@@ -1675,10 +1682,25 @@ const SphereMesh = (() => {
             else { const r = Math.exp(x * sg); z = C(r * Math.cos(y * sg), r * Math.sin(y * sg)); }
             const w = Fz(z);
             if (isFiniteW(w)) dev = Math.max(dev, Math.hypot(w.re - wx, w.im - wy) * sc);
+            if (!lines || !isFiniteW(w)) continue;
+            const e = 1e-7 * Math.max(1e-3, Math.hypot(z.re, z.im)), w1 = Fz(C(z.re + e, z.im));
+            if (!isFiniteW(w1)) continue;
+            // (1 / h = F' / g' up to scale: z F' for Contours, F' for Grid)
+            const fr = (w1.re - w.re) / e, fi = (w1.im - w.im) / e, gr = lg ? z.re : 1, gi = lg ? z.im : 0;
+            const dr = gr * fr - gi * fi, di = gr * fi + gi * fr, dq = dr * dr + di * di, hr = dr / dq, hi = -di / dq;
+            const Dr = w.re - wx, Di = w.im - wy, hh = Math.hypot(hr, hi) / sc;
+            if (!(hh > 0 && hh < Infinity)) continue;
+            off0 = Math.max(off0, Math.abs(hr * Dr - hi * Di) / hh); off1 = Math.max(off1, Math.abs(hi * Dr + hr * Di) / hh);
+            const v0 = lg ? Math.log(Math.hypot(z.re, z.im)) / lq : z.re / lq, v1 = lg ? Math.atan2(z.im, z.re) / lq : z.im / lq;
+            if (a0 == null) a0 = v1;
+            const v = [v0, lg ? v1 + Math.round((a0 - v1) * lq / TAU) * TAU / lq : v1];
+            for (let f = 0; f < 2; f++) { V[f][0] = Math.min(V[f][0], v[f]); V[f][1] = Math.max(V[f][1], v[f]); }
           }
         }
         o.n++;
         if (dev > o.max) o.max = dev;
+        const x0 = Math.floor(V[0][0]) < Math.floor(V[0][1]), x1 = Math.floor(V[1][0]) < Math.floor(V[1][1]);
+        if (lines && (x0 || x1)) { out.lines.n++; out.lines.max = Math.max(out.lines.max, x0 ? off0 : 0, x1 ? off1 : 0); }
       }
       nEval = n0;
       return out;
@@ -1711,7 +1733,7 @@ const SphereMesh = (() => {
       // accessors for the tests (12.3)
       V: () => ({ ZX, ZY, UX, UY, PX, PY, PZ, WX, WY, WS, PRI, LV }), T: () => ({ TA, TB, TC, TCH, TST, TD, nt }),
       Fz, zOf3, cartOf, polarOf, leafTris, view, left,
-      chords: () => (chordStats ? chordStats() : null),
+      chords: (lines) => (chordStats ? chordStats(lines) : null),
     };
   }
   // the app's budgets (8.4, deterministic): map evaluations and nodes per screen mesh, and the guard (app.js reads
