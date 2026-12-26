@@ -15,6 +15,7 @@
 // --scenes     the scenes below, comma-separated (default poly,rat,def,pull,land,defin,rat12,rat16)
 // --reps N     measured glide pairs per scene, plane 0 -> last -> 0 (default 3), after one warm pair
 // --dpr N      the device pixel ratio (default 1; 2 for a Retina Mac's)
+// --phone      the phone's window, 390 x 844 css px, mobile (the steps_* suites' phone); else the desk's 1440 x 900
 // --sync 1     (default) each frame that drew ends with the perf suite's 1-px readPixels, so the GPU's time is the frame's gpu
 //              and the main thread's is its cpu; --sync 0 leaves the browser's own pacing (gpu reads 0)
 // --setup EXPR a page expression evaluated once the scene is open and settled, before the glides, e.g.
@@ -84,6 +85,7 @@ const { launch, sleep } = require(path.join(ROOT, 'test', 'regress', 'perf', 'cd
 const { BASE, sceneState } = require(path.join(ROOT, 'test', 'regress', 'perf', 'scenes.js'));
 const { serve } = require(path.join(ROOT, 'ci', 'lib.js'));
 const Frames = require('./glide_frames.js');
+const { SEASONG } = require(path.join(ROOT, 'src', 'seasong.js'));
 
 // (the zeta and zeta4 scenes' chain)
 const ZETA_STEPS = [{ type: 'add', params: { c: '0.3' }, on: true }, { type: 'recip', params: {}, on: true }, { type: 'exp', params: {}, on: true }, { type: 'zeta', params: {}, on: true }];
@@ -113,6 +115,9 @@ const SC = {
   // InvOps.NEWT_RAT_MAX, over steps_glide_look's disc at 270 px a unit; their glides Everywhere as rat12 and rat16)
   rat12: { shapes: [{ id: 's1', kind: 'disc', c: [0.5, 0.3], r: 0.6 }], steps: [{ type: 'custom', params: { expr: '\\frac{z^{12}+z}{z^2+2}', cut: 180 }, on: true }], srcView: { cx: 0, cy: 0, s: 270 } },
   rat16: { shapes: [{ id: 's1', kind: 'disc', c: [0.5, 0.3], r: 0.6 }], steps: [{ type: 'custom', params: { expr: '\\frac{z^{16}+z}{z^2+2}', cut: 180 }, on: true }], srcView: { cx: 0, cy: 0, s: 270 } },
+  // (#3898's scene: example 15, the Mountain King (src/seasong.js), its two laps of the circle, Inside regions as mkin;
+  // its last glide's step is a formula read as a chain, whose formula part has branch cuts)
+  mk: { shapes: [{ id: 's1', kind: 'curve', pts: SEASONG.pts, song: true }], steps: SEASONG.steps.map((st) => Object.assign({}, st, { on: true })), srcView: SEASONG.view },
   // (#4044's row: the Mountain King's chain at its example's view, its glides Everywhere as king)
   king: { shapes: [], steps: require(path.join(ROOT, 'src', 'seasong.js')).SEASONG.steps.map((st) => ({ type: st.type, params: Object.assign({}, st.params), on: true })), srcView: { cx: 0, cy: 0, s: 380 } },
   // (#4043's scenes: the polynomials z^3 - 2z + 1 and (z - 1)^2 (z + 2)(z - 3), whose glides are the closed forms' RAT3
@@ -126,7 +131,7 @@ const RUNS = {
   poly: ['poly', 'plane', 'all'], rat: ['rat', 'plane', 'all'], def: ['def', 'plane', 'all'], pull: ['pull', 'plane', 'all'],
   defin: ['def', 'plane', 'in'], land: ['def', 'land', 'all'], polyland: ['poly', 'land', 'all'],
   gamma: ['gamma', 'plane', 'all'], gammad: ['gammad', 'plane', 'in'], zeta: ['zeta', 'plane', 'all'], zeta4: ['zeta4', 'plane', 'all'], dh: ['dh', 'plane', 'all'],
-  rat12: ['rat12', 'plane', 'all'], rat16: ['rat16', 'plane', 'all'], king: ['king', 'plane', 'all'], rat3: ['rat3', 'plane', 'all'], rat4: ['rat4', 'plane', 'all'],
+  rat12: ['rat12', 'plane', 'all'], rat16: ['rat16', 'plane', 'all'], mkin: ['mk', 'plane', 'in'], king: ['king', 'plane', 'all'], rat3: ['rat3', 'plane', 'all'], rat4: ['rat4', 'plane', 'all'],
   cbexpin: ['cbexp', 'plane', 'in'], sqexpin: ['sqexp', 'plane', 'in'], cbsinin: ['cbsin', 'plane', 'in'], cbsinall: ['cbsin', 'plane', 'all'], spanland: ['span', 'land', 'all'], spanlogland: ['spanlog', 'land', 'all'],
 };
 const stateOf = (run) => { const k = RUNS[run][0]; return PERF_SCENE[k] ? sceneState(PERF_SCENE[k]) : Object.assign({}, BASE, SC[k]); };
@@ -221,9 +226,10 @@ async function main() {
   if (CORE !== 'carry' && CORE !== 'still') throw new Error(`--core ${CORE}: carry or still`);
   const OUT = opt('out', null), LABEL = opt('label', o.url ? 'url' : path.basename(path.dirname(path.resolve(o.dist || path.join(ROOT, 'dist')))));
   const { base, close } = await pageBase(o);
-  const B = await launch({ inject: COUNT + '\n' + INJECT, dpr: DPR, kit: true });
+  const PHONE = argv.includes('--phone');
+  const B = await launch({ inject: COUNT + '\n' + INJECT, dpr: DPR, kit: true, ...(PHONE ? { width: 390, height: 844, mobile: true } : {}) });
   const renderer = await B.renderer('?');
-  const out = { meta: { label: LABEL, dpr: DPR, sync: SYNC, reps: REPS, scale: SCALE, core: CORE, setup: SETUP, chrome: B.version.product, renderer, base } };
+  const out = { meta: { label: LABEL, phone: PHONE, dpr: DPR, sync: SYNC, reps: REPS, scale: SCALE, core: CORE, setup: SETUP, chrome: B.version.product, renderer, base } };
   console.error(`[glide_perf] ${B.version.product}; ${renderer}; dpr ${DPR}; sync ${SYNC ? 1 : 0}`);
   try {
     if (FRAMES) {

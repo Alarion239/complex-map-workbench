@@ -86,6 +86,12 @@ const Funcs = (() => {
   // the homotopies, natural paths and derivatives live in src/natpaths.js and src/derivs.js
   const { XN, texOf, taylorAt, polyMul, ratOf, derivAst, derivativeStep, chainDerivativeStep } = Derivs;
   const { mobHom, mobHomTex, linHom, memoAt, powHom, powaHom, twoPhaseNeg, NEG_INV, expHom, expHomTex, logHom, logHomTex, joukHom, ijoukHom, joukTex, vTex, expoTex, branchOr, ends, ZOOM, ZOOM_TEX, natData, genericZoomNat, customNat, polyNat, ratPath, ratZoomAt, ratZoomData, rationalNat, monomialOf, zerosPolesNat } = NatPaths;
+  // (a formula part with a branch cut keeps the generic zoom: false, the page's rule, the custom build's cutPart)
+  let PART_ZOOM = false;
+  // TEST-HOOK (dropped from the published page by build.py)
+  // (tests: ?partzoom keeps such a part on the zoom: steps_outline_stray's frames against the zoom's)
+  try { if (new URLSearchParams(location.search).has('partzoom')) PART_ZOOM = true; } catch (err) { /* no page: node */ }
+  // TEST-HOOK
 
   // ---- parameter helpers ----
   const cutParams = [
@@ -945,8 +951,10 @@ const Funcs = (() => {
     id: 'custom', group: $t('Polynomial & custom'), label: $t('Formula'), menuTex: 'f(z)\\ \\text{(LaTeX)}',
     params: [{ key: 'expr', label: 'f(z) =', type: 'expr', def: 'z^2+\\frac{1}{z}' }, { key: 'cut', label: $t('cut angle for log, √, powers'), type: 'angle', def: 180 }],
     hasCut: 'maybe',
-    // (ast, part: a part of a recognized formula, built from its tree by buildVals; it is never recognized again)
-    build({ expr, cut, ast: given, part }) {
+    // (ast, part: a part of a recognized formula, built from its tree by buildVals; it is never recognized again.
+    // fromPart: the step is such a part written out by "Split into steps" (its params' fromPart, build), which glides as
+    // the part glides inside the formula)
+    build({ expr, cut, ast: given, part, fromPart }) {
       const ast = given || Expr.parse(expr);
       if (Expr.hasBool(ast)) throw new Error($t('A function cannot contain comparisons'));
       const vars = Expr.usesVars(ast);
@@ -985,10 +993,16 @@ const Funcs = (() => {
       // (issues #5, #6: a series or a recurrence deforms along the straight line; its zoom path waits for its
       // GPU twin)
       try { nat = !rec && cls.dep && !P.constant && !Expr.hasSeries(ast) && !Expr.hasIter(ast) ? customNat(ast, f, cut, cls.analytic) : null; } catch (e) { nat = null; }
+      // (a formula part of a recognized chain that has a branch cut plays the straight line, not the generic zoom: the zoom
+      // would carry the part's cuts and branch points in from infinity across the plane mid-glide, where on the straight
+      // line they stay in place and open from zero width. A split step written from such a part glides as the part did.
+      // Cut-free parts and whole formulas keep the zoom. The rule's one place, #3898)
+      const cutPart = (part || fromPart) && cls.branch && !PART_ZOOM && !!nat && nat.nat.kind === 'gzoom';
+      if (cutPart) nat = null;
       const r = /** @type {any} */ ({
         ast,
         f, hom: nat ? nat.hom : linHom(f),
-        homTex: nat ? nat.homTex : (v = 'z') => ({ tex: $t('the straight-line homotopy $H_t(%{v})=(1-t)%{v}+t\\,f(%{v})$ (%{why})', { v, why: P.constant || !cls.dep ? $t('a constant has no natural path') : cls.analytic ? $t('this formula has no usable point to zoom about, so it has no natural path') : $t('this formula is not analytic, so it has no natural path') }), segment: true }),
+        homTex: nat ? nat.homTex : (v = 'z') => ({ tex: $t('the straight-line homotopy $H_t(%{v})=(1-t)%{v}+t\\,f(%{v})$ (%{why})', { v, why: cutPart ? $t('a zoom would move the branch cuts of this part of the formula') : P.constant || !cls.dep ? $t('a constant has no natural path') : cls.analytic ? $t('this formula has no usable point to zoom about, so it has no natural path') : $t('this formula is not analytic, so it has no natural path') }), segment: true }),
         nat: nat ? nat.nat : null, natData: nat ? nat.natData || null : null,
         tex: (a) => Expr.toTex(ast, a),
         props: P,
@@ -1202,7 +1216,8 @@ const Funcs = (() => {
     // (rec.ins[k]), then the catalog steps k … j−1: it reads the side of its cut the formula reads, also inside a group,
     // where the catalog steps before it may carry the other signed zero (the formula's z + 1 − 1 turns −0 into +0 where
     // the chain passes z on; its −z keeps the −0 that a catalog mul(−1) turns into +0). Every cut
-    // step's homotopy then runs into the formula's branch.
+    // step's homotopy then runs into the formula's branch. A formula part that has a branch cut runs the straight line
+    // from its start to its value (its build's cutPart), so its cuts stay in place through its part of t.
     const ins = rec.ins || [];
     const pres = built.map((b, j) => {
       const g = rec.groups.find((q) => q.from <= j && j < q.to);
@@ -1364,6 +1379,8 @@ const Funcs = (() => {
           default: v[q.key] = raw;
         }
       }
+      // (a split step written from a formula part: its glide is the part's, the custom build's cutPart)
+      if (d.id === 'custom' && step.params.fromPart) v.fromPart = true;
       const b = finish(d, v);
       return d.id === 'custom' ? withShow(b, step.params) : b;
     } catch (e) {

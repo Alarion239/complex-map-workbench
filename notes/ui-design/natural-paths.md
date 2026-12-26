@@ -99,6 +99,8 @@ plane's synchronised render 6-9 ms. Screenshots (1440 x 900, light and dark, t =
   zeros and 24 poles.
 - **Custom formulas**: any other analytic formula gets the generic zoom path about the first of 0, 1, −1, 2, … with no
   cut through it (a real map: a real centre, f′ > 0 first); the GPU inlines f at p + t(z − p); below an adaptive
-  t₀ ≥ 10⁻³ (float32 cancellation of f(x) − f(p) bounded by 10⁻⁴) the blend z + (t/t₀)(H_{t₀} − z). Only non-analytic
-  formulas and constants keep the straight line.
+  t₀ ≥ 10⁻³ (float32 cancellation of f(x) − f(p) bounded by 10⁻⁴) the blend z + (t/t₀)(H_{t₀} − z). Non-analytic
+  formulas and constants keep the straight line, and so does a formula part of a recognized chain that has a branch
+  cut (#3898): the zoom would carry its cuts and branch points in from infinity across the plane mid-glide, while on
+  the straight line they stay in place and open from zero width. Cut-free parts and whole formulas keep the zoom.
 - **Captions, all at once / in turn**: each H^{(k)}_t acts on u (all at once) and names f_k, p_k, c_k, a_k.

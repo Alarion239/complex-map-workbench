@@ -120,7 +120,7 @@ for (const [tex, want] of Object.entries(KIND)) {
 }
 
 // ---- 2, 3, 5, 6, 7 over every input and cut ----
-const stats = { inputs: 0, one: 0, many: 0, none: 0, values: 0, cutPts: 0, cutDiff: 0, unexplained: 0, homPts: 0, homBit: 0, homMax: 0, homSeam: 0 };
+const stats = { inputs: 0, one: 0, many: 0, none: 0, values: 0, cutPts: 0, cutDiff: 0, unexplained: 0, homPts: 0, homBit: 0, homMax: 0, homSeam: 0, fromPart: 0 };
 const cutDiffList = [];
 const ONE_TYPES = new Set(Object.keys(Funcs.DEFS).filter((t) => !['poly', 'rational', 'zp', 'custom', 'deriv'].includes(t)));
 for (const inp of inputs) {
@@ -140,6 +140,8 @@ for (const inp of inputs) {
     const bs = buildAll(sp.steps);
     ok(`${tag}: every step builds from its text`, bs.every((x) => x && !x.error), bs.map((x) => x && x.error).filter(Boolean));
     if (bs.some((x) => !x || x.error)) continue;
+    // (a formula step is marked fromPart, the formula part's glide (Funcs' cutPart), exactly when it has a branch cut)
+    sp.steps.forEach((s, q) => { if (s.params.fromPart) stats.fromPart++; ok(`${tag}: step ${q + 1} is marked fromPart exactly when it is a formula step with a cut`, !!s.params.fromPart === (s.type === 'custom' && !!bs[q].usesCut), s.params); });
     const fNames = namesOf(inp.tex), tNames = new Set();
     for (const s of sp.steps) {
       const d = Funcs.DEFS[s.type];
@@ -224,6 +226,19 @@ for (const tex of ['(z-a)^3', '\\frac{az+1}{z+a}', 'e^{az}', 'z^{a}', '\\sin(az)
     ok(`${tex} a=${a}: values`, PROBES.every((p) => close(b.f(p), chainF(bs)(p), 1e-9)));
   }
   A = 0.7;
+}
+// ---- 6a. the marker fromPart (#3898): a formula typed whole keeps its glide; a marked formula step with a
+// cut plays the straight line; on a cut-free formula step the marker changes nothing, bit for bit ----
+{
+  const glide = (b) => [0.1, 0.3, 0.7].flatMap((t) => BASE.slice(0, 100).map((z) => b.hom(t)(z)));
+  const sameBits = (a, b) => a.length === b.length && a.every((x, i) => Object.is(x.re, b[i].re) && Object.is(x.im, b[i].im));
+  const typed = Funcs.build(stOf('z^{z}')), marked = Funcs.build({ type: 'custom', params: { expr: 'z^{z}', cut: 180, fromPart: 1 }, on: true });
+  ok('z^z typed whole keeps the generic zoom', !!typed.nat && typed.nat.kind === 'gzoom', typed.nat);
+  ok('z^z marked fromPart plays the straight line', !marked.nat && !sameBits(glide(typed), glide(marked)), marked.nat);
+  for (const tex of ['z^{2}+\\sin z', 'z\\,e^{z}', 'z^{3}+e^{z}']) {
+    const plain = Funcs.build(stOf(tex)), mk = Funcs.build({ type: 'custom', params: { expr: tex, cut: 180, fromPart: 1 }, on: true });
+    ok(`${tex}, cut-free: marked or not, the same glide bit for bit`, !plain.usesCut && !!plain.nat && !!mk.nat && plain.nat.kind === mk.nat.kind && sameBits(glide(plain), glide(mk)), [plain.nat, mk.nat]);
+  }
 }
 // the special value: \frac{az+1}{z+a} at a = 1 is constant (det 0): the offer keeps its kind and is blocked
 A = 1; { const sp = Funcs.splitSteps(stOf('\\frac{az+1}{z+a}')); ok('a = 1: blocked, not another structure', sp.kind === 'one' && sp.blocked === true && sp.reason === 'R5', [sp.kind, sp.blocked, sp.reason]); } A = 0.7;

@@ -561,7 +561,8 @@
     // walked at 16 points): the M it gave, the farthest the image strays from the pieces drawn at that M and at OUTLINE_M
     // (device px), and, for an outline it left out (M 0), whether a point of its image is on the pane. With
     // o.outlineM.pole {rho, p: [re, im], r, n, view: {cx, cy, s}, w, h}: the same for a Möbius rho / (z − p) with a weak
-    // pole, on a circle of radius r about 0 in n segments that p lies off the middle of, on a pane w × h px at view
+    // pole, on a circle of radius r about 0 in n segments that p lies off the middle of, on a pane w × h px at view.
+    // o.outlineM 'drop': the calls since the last read dropped unchecked, their count
     const q = o && o.outlineM && o.outlineM.pole;
     if (q) {
       const P = CX.C(q.p[0], q.p[1]), F = (z) => CX.div(CX.C(q.rho, 0), CX.sub(z, P)), ps = [[]], at = Math.atan2(q.p[1], q.p[0]);
@@ -569,7 +570,7 @@
       const pane = { view: q.view, w: q.w, h: q.h, dpr: 1 };
       return outlineCheck({ F, ps, pane, M: outlineMOf(F, ps, pane) });
     }
-    if (o && o.outlineM) { const c = outlineCalls; outlineCalls = []; return c.map(outlineCheck); }
+    if (o && o.outlineM) { const c = outlineCalls; outlineCalls = []; return o.outlineM === 'drop' ? c.length : c.map(outlineCheck); }
     // o.outlineRest: the same for the left plane's outlines as its rest frame draws them (renderLeft: the plane's map,
     // OUTLINE_M pieces), per shape drawn: {id, ...}
     if (o && o.outlineRest) {
@@ -1435,7 +1436,8 @@
   // those that asked for a frame, quiet: those kept for a later one, the source not drawn when they landed);
   // keptZ: the kept starts z ([re, im]); globeError: what the globe's paths threw, or
   // null), the selection's size and whether it is this source's; ahead: how many
-  // neighbouring segments' re-traces are made ahead for the selection (none while that job runs)
+  // neighbouring segments' re-traces are made ahead for the selection (none while that job runs); slices: how many
+  // slices the choice under way has run (0 with none under way: the progress a wait on the choice reads)
   const svPathsHook = () => {
     const src = svPathsSource(), d = mfDrawn;
     let err = 0;
@@ -1453,7 +1455,21 @@
     const heads = d ? d.heads.length : 0;
     const globeHeads = mfGlobeDrawn ? mfGlobeDrawn.heads : 0, globeError = (mfGlobeDrawn && mfGlobeDrawn.error) || null;
     // (pending: the selection for the view is still to come: its job runs or its wait of 150 ms for stillness is armed)
-    return { on: pathsOn(), pending: !!(mfCache.job || mfCache.timer), src: src1, T: d ? d.T : null, heads, globeHeads, globeEpoch: mfGlobe.epoch, chosen: mfCache.chosen || 0, asked: mfCache.asked, quiet: mfCache.quiet, keptZ: mfCache.sel ? mfCache.sel.kept.map((k) => [k.sp.z.re, k.sp.z.im]) : null, globeError, err, kept, ready, ahead: mfAhead.sel === mfCache.sel && !mfAhead.job ? mfAhead.done.size : 0 };
+    return { on: pathsOn(), pending: !!(mfCache.job || mfCache.timer), src: src1, T: d ? d.T : null, heads, globeHeads, globeEpoch: mfGlobe.epoch, chosen: mfCache.chosen || 0, asked: mfCache.asked, quiet: mfCache.quiet, keptZ: mfCache.sel ? mfCache.sel.kept.map((k) => [k.sp.z.re, k.sp.z.im]) : null, globeError, err, kept, ready, ahead: mfAhead.sel === mfCache.sel && !mfAhead.job ? mfAhead.done.size : 0, slices: mfCache.job ? mfCache.job.slices : 0 };
+  };
+  // the steps view's paths chosen again now, as a job chooses them (mfSelGen, run to its end), for the source the next
+  // frame draws (svPathsSource) on the left pane at the view the kept selection was chosen in (mfCache.v0; the pane's
+  // view is put back as it was): { keptZ: the starts z ([re, im]) the choice keeps, in its order }, or null with no
+  // source, no selection, a globe, or a pane not of the selection's size
+  window.__cmwPathsChoice = () => {
+    const src = svPathsSource(), v0 = mfCache.v0;
+    if (!src || !mfCache.sel || paneL.globeSel || !v0 || v0.w !== paneL.w || v0.h !== paneL.h) return null;
+    const view = paneL.view;
+    paneL.setView(Object.assign({}, view, { cx: v0.cx, cy: v0.cy, s: v0.s }));
+    try {
+      const sel = genDrain(mfSelGen(paneL, src, paneL.view, v0.w, v0.h, null));
+      return { keptZ: sel.kept.map((k) => [k.sp.z.re, k.sp.z.im]) };
+    } finally { paneL.setView(view); }
   };
   // the steps view's paths figure without the typesetting: the paths chosen for the shown plane's step at a figure's size,
   // and how far their ends are from the planes' images of their starts (the previous plane's, and the shown one's); keepIm:
