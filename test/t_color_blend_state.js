@@ -37,7 +37,7 @@ check('plotWarm is found in the GPU layer', !!plotWarm);
 const oneBlend = /\n {2}const PLOT_ONE_BLEND = (true|false);/.exec(text);
 check('PLOT_ONE_BLEND is found in the GPU layer', !!oneBlend);
 const ONE_BLEND = !oneBlend || oneBlend[1] === 'true';
-const make = new Function('gl', 'maskA', 'const PLOT_ONE_BLEND = ' + ONE_BLEND + ', plotOneBlend = PLOT_ONE_BLEND, u4f = () => {}, dcUniforms = () => {}, empty = () => null, vpX = 0, vpY = 0, fw = 8, fh = 8;\n'
+const make = new Function('gl', 'maskA', 'const PLOT_ONE_BLEND = ' + ONE_BLEND + ', plotOneBlend = PLOT_ONE_BLEND, plotSeen = () => {}, u4f = () => {}, dcUniforms = () => {}, empty = () => null, vpX = 0, vpY = 0, fw = 8, fh = 8;\n'
   + fnText(text, 'colorPass') + `\nreturn { colorPass, plotWarm: ${plotWarm ? `(${plotWarm[1]})()` : 'null'} };`);
 const drawn = (sts, maskA = true) => {
   const s = stub(), G = make(s.gl, maskA);

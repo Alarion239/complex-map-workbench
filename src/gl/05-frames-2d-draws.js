@@ -1304,6 +1304,7 @@
     // plotOneBlend, the plain plot, whose alpha 1 (every program it is drawn with writes 1) leaves its own colour as blending off does)
     else if (st.noValue || (plotOneBlend && maskA)) gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     else gl.disable(gl.BLEND);
+    plotSeen(P, st);
     gl.bindVertexArray(empty());
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.bindVertexArray(null);
@@ -1318,6 +1319,24 @@
   const PLOT_ONE_BLEND = true;
   let plotOneBlend = PLOT_ONE_BLEND;
   const plotWarm = () => (plotOneBlend ? [{}] : [{}, { noValue: true }]);
+  // The states each colour plot program has drawn in (plotStates: a Set of plotCode's per program, colorPass's draws; a
+  // renderer that builds a pipeline per state has built those). plotCode: the state colorPass draws st in under the
+  // write mask (rgb, a), its blend as colorPass's branches choose it
+  const plotStates = new WeakMap();
+  const plotCode = (st, rgb, a) => {
+    const fade = !st.dstAlpha && st.alpha != null && st.alpha < 1, under = !st.dstAlpha && !fade && !!st.under;
+    return `${st.dstAlpha ? 'd' : fade ? 'f' : under ? 'u' : st.noValue || (plotOneBlend && a) ? 'o' : 'x'}${rgb ? 1 : 0}${a ? 1 : 0}`;
+  };
+  const plotSeen = (P, st) => { let s = plotStates.get(P); if (!s) plotStates.set(P, (s = new Set())); s.add(plotCode(st, maskRGB, maskA)); };
+  // whether warmColorPlot(st) would draw st's program in a state it has not drawn in yet: true, false when it has drawn in
+  // every one, null while that program is not linked (nothing to warm yet; no compile is started)
+  function colorPlotCold(st) {
+    if (!ok) return null;
+    const P = programLinked(colorProgName(st), st.map, st.exact);
+    if (!P) return null;
+    const s = plotStates.get(P);
+    return plotWarm().some((v) => !s || !s.has(plotCode(Object.assign({}, st, v), true, true)));
+  }
   // (the texture units warmColorPlot puts back: the LUT's 0, the Cauchy nodes' 4, the palette's 14 and those between)
   const PLOT_WARM_UNITS = 16;
   // st's colour plot drawn once in each of plotWarm's states into one pixel of the frame (the scissor), every channel

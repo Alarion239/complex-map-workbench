@@ -71,7 +71,9 @@
   //   (svWarmPlotsReady), never while the view moves or a program links (the links ready waits for go first);
   // - a press waiting behind the gate when all else is ready draws it at once, and its glide starts once the fence has
   //   passed (svGatePlots): the build waits under the gate's ring, not in the glide's first frame. The idle way waits while
-  //   a press waits (neither wait a try)
+  //   a press waits (neither wait a try).
+  // Either way only a state not drawn yet is drawn (svWarmPlotsDraw), so where the frame at rest has drawn them all there is
+  // no draw and no fence, and a press goes when ready does
   let svWarmPlotsSig = null, svWarmPlotsReady = false, svWarmPlotsFlushing = null;
   const svWarmPlotsKey = () => JSON.stringify([chainSig[nSteps()], SV.g.x, svT(), S.dc, S.sectors, dcGridStep(), TH.dark,
     paneL ? [paneL.pw, paneL.ph, paneL.dpr] : 0]);
@@ -86,15 +88,19 @@
       return svWarmPlotsDraw();
     });
   }
-  // the warm draw for the place shown, now -> true once it is drawn (made when its fence passes) or has nothing to draw;
-  // false when a plot did not draw (its program links)
+  // the warm draw for the place shown, now, of the plots whose program has a state still to draw in (GLR.colorPlotCold;
+  // with PLOT_ONE_BLEND on, the frame at rest draws the plain plot in the glide's state, so none): made at once with none
+  // to draw, else when its fence passes -> true once drawn, or with nothing to draw; false while a plot's program links
   function svWarmPlotsDraw() {
     const key = svWarmPlotsKey(), P = svPlanes(), x = Math.round(SV.g.x);
     if (svWarmPlotsFlushing === key) return true;
     if (SV.surf !== 'plane' || !paneL || !paneL.view) return false;
-    const ks = [P[x - 1], P[x], P[x + 1]].filter((k) => k !== undefined && svColoured(k));
+    const sts = [P[x - 1], P[x], P[x + 1]].filter((k) => k !== undefined && svColoured(k)).map((k) => svPlotSt(paneL, svColourMap(k)));
+    const cold = sts.map((st) => GLR.colorPlotCold(st));
+    if (cold.includes(null)) return false;
+    const ks = sts.filter((st, i) => cold[i]);
     if (ks.length) GLR.begin(paneL.pw, paneL.ph);
-    if (ks.length && !ks.map((k) => GLR.warmColorPlot(svPlotSt(paneL, svColourMap(k)))).every(Boolean)) return false;
+    if (ks.length && !ks.map((st) => GLR.warmColorPlot(st)).every(Boolean)) return false;
     // (kick: made in a task of its own, the fence's, where a press waiting on it starts at once, not at the gate's next poll)
     const made = (kick) => {
       if (svWarmPlotsFlushing === key) svWarmPlotsFlushing = null;

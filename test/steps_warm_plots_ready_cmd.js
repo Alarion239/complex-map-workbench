@@ -11,16 +11,19 @@
 // (__cmwSteps({ holdJobs: true }), from the moment the hooks are up) until the links have landed and QUIET_MS have
 // passed with none pending (or until a warm draw is made):
 // - Play pressed before ready: while the press waits (control: it still waits, and no link is pending), no warm draw is
-//   made; once the gauge is let go, the warm draw is made and its fence passes (the GLR.gpuDone that follows it) after the let-go
-//   and before the play starts; no colour plot key (colorPass's) is first drawn while the play runs; at rest where the
+//   made; once the gauge is let go, where the glide's colour plot states are not drawn yet (PLOT_ONE_BLEND off), the warm
+//   draw is made and its fence passes (the GLR.gpuDone that follows it) after the let-go and before the play starts, and
+//   where the frame at rest has drawn them (PLOT_ONE_BLEND on), no warm draw and no fence come in between (control); no
+//   colour plot key (colorPass's) is first drawn while the play runs; at rest where the
 //   play ends, the warm draw is made (__cmwSvWarmPlots().done), every call after the glide's first moved frame made with
 //   no press waiting;
-// - no press: no warm draw is made before ready; let go, the gauge reads ready with the warm draw not yet made (ready
-//   does not wait for it), and the warm draw is then made (control: the default page has a coloured plane to warm),
-//   every call after that first ready reading;
+// - no press (the default page with PLOT_ONE_BLEND off, so the warm draw has a state to draw): no warm draw is made
+//   before ready; let go, the gauge reads ready with the warm draw not yet made (ready does not wait for it), and the
+//   warm draw is then made (control: the page has a coloured plane to warm), every call after that first ready reading;
 // - Play pressed at the gauge's first ready reading, the warm draw not made yet (control; a page where the idle warm
-//   draw came first is opened again, up to TRIES times): the warm draw is made and its fence passes before the play
-//   starts, and no colour plot key is first drawn while the play runs.
+//   draw came first is opened again, up to TRIES times): as for the press before ready, the warm draw and its fence before
+//   the play starts with the switch off, neither with it on (control), and no colour plot key first drawn while the play
+//   runs.
 // The colour plot key rows read green on a build that skips the warm draw ahead of a waiting press while PLOT_ONE_BLEND is
 // on: with it on, the frame at rest already draws the plain plot in the state the glide draws it in, so the rest frame
 // holds the glide's state. With the switch off, the plain plot at rest is drawn with blending off and only the warm draw
@@ -130,8 +133,14 @@ try {
       const m = await settled({ max: 120000, only: true, until: 'window.__mv != null' });
       const g = a.glide = Object.assign({ moved: m.ok }, await ev('({ rel: Math.round(__rel), mv: Math.round(__mv), start: __startAt, fence: __wpFence.slice(), wp: __wp.slice() })'));
       ok(`${sc.name}: press before ready: let go, the press's glide moves (control)`, g.moved, g);
-      ok(`${sc.name}: press before ready: let go, the warm draw is made and its fence passes before the play starts`,
-        g.moved && g.start != null && g.wp.some((c) => c[0] >= g.rel && c[0] <= g.start) && g.fence.some((t) => t >= g.rel && t <= g.start) && g.start <= g.mv, g);
+      const gw = g.wp.filter((c) => c[0] >= g.rel && c[0] <= g.start), gf = g.fence.filter((t) => t >= g.rel && t <= g.start);
+      if (sc.off) {
+        ok(`${sc.name}: press before ready: let go, the glide's colour plot states not drawn yet, the warm draw is made and its fence passes before the play starts`,
+          g.moved && g.start != null && gw.length > 0 && gf.length > 0 && g.start <= g.mv, g);
+      } else {
+        ok(`${sc.name}: press before ready: let go, the glide's colour plot states drawn at rest, no warm draw and no fence come between the let-go and the play's start (control)`,
+          g.moved && g.start != null && gw.length === 0 && gf.length === 0, g);
+      }
       const r = await settled({ max: 180000, only: true, until: '__cmwSteps().play === null && !__cmwSteps().moving && __cmwSvWarmPlots().done' });
       const e = a.end = Object.assign({ rested: r.ok }, await ev(`({ x: __cmwSvX(), wp: __wp.slice(), keys: ${GLIDE_KEYS} })`));
       ok(`${sc.name}: press before ready: no colour plot key is first drawn while the play runs`, e.rested && plotKeys(e.keys).length === 0, plotKeys(e.keys));
@@ -163,15 +172,21 @@ try {
       if (c.pressedEarly) {
         const r = await settled({ max: 180000, only: true, until: '__startAt != null && __cmwSteps().play === null && !__cmwSteps().moving' });
         const d = c.play = Object.assign({ ended: r.ok }, await ev(`({ start: __startAt, fence: __wpFence.slice(), wp: __wp.slice(), keys: ${GLIDE_KEYS} })`));
-        ok(`${sc.name}: press at ready: the warm draw is made and its fence passes before the play starts`,
-          d.start != null && d.wp.some((x) => x[0] >= c.pr[0] && x[0] <= d.start) && d.fence.some((t) => t >= c.pr[0] && t <= d.start), d);
+        const dw = d.wp.filter((x) => x[0] >= c.pr[0] && x[0] <= d.start), df = d.fence.filter((t) => t >= c.pr[0] && t <= d.start);
+        if (sc.off) {
+          ok(`${sc.name}: press at ready: the glide's colour plot states not drawn yet, the warm draw is made and its fence passes before the play starts`,
+            d.start != null && dw.length > 0 && df.length > 0, d);
+        } else {
+          ok(`${sc.name}: press at ready: the glide's colour plot states drawn at rest, no warm draw and no fence come between the press and the play's start (control)`,
+            d.start != null && dw.length === 0 && df.length === 0, d);
+        }
         ok(`${sc.name}: press at ready: no colour plot key is first drawn while the play runs`, d.ended && plotKeys(d.keys).length === 0, plotKeys(d.keys));
       }
     }
   }
   // ---- no press
   {
-    const b = info.noPress = await open('wpn', false);
+    const b = info.noPress = await open('wpn', false, { off: true });
     ok('no press: the gauge is held and no link is pending (control)', b.quiet && b.ready === false && b.pending === 0, b);
     ok('no press: no warm draw is made before ready', b.wp.length === 0, b.wp);
     await ev(`(() => {
