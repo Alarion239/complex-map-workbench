@@ -445,7 +445,9 @@
   // one unit with nothing counted inside it, which the jobs' draws make (svInvWarmNext), with no wait for the GPU; a
   // program not drawn, with no job left to draw it, is queued again as one not linked is (svReady). The globe's glide
   // states are left out: no job draws them (the glide's frame does); so is the regions' mask's (SV_INV_MASK): its first
-  // draw is the panes' cold-program warm-up's, which its job asks for (scheduleWarm). The layers' upsample program
+  // draw is the panes' cold-program warm-up's, which its job asks for (scheduleWarm); so are the bands' (svInvBands): their
+  // first draw is the layer job's (svLayerJob), idle work after the press that the gate puts off (svInvPutOff), so a press
+  // waiting on them would wait for ever (#3751: ready waits for their links alone). The layers' upsample program
   // (GLR.upsampleCold), which a glide's arrival fade first draws (svPlotsUnderFaded's layer mix), counts with them: the
   // jobs' draws make it too, a glide's job whose frame the carried meshes draw included, and the queue's end when none did
   function svInvCount(G, M = null, peek = false) {
@@ -459,7 +461,8 @@
     if (seed) svSeedJob(steps);
     svBandJob(G);
     if (half && !peek && inv.done === inv.total && !late && !seed && !mask) svHalfJob();
-    const flat = list.filter((st) => st.viewKind !== 'globe' && st !== SV_INV_MASK);
+    const bands = new Set(svInvBands.flatMap((x) => x.sts));
+    const flat = list.filter((st) => st.viewKind !== 'globe' && st !== SV_INV_MASK && !bands.has(st));
     const draw = inv.done === inv.total && GLR.inverseCold && (GLR.inverseCold(flat) > 0 || (flat.length > 0 && GLR.upsampleCold())) ? 1 : 0;
     if (!(late || seed || mask || half || draw)) return inv;
     return { done: inv.done, total: inv.total + late + seed + (landing ? mask : 0) + half + draw, mask, half, draw };

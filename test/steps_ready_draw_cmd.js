@@ -24,6 +24,11 @@
 //   gauge that counts links alone reads ready before the jobs have drawn them (with a cold cache the links are slow
 //   enough that the first job's draw falls before the last link, and the base passes too). A bound on the main-thread
 //   tasks a press at ready meets (the glide's own pipeline variants, built at the press) is #4021's, not this suite's.
+// - R5, pull (the perf scene stages3: regions of later planes pulled back to z, whose bands' staged programs svInvList
+//   counts, #3751): once the steps view's idle job has ended with no work left (as ci/glide_ratchet.js waits), Play's
+//   glide to the last plane pressed with the gate on. The gate's wait ends within GATE_MS and the glide lands: the draw
+//   unit never waits on a program that only a job the gate puts off would draw (the bands' first draws are the layer
+//   jobs', svLayerJob), where the wait would never end.
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, noCheck, info }.
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT)
   || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
@@ -36,11 +41,15 @@ const DRAW_HOLD_MS = 4000;
 // (R2's wait: it ends when the warm-up queue has ended with ready true, and fails when the queue has made no progress for
 // STALL_MS: a cold pipeline build on llvmpipe takes about 20 s)
 const STALL_MS = 60000;
+// (R5: the longest the gate's wait may take once the idle job has ended, and the glide to the last plane after it:
+// a gate with nothing left to wait for ends at its next poll, 100 ms)
+const GATE_MS = 30000, GLIDE_MS = 120000, IDLE_MS = 600000;
+const GP = process.mainModule.require(path.join(DIR, '..', '..', 'tools', 'glide_perf.js'));
 const kit = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'wait_kit.js'), 'utf8'))({ settled, ev, sleep, fails });
-// (R4: #3724's states, by their programs' fragment source keys (length and hash) on the integration head eef8d8ce0. A
+// (R4: #3724's states, by their programs' fragment source keys (length and hash) on the integration head 32e08a7d8. A
 // change to one of those shaders moves its key, and the row then fails on the state it no longer lists: it fails closed,
 // and such a red means re-keying CROSS_3724, not a regression)
-const CROSS_3724 = ['fs84438#13f869f8', 'fs77974#f14cad5e', 'fs87740#72d71855', 'fs867#308545fe'];
+const CROSS_3724 = ['fs71698#b2c21020', 'fs65226#897181ae', 'fs75000#d866d93d', 'fs867#308545fe'];
 await view(VIEW_W, VIEW_H, false);
 const base = `http://localhost:${PORT}`;
 const up = 'typeof __cmwSteps === "function" && typeof __cmwExample === "function" && typeof GLR === "object" && GLR.ok';
@@ -163,6 +172,27 @@ const open = async (tag) => {
     linked && !!before && before.draw === 1, info.contextLoss);
   ok('R3 context loss: lost and restored with a program cold, ready reads true once the first draws are let go',
     lost.ok && back.ok && ready.ok && !!inv && !inv.draw, info.contextLoss);
+}
+// ---- R5 ----
+{
+  const [, surf, scope] = GP.RUNS.pull, ns = `svrd5${Date.now()}`;
+  await go(`${base}/gl-helpers.html`);
+  await ev(`localStorage.setItem('complex-map-workbench-v1:${ns}', ${JSON.stringify(JSON.stringify(GP.stateOf('pull')))}); 1`);
+  await go(`${base}/test.html?ns=${ns}&view=steps`);
+  await settled({ max: LOAD_MS, until: up });
+  await ev(`(__cmwSteps({ scope: '${scope}', surf: '${surf}', go: 0, now: true }), 1)`);
+  const idle = await settled({ max: IDLE_MS, only: true, panes: false,
+    until: '(() => { const i = __cmwSvIdle({ watch: true }); return !i.busy && !i.left; })()' });
+  await ev('(window.__rd5 = performance.now(), __cmwSteps({ go: __cmwSteps().planes.length - 1 }), 1)');
+  const cleared = await settled({ max: GATE_MS, only: true, panes: false, until: '!__cmwSteps().gating' });
+  const landed = cleared.ok && (await settled({ max: GLIDE_MS, only: true, panes: false,
+    until: '!__cmwSteps().moving && __cmwSvX() === __cmwSteps().planes.length - 1' })).ok;
+  const r = await ev(`(() => { const s = __cmwSteps(), p = __cmwGateParts && __cmwGateParts();
+    return { gating: s.gating, x: __cmwSvX(), inverse: p ? p.inverse : s.ready.parts.inverse, ms: Math.round(performance.now() - window.__rd5) }; })()`);
+  info.pull = { idle: idle.ok, cleared: cleared.ok, landed, ...r };
+  ok('R5 pull: control: the steps view\'s idle job ends before the press', idle.ok, info.pull);
+  ok(`R5 pull: Play pressed once the idle job has ended, the gate's wait ends within ${GATE_MS} ms and the glide lands on the last plane`,
+    cleared.ok && landed, info.pull);
 }
 const errs = (x) => (x.t === 'EXC' || x.t === 'error' || x.t === 'log-error')
   && !/Failed to load resource|CONTEXT_LOST_WEBGL|context lost/i.test(x.m || '');
