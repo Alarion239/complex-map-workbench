@@ -122,6 +122,21 @@ const LATE_LINK_MS = 2500, SWITCH_FRAMES = 40, SWITCH_MS = 60000, SWITCH_REC_MAX
 const { installLateLinks } = process.mainModule.require(path.join(DIR, '..', 'lib', 'late_links_kit.js'));
 const SWITCH_PTS = [[1.45, 0.4], [-1.5, -0.6], [0.3, -1.4], [1.4, 1.2], [-1.3, 1.3]];
 await installLateLinks(send, LATE_LINK_MS);
+// A press in the same task as the pick of the Cauchy style, the Play gate off, with links that land late: no frame is drawn between
+// the pick and the press (as when the pane holds its picture while the style's programs link). The thread is on z when the style is
+// picked, so nothing is parked on z: the glide reaches plane 1 and the thread stays there (#4177).
+{
+  await open(Object.assign({}, stateId, { dc: 'classic' }));
+  await ev('(__cmwSteps({ T: 0, gate: false }), 1)');
+  await settled({ until: '!__cmwSteps().moving && __cmwSteps().i === 0 && __cmwSteps().ready.ready && !GLR.pendingLinks', max: SWITCH_MS });
+  const pressed = JSON.parse(await ev(`(() => { let b = document.querySelector('[id="dcSeg"] [data-v="cauchy"]'); if (!b || !b.getClientRects().length) { document.querySelector('#leftFoot .opts-btn').click(); b = document.querySelector('.opts-pop [data-v="cauchy"]'); } b.click(); const s = __cmwSteps({ go: 1 }); return JSON.stringify({ dc: __cmwState().dc, x: s.x, anim: !!s.anim }); })()`));
+  const wait = await settled({ until: '!__cmwSteps().moving && __cmwSteps().ready.ready && !GLR.pendingLinks', max: SWITCH_MS });
+  const atRest = await ev('__cmwSteps().i');
+  const later = await ev('new Promise((res) => { let n = 0; const f = () => (++n < 30 ? requestAnimationFrame(f) : res(__cmwSteps().i)); requestAnimationFrame(f); })');
+  info.early = { pressed, wait, atRest, later, links: await ev('JSON.stringify(window.__lateLinks || null)') };
+  ok('early press: the style is Cauchy and a glide from z has started at the press (the controls), and the links were late', pressed.dc === 'cauchy' && pressed.x === 0 && pressed.anim && /"early":[1-9]/.test(info.early.links), info.early);
+  ok('early press: the glide reaches plane 1 and the thread stays there (not parked back on z)', wait.ok && atRest === 1 && later === 1, info.early);
+}
 const HOLD_TOL = 6, far = (p, q) => Math.max(Math.abs(p[0] - q[0]), Math.abs(p[1] - q[1]), Math.abs(p[2] - q[2]));
 // (from several previous styles: the held picture is the one the plane had, whichever style it was in)
 for (const prev of ['phase', 'classic', 'grid', 'enhanced']) {
