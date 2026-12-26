@@ -6,8 +6,8 @@
 // noise: stray wedges of a rotation partner's sheet in the frame. The scene is on the path a user reaches: the exact (inverse)
 // pass's programs held linking (GLR.holdInverse, a slow link), so the page draws the first carried frame, tessellated, with no
 // pre-mapped mesh (carryPre 0): held back and the whole plane forced forward (as steps_ring_overlap_cmd.js does), so that the
-// frame does not depend on when the idle job's meshes land. For each view, the pane's pixels there are read, then those of the
-// exact frame (the hooks and the hold let go):
+// frame does not depend on when the idle job's meshes land, and read once the carried meshes' fix-up has landed. For each view,
+// the pane's pixels there are read, then those of the exact frame (the hooks and the hold let go):
 // - control: the first frame is the carried meshes' (rest.path 'mesh'), tessellated (carryPre 0), and the exact one the inverse
 //   pass's (rest.path 'inverse');
 // - no crack (steps_ring_overlap's measure: a run of CRACK_RUN pixels or more each apart from both neighbours CRACK_REACH px away
@@ -79,12 +79,14 @@ for (const [tag, w, h, touch, s, dpr] of [['desk x4', 1200, 800, false, 360, 1],
   await settled({ only: true, max: 60000, until: `typeof __cmwSteps === 'function' && !!window.GLR && !!document.querySelector('.sv-rail')` });
   // (the frame as the stand-in path draws it first, independent of timing: the exact pass's programs held linking, the pre-mapped
   // meshes held back (they land seconds later on a slow machine) and the whole plane forced forward, parked as at rest, the hooks
-  // test/steps_ring_overlap_cmd.js uses; then to the last plane)
+  // test/steps_ring_overlap_cmd.js uses; then to the last plane, read once the carried meshes' fix-up has landed (__cmwSvFixed):
+  // the idle job's refined pieces redraw the frame at rest within about a second of its first draw, so without the wait the frame
+  // read would be the one before them or the one after them by the machine's speed (#3958))
   await ev(`(window.__pm = GLR.createPreMesh, GLR.holdInverse(true), GLR.createPreMesh = null, __cmwForceForward(['__svAll']), __cmwSteps({ restPre: 1 }), 1)`);
   await ev(`__cmwSet('alpha', 1), __cmwSet('paths', false), __cmwSet('dc', 'phase'), __cmwSteps({ scope: 'all', surf: 'plane', T: 0, gate: false, bare: true }), 1`);
   await settled({ max: 60000, panes: false, until: `!__cmwSteps().moving && ${drawn}` });
   await ev(`__cmwSteps({ go: __cmwSteps().planes.length - 1, now: true }), 1`);
-  await settled({ max: 60000, panes: false, until: `!__cmwSteps().moving && !!__cmwSteps().rest && __cmwSteps().rest.path === 'mesh' && ${drawn}` });
+  await settled({ max: 60000, panes: false, until: `!__cmwSteps().moving && !!__cmwSteps().rest && __cmwSteps().rest.path === 'mesh' && __cmwSvFixed() && ${drawn}` });
   await ev(rAF2); await settled({ max: 60000, panes: false, until: drawn });
   const c = info[tag] = await ev(CRACKS); delete c.runs;
   await grab('carried');

@@ -471,8 +471,8 @@
   }
   let resOn = 0, resBand = 0, resOrd = 0, resKeep = [0, 0], srcOn = 0;   // srcOn: the source readback's hook mode (1 while a test's api._srcRead is on: drawRegionCarry orders by the key in its target; 0 on the published page); carryResolve's pass (1, 2; 0 outside it), its band in units of the key's s, the rotation's order its last frame tested the orbit of (0: none; the tests read it: carryResolveOrd), and a glide's keep band and orbit tolerance ([0, 0]: none)
   let kposBad = false;   // the source points' float target cannot be drawn into here: the resolve ties by the band alone
-  // EXT_color_buffer_half_float: the source points' target is RG16F where RG32F cannot be drawn into. Asked for there
-  // alone, the first time (null: not yet), so a context that draws into RG32F enables no extension for it
+  // EXT_color_buffer_half_float: the source points' target is RGBA16F where RGBA32F cannot be drawn into. Asked for there
+  // alone, the first time (null: not yet), so a context that draws into RGBA32F enables no extension for it
   let halfOK = null;
   const halfOn = () => halfOK ?? (halfOK = !!gl.getExtension('EXT_color_buffer_half_float'));
   let resFrames = 0;   // the frames carryResolve drew (the tests read it: carryResolveFrames)
@@ -545,9 +545,9 @@
   }
   // pass 1 of the resolve into target T: draw() with the key alone into T.kmin (made here, a 32-bit float depth of T's size),
   // which each pixel's smallest key is left in, and with a rotation's order ord > 1 each fragment's source point, less the
-  // key window's centre, into T.kpos (made here: RG32F, or RG16F with half floats alone, whose 11 bits are then relative
-  // to the window wherever the centre is; carryProbe.kpos 'half' or 'none' takes the lesser path), which keeps the front
-  // one's; with no float target
+  // key window's centre, and its errors (PRE_KEY_RES's vKErr and |vKDz|) into T.kpos (made here: RGBA32F, or RGBA16F with
+  // half floats alone, whose 11 bits are then relative to the window wherever the centre is; carryProbe.kpos 'half' or
+  // 'none' takes the lesser path), which keeps the front one's; with no float target
   // there (kposBad), ord is dropped and the band alone ties; -> draw()'s result
   /** @param {number | { n: number, w: number, tau: number }} [ord] */
   function resMin(T, band, draw, ord = 0) {
@@ -559,7 +559,7 @@
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     }
     resBand = band;
-    const fmt = carryProbe.kpos === 'none' || kposBad ? 0 : rtOK && carryProbe.kpos !== 'half' ? gl.RG32F : halfOn() ? gl.RG16F : 0;
+    const fmt = carryProbe.kpos === 'none' || kposBad ? 0 : rtOK && carryProbe.kpos !== 'half' ? gl.RGBA32F : halfOn() ? gl.RGBA16F : 0;
     // (ord: the order, or a glide's ties { n, w, tau } (the steps view's svCarryTies), whose keep band w and
     // tolerance tau pass 2's partner test takes, Inverse.orbit's)
     const g = typeof ord === 'object' ? ord : { n: ord || 0, w: 0, tau: 0 };
@@ -591,7 +591,7 @@
       gl.activeTexture(gl.TEXTURE0 + KMIN_UNIT); gl.bindTexture(gl.TEXTURE_2D, T.dep[0]);
       gl.activeTexture(gl.TEXTURE0 + PEEL_UNIT); gl.bindTexture(gl.TEXTURE_2D, T.dep[1]);
       gl.activeTexture(gl.TEXTURE0 + KPOS_UNIT); gl.bindTexture(gl.TEXTURE_2D, null);
-      colorMask(!!resOrd, !!resOrd, false, false);
+      colorMask(!!resOrd, !!resOrd, !!resOrd, !!resOrd);
       if (resOrd) { gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); }
       resOn = 1;
       return draw();

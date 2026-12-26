@@ -63,6 +63,9 @@ const SUITES = {
   // (the rest frame's cost rounds in the log: each round's ratio and its slices' sides, and the judge with its loads, the
   // input of tools/rest_cost_bars.js, #4093)
   'steps_rest_reach_cmd.js': { logLine: (o) => 'REST-COST ' + JSON.stringify({ judge: o.info.costJudge, rounds: (o.info.cost || []).map((x) => ({ r: x.r, sides: x.sides })) }) },
+  // (the start front's blend at the first frames of a fading glide, #3936: the eyes reviewer's dots, counted at dpr 1
+  // and 2)
+  'steps_key_fade_dots_cmd.js': { runs: [{ label: 'dpr1' }, { label: 'dpr2', env: { CMW_DPR: '2' } }] },
   // (the half-resolution governor's engagement on a chain whose frames outlast its glides: rat12's at dpr 2 on lavapipe, #3966)
   'steps_half_engage_cmd.js': { runs: [{ label: 'dpr2', env: { CMW_DPR: '2' } }] },
   // (the outlines' strays at the device pixel ratio 1 and at the Mac screen's 2, the kit's CMW_DPR: the outline's splits are judged
