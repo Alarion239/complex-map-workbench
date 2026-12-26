@@ -932,9 +932,12 @@ ${inner.map((x) => '  ' + x).join('\n')}
 
   // ---- [issue #4] Γ, ψ, ζ and ζ′ in float32, after CX.lgamma, CX.digamma, CX.zeta, CX.zetaDeriv: put in front of a
   // chain's (or a region formula's) source only when it calls them, so no other program compiles them (specialLib)
+  // sin(πz) and sin(πs/2) with the real part reduced first (float32 keeps the phase). cx_pimod: π(z − n), n the integer
+  // nearest Re z (z − n is exact near n, so a small offset from a pole of Γ keeps its bits); for sine, times (−1)^n, so
+  // that its sine is sin(πz) (without, its tangent is tan(πz))
   const GAMMA_LIB = glsl`
-// sin(πz) and sin(πs/2) with the real part reduced by the period first (float32 keeps the phase)
-vec2 cx_pimod(vec2 z) { return vec2(CX_PI * (z.x - 2.0 * floor(0.5 * z.x)), CX_PI * z.y); }
+vec2 cx_pimod(vec2 z, bool sine) { float n = floor(z.x + 0.5);
+  return CX_PI * vec2(z.x - n, z.y) * (sine && fract(0.5 * n) != 0.0 ? -1.0 : 1.0); }
 vec2 cx_halfpimod(vec2 s) { return vec2(CX_HALF_PI * (s.x - 4.0 * floor(0.25 * s.x)), CX_HALF_PI * s.y); }
 // log sin w, some branch, without overflow for large |Im w|
 vec2 cx_logsin(vec2 w) {
@@ -962,7 +965,7 @@ vec2 cx_lgamma(vec2 z) {
   bool refl = z.x < 0.5;
   if (refl && z.y == 0.0 && z.x == floor(z.x)) return vec2(cx_inf(), 0.0);
   vec2 L = cx_lgamma1(refl ? vec2(1.0, 0.0) - z : z);
-  return refl ? vec2(1.1447298858494002, 0.0) - cx_logsin(cx_pimod(z)) - L : L;
+  return refl ? vec2(1.1447298858494002, 0.0) - cx_logsin(cx_pimod(z, true)) - L : L;
 }
 // Γ(z): exp(log Γ); beyond float32 the point at infinity (cx_isinf)
 vec2 cx_gamma(vec2 z) {
@@ -977,7 +980,7 @@ vec2 cx_digamma(vec2 z) {
   vec2 acc = vec2(0.0);
   if (z.x < 0.5) {
     if (z.y == 0.0 && z.x == floor(z.x)) return vec2(cx_inf());
-    acc = -CX_PI * cinv(ctan(cx_pimod(z)));
+    acc = -CX_PI * cinv(ctan(cx_pimod(z, false)));
     z = vec2(1.0, 0.0) - z;
   }
   for (int i = 0; i < max(12, uNoUnroll); i++) { if (cx_abs(z) >= 10.0) break; acc -= cinv(z); z += vec2(1.0, 0.0); }
@@ -3026,7 +3029,7 @@ int ixRepClosed(vec2 w, float px, out float dz) {
 }
 `;
   };
-  // the op's cells: (n, own (1: the op's map is its step's own, InvOps.opRept), -, -), then P and Q high-first, two coefficients to a cell, then the head's P and Q the same
+  // the op's cells: (n, own (1: the op's map is its step's own, InvOps.opRept), sg (its cut sign, InvOps.reptCutSign), -), then P and Q high-first, two coefficients to a cell, then the head's P and Q the same
   // way (the op's own P and Q where it has no head). _eval: Horner's p(z), p'(z); _node(v, dv, l): the certified roots
   // of P - v Q at level l, the head's at level 0 (InvOps.reptNode: reptSolve's closed form and polish, reptCert's
   // certificate), false when it fails; _dudv(z, l): 1 / R'(z) for level l's map; _out: the prune (Inverse.enumerate's,
@@ -3088,8 +3091,8 @@ bool ${P}_node(vec2 v, float dv, int l) {
     vec2 ps = p / (s * s), qs = q / (s * s * s);
     vec2 h = -0.5 * qs, sq = csqrtp(cmul(h, h) + cmul(cmul(ps, ps), ps) / 27.0);
     vec2 A1 = h + sq, A2 = h - sq, A = cx_abs(A1) >= cx_abs(A2) ? A1 : A2;
-    float am = cx_abs(A), th = carg(A) / 3.0;
-    vec2 c0 = (am > 0.0 ? exp2(log2(am) / 3.0) : 0.0) * vec2(cos(th), sin(th));
+    float am = cx_abs(A), sg = ${U(0)}.z, th = carg(sg * A) / 3.0;
+    vec2 c0 = sg * (am > 0.0 ? exp2(log2(am) / 3.0) : 0.0) * vec2(cos(th), sin(th));
     z0 = ${P}_cardT(c0, ps) * s - b3;
     z1 = ${P}_cardT(cmul(c0, vec2(-0.5, ${R(Math.sqrt(3) / 2)})), ps) * s - b3;
     z2 = ${P}_cardT(cmul(c0, vec2(-0.5, ${R(-Math.sqrt(3) / 2)})), ps) * s - b3;
@@ -3309,7 +3312,7 @@ bool ${P}_out(vec2 v, float dv, int r, float js) {
       }
       case 'QUAD': case 'RAT2': case 'REV': case 'BLEND': GLSLRoots.closedValues(o, put, c); break;
       case 'REPT': {
-        put(c, p.n, p.own ? 1 : 0, 0, 0);
+        put(c, p.n, p.own ? 1 : 0, p.sg, 0);
         const hd = p.head || p;
         for (const [at, A, B] of [[c + 1, p.P, p.Q], [c + 5, hd.P, hd.Q]]) {
           for (let i = 0; i < 4; i += 2) { put(at + i / 2, A[i].re, A[i].im, A[i + 1].re, A[i + 1].im); put(at + 2 + i / 2, B[i].re, B[i].im, B[i + 1].re, B[i + 1].im); }
