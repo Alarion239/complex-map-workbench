@@ -203,8 +203,9 @@ for (const [from, to, forced] of [['all', 'in', false], ['in', 'all', false], ['
 // with only the scope not shown's jobs queued (each waits for ready, svLateOk; held by lateHold from the hooks' start, and
 // let go with the change), the seed check turned off (__cmwSteps({ seedOff }): the glides drawn by the inverse pass), so
 // the inverse part counts programs no job asks for; the warm-up is queued again (svReady): ready reads true again and the
-// queue ends within AGAIN_MS (they took 2.1 s and 3.4 s on llvmpipe). held: the page at the hold (the first ready, ms
-// before it, and the jobs queued); stuck: the page when the first wait ran out
+// queue ends within AGAIN_MS (they took 2.1 s and 3.4 s on llvmpipe). Control: the hold comes before the first ready, so
+// the window it holds is not already past. held: the page at the hold (ms since the first ready, null before it, and the
+// jobs queued); stuck: the page when the first wait ran out
 const AGAIN_MS = 30000;
 {
   const ns = `ltcg${Date.now()}`;
@@ -241,6 +242,7 @@ const AGAIN_MS = 30000;
     return { ready: q.ready.ready, x: q.x, moving: q.moving, firstReady: q.firstReady > 0, jobs: q.invJobs.map((j) => [j.b, j.u, j.scope || '']), warm: q.invWarm }; })()`);
   const r1 = r0.ok ? await settled({ max: AGAIN_MS + 10000, only: true, until: '!!window.__ltr.end' }) : { ok: false };
   const k = info.requeue = Object.assign({ r0: r0.ok, r1: r1.ok, held }, stuck ? { stuck } : {}, await ev('window.__ltr'));
+  ok('Cayley, Γ on w1: the late tiers are held before the first ready (control: held.firstReady null)', held.firstReady === null, held);
   ok('Cayley, Γ on w1: the seed check turned off at rest after the first ready, only the scope not shown\'s jobs queued, and the inverse part short after it (control)',
     r0.ok && k.jobs > 0 && !!k.after && k.after.done < k.after.total, k);
   ok(`Cayley, Γ on w1: ready reads true again and the warm-up's queue ends within ${AGAIN_MS} ms`, k.back > 0 && k.warm > 0, k);
