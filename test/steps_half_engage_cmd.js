@@ -155,23 +155,43 @@ const s3m = info.mustFailScrub = await scrub({ halfArriveScrub: true });
 ok('must-fail: with the settle frame read as an arrival, the count of readings over budget or the level rises (R3 red)', s3m.overAfter > s3m.overBefore || s3m.level > s3m.levelBefore, s3m);
 
 // R4: a hidden document in the middle of a glide
-const hide = () => ev(`(() => { const S = () => __cmwSteps(), n = () => (f => f.full + f.half)(S().half.frames), f0 = n(), gen = window.__svHideGen = (window.__svHideGen || 0) + 1;
+const hide = () => ev(`(() => {
+  const S = () => __cmwSteps();
+  const n = () => (f => f.full + f.half)(S().half.frames);
+  const f0 = n();
+  const gen = window.__svHideGen = (window.__svHideGen || 0) + 1;
   // (in the page, before the glide starts: the document hidden in the animation-frame callback that first sees a moving
   // frame of the glide drawn (the glide still under way after it) with no link pending, so that the governor has read the
   // glide's grace and its next frame or its arrival is read across the hidden time. A glide whose first frame comes after
   // its time has run out (a loaded host) draws none: the document is not hidden, and the glide is tried again, hideOf)
-  const tick = () => { if (window.__svHideGen !== gen) return;
-    if (n() === f0 || !S().anim || GLR.frameStatus().pending) { if (n() === f0 || S().anim) requestAnimationFrame(tick); return; }
-    Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); document.dispatchEvent(new Event('visibilitychange'));
-    const end = performance.now() + ${HIDDEN_MS}; while (performance.now() < end) { /* a background tab draws no frame */ }
-    delete document.hidden; document.dispatchEvent(new Event('visibilitychange')); window.__svHidden = true; };
-  window.__svHidden = false; requestAnimationFrame(tick); return 1; })()`);
+  const tick = () => {
+    if (window.__svHideGen !== gen) return;
+    if (n() === f0 || !S().anim || GLR.frameStatus().pending) {
+      if (n() === f0 || S().anim) requestAnimationFrame(tick);
+      return;
+    }
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+    document.dispatchEvent(new Event('visibilitychange'));
+    const end = performance.now() + ${HIDDEN_MS};
+    while (performance.now() < end) { /* a background tab draws no frame */ }
+    delete document.hidden;
+    document.dispatchEvent(new Event('visibilitychange'));
+    window.__svHidden = true;
+  };
+  window.__svHidden = false;
+  requestAnimationFrame(tick);
+  return 1;
+})()`);
 // (scene PLANE on a fresh page with switches o, glides between planes 1 and 0, the document hidden in each, until one
 // was hidden in its motion, at most HIDE_TRIES -> that glide's record, with hidden and the glides tried)
 const hideOf = async (o) => {
   await open(PLANE, o);
   let r = null;
-  for (let i = 0; i < HIDE_TRIES && !(r && r.hidden); i++) { r = await glide(i % 2 ? 0 : 1, hide); r.hidden = await ev('window.__svHidden'); r.tries = i + 1; }
+  for (let i = 0; i < HIDE_TRIES && !(r && r.hidden); i++) {
+    r = await glide(i % 2 ? 0 : 1, hide);
+    r.hidden = await ev('window.__svHidden');
+    r.tries = i + 1;
+  }
   return r;
 };
 // (no glide hidden in its motion: a control's failure on llvmpipe under the load guard, else a noCheck naming the load)
@@ -179,13 +199,21 @@ const hiddenIn = async (r, row) => {
   if (r.hidden) return true;
   const q = await judged();
   if (q.ok) ok(`${row}: control: the document was hidden in a glide's motion, in one of ${HIDE_TRIES}`, false, r);
-  else noCheck.push(`${row}: the document was hidden in none of ${HIDE_TRIES} glides' motion (a glide whose time ran out before its first frame draws none), renderer ${q.r || '(not read)'}, 1-minute load ${q.load}, not judged`);
+  else noCheck.push(`${row}: the document was hidden in none of ${HIDE_TRIES} glides' motion `
+    + `(a glide whose time ran out before its first frame draws none), `
+    + `renderer ${q.r || '(not read)'}, 1-minute load ${q.load}, not judged`);
   return false;
 };
 const h4 = info.r4 = await hideOf(null);
-if (await hiddenIn(h4, 'R4 (in info.r4)')) ok(`R4: no reading of a glide spans a hidden document (none of ${HIDDEN_MS} ms or more)`, h4.reads.every(([ms]) => ms < HIDDEN_MS), h4.reads);
+if (await hiddenIn(h4, 'R4 (in info.r4)')) {
+  ok(`R4: no reading of a glide spans a hidden document (none of ${HIDDEN_MS} ms or more)`,
+    h4.reads.every(([ms]) => ms < HIDDEN_MS), h4.reads);
+}
 const h4m = info.mustFailHidden = await hideOf({ halfVisClear: false });
-if (await hiddenIn(h4m, 'R4\'s must-fail (in info.mustFailHidden)')) ok(`must-fail: with the interval kept through the hidden document, a reading of ${HIDDEN_MS} ms or more is taken (R4 red)`, h4m.reads.some(([ms]) => ms >= HIDDEN_MS), h4m.reads);
+if (await hiddenIn(h4m, 'R4\'s must-fail (in info.mustFailHidden)')) {
+  ok(`must-fail: with the interval kept through the hidden document, a reading of ${HIDDEN_MS} ms or more is taken (R4 red)`,
+    h4m.reads.some(([ms]) => ms >= HIDDEN_MS), h4m.reads);
+}
 
 // R5: a false gross comes back at the next probe
 await open(PLANE, { halfMs: 200 });
