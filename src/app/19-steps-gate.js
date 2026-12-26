@@ -107,8 +107,9 @@
   }
   // A press's wait for the colour plots' warm draw once all else is ready (svGated, svGateTick): drawn now if still to make
   // -> true while its fence has not passed. A plot that does not draw (its program links) holds no glide: the glide's frame
-  // draws it as it can. None with the gate off (the test hook's svGateOff)
-  const svGatePlots = () => !svGateOff && svWarmPlotsLeft() && svWarmPlotsDraw() && svWarmPlotsLeft();
+  // draws it as it can. None with the gate off (the test hook's svGateOff), nor under reduced motion, which draws no glide
+  // frame (a plane at a time)
+  const svGatePlots = () => !svGateOff && !svReduced() && svWarmPlotsLeft() && svWarmPlotsDraw() && svWarmPlotsLeft();
   // start() now, or once the chain is prepared; btn is the control the wait shows on, M the motion start() starts from
   // rest (its frames drawn ahead, svAheadPart), or none; was: the wait this one starts again (Retry), whose ring it keeps
   // (svWaitLook's fill and said, and the frames' start, aheadFrom); G: the steps of the glides start() starts (svReady's
