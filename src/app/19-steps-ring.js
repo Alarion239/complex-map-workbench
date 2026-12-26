@@ -148,13 +148,16 @@
   // version's, to draw: on a plane with no inverse paths, whose frame at rest the carried mesh is (not the inverse
   // pass), svCarryBare keeps map's key, when it was first found so, and cz, whether the frame's carry style draws the
   // Cauchy variants (its Cauchy data usable, as carryState's choice: GLR.cauchyUsable); made again when the map or cz
-  // changes, so the wait (smCarryLinking, which asks about the current style's programs) starts afresh for them;
-  // svCarryBareDrop forgets it
+  // changes, so the wait (smCarryLinking, which asks about the current style's programs) starts afresh for them, its
+  // frame asked for when it is due (smLinkDue: the frame that records it asked smFor before it found nothing to draw,
+  // and a bare frame asks no other); svCarryBareDrop forgets it
   let svCarryBare = null;
   function svCarryBareAt(map, b, carry) {
     if (svInvPaths(b, null, 'flat', { r: null })) return;
     const k = mapKeyOf(map), cz = GLR.cauchyUsable(carry && carry.cauchy);
-    if (!svCarryBare || svCarryBare.k !== k || svCarryBare.cz !== cz) svCarryBare = { k, t: performance.now(), cz };
+    if (svCarryBare && svCarryBare.k === k && svCarryBare.cz === cz) return;
+    svCarryBare = { k, t: performance.now(), cz };
+    if (!offRender) smLinkDue(svCarryBare.t);
   }
   function svCarryBareDrop() { svCarryBare = null; }
   function svRingFor(pane, map, src = 0, rest = false) {
