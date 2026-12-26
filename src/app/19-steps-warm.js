@@ -699,7 +699,7 @@
     const sig = chainSig[nSteps()];
     return !!((GLR.drawRegion && nSteps() >= 1 && !derivIn(0, 1) && svWarmSig !== sig)
       || (SV.surf === 'land' && svPlanes().length >= 2 && svWarmLandSig !== svWarmLandKey())
-      || (SV.surf === 'plane' && GLR.warmColorPlot && svWarmPlotsSig !== svWarmPlotsKey()));
+      || svWarmPlotsLeft());
   };
   // the queue ahead of the full variants, by what holds them back: ready, svLateOk's reading (read by the caller), busy, its holds
   // (svLateHeld), and what stands ahead of a twin's link
@@ -894,32 +894,4 @@
     // TEST-HOOK
     if (kicked && step() === true) return;
     svWarmWhenIdle(svWarmLines, n, t0, step);
-  }
-  // the colour plot of map m in pane as the steps view draws it (GLR.drawColorPlot's st), with more's fields
-  const svPlotSt = (pane, m, more) => Object.assign({ map: m, view: pane.view, dpr: pane.dpr, style: S.dc, sectors: S.sectors || 12,
-    grid: dcGridStep(), plane: TH.planeRGB, ink: TH.inkRGB, dark: TH.dark, cauchy: null, alpha: 1, exact: true }, more);
-  // The colour plots of the planes a glide from the rest plane draws (the plane and the two next to it, those coloured),
-  // drawn once in the state a glide draws them in, which the plane at rest draws its own plot in only Everywhere
-  // (GLR.warmColorPlot: into one pixel of the GL canvas, which no pane shows until a frame copies it), in an idle moment as
-  // svWarmCarry's: a renderer that builds a pipeline at its first draw in a state builds it then, not in the glide's first
-  // frame, whose copy would wait for it (#3531). Not while the view moves, nor while a program links: the links ready waits
-  // for go first, as the one idle queue of #3065 has them. Made once GLR.gpuDone's fence has passed; once a chain, place,
-  // colour plane, look and pane (svWarmPlotsSig)
-  let svWarmPlotsSig = null;
-  const svWarmPlotsKey = () => JSON.stringify([chainSig[nSteps()], SV.g.x, svT(), S.dc, S.sectors, dcGridStep(), TH.dark,
-    paneL ? [paneL.pw, paneL.ph, paneL.dpr] : 0]);
-  function svWarmPlots(n, t0) {
-    if (SV.surf !== 'plane' || svWarmPlotsSig === svWarmPlotsKey() || n > SV_WARM_TRIES || !GLR.ok || !GLR.warmColorPlot) return;
-    svWarmWhenIdle(svWarmPlots, n, t0, () => {
-      if (SV.surf !== 'plane' || !paneL || !paneL.view || svMoving() || GLR.pendingLinks > 0) return false;
-      const key = svWarmPlotsKey(), P = svPlanes(), x = Math.round(SV.g.x);
-      const ks = [P[x - 1], P[x], P[x + 1]].filter((k) => k !== undefined && svColoured(k));
-      if (ks.length) {
-        GLR.begin(paneL.pw, paneL.ph);
-        if (!ks.map((k) => GLR.warmColorPlot(svPlotSt(paneL, svColourMap(k)))).every(Boolean)) return false;
-      }
-      const made = () => { if (svWarmPlotsKey() === key) svWarmPlotsSig = key; };
-      if (ks.length && GLR.gpuDone) GLR.gpuDone().then(made); else made();
-      return true;
-    });
   }
