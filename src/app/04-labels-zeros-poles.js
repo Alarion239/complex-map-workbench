@@ -313,7 +313,7 @@
     const ctx = pane.ctx;
     ctx.save();
     ctx.lineCap = 'round';
-    for (const c of b.cuts) {
+    for (const [i, c] of b.cuts.entries()) {
       let x0, y0, x1, y1;
       if (c.kind === 'ray') {
         const d = C(Math.cos(c.ang), Math.sin(c.ang));
@@ -342,6 +342,7 @@
         ctx.setLineDash([]); ctx.globalAlpha = 1;
         continue;
       } else continue;
+      cutSaid(pane, `own|${k}|${i}`, c, [[[x0, y0], [x1, y1]]]);
       ctx.strokeStyle = TH.halo; ctx.globalAlpha = TH.haloA; ctx.lineWidth = thin ? 2.5 : 3.5;
       ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
       ctx.globalAlpha = 1; ctx.strokeStyle = TH.cut; ctx.lineWidth = thin ? 1.25 : 1.75;
@@ -607,7 +608,7 @@
     for (let j = 1; j <= S.steps.length; j++) {
       const st = S.steps[j - 1], b = built[j - 1], F = st && st.on !== false && b && !b.error ? mapFor(j - 1) : null;
       if (!F) continue;
-      for (const c of b.cuts) {
+      for (const [i, c] of b.cuts.entries()) {
         if (c.kind !== 'ray') continue;
         const win = stageWin(j - 1);
         // (the clockwise bank is dashed under the solid one: where the two coincide, as along the whole ray of a cut at the start of a glide, the dashes are left out, so the
@@ -625,6 +626,7 @@
           }
           if (look && look.own && look.own(j - 1) && side > 0) hatchCurve(pane, pts, hatchFrom(pane, c, F, proj, pts));
         });
+        cutSaid(pane, `at|${j}|${i}`, banksRay(banks), banks.map((bk) => bk.pts));
         if (look && look.own && look.own(j - 1)) branchDot(pane, F(c.p), proj);
         if (look && look.marks && c.editable) {
           const h = cutHandleAt(pane, F, c, st, win, proj, !!(look.own && look.own(j - 1)));
@@ -636,13 +638,14 @@
       for (let j = Math.max(pre.k + 2, pre.jMin); j <= S.steps.length; j++) {
         const st = S.steps[j - 1], b = built[j - 1];
         if (!st || st.on === false || !b || b.error || derivIn(pre.k, j - 1)) continue;
-        for (const c of b.cuts) {
+        for (const [i, c] of b.cuts.entries()) {
           if (c.kind !== 'ray') continue;
           const tracks = cutPreTracks(pre.k, j, c);
           const ws = tracks.map((t) => t.map((z) => (pre.H ? pre.H(z) : z)));
           const pts = ws.map((t) => t.map((w) => (CX.isFin(w) ? (proj ? proj(w) : pane.w2s(w)) : null)));
           strokeCurves(pane, pts);
           carriedCuts.push({ step: j, solid: true, pre: true, w: ws.map((t) => t.filter(CX.isFin).map((w) => [w.re, w.im])), s: pts });
+          cutSaid(pane, `pre|${j}|${i}`, null, pts);
         }
       }
     }
@@ -664,14 +667,68 @@
   // dot at the image of its branch point too
   function drawReptCuts(pane, op, win, proj, step, dot) {
     if (!op || svCutsHiddenTest) return;
-    for (const c of Inverse.reptCuts(op.p)) {
+    Inverse.reptCuts(op.p).forEach((c, i) => {
       const F = c.F || ((z) => z), { pts, ws } = cutBank(pane, c, F, 1, win, proj, step);
       strokeCurves(pane, [pts], [6, 4]);
       if (dot) branchDot(pane, F(c.p), proj);
       carriedCuts.push({ step: 0, rept: true, solid: false, w: ws, s: pts });
-    }
+      cutSaid(pane, `rept|${i}`, banksRay([{ pts, ws }]), [pts]);
+    });
   }
   let carriedCuts = [];
+  // A plane's cuts in words, for its description (paneSay's 'cuts'), from what the frame draws: cutSaid(pane, key, cut,
+  // curves) records a cut drawn in pane under key (its kind, step and place in its list: a cut drawn twice in a frame is
+  // one) when one of its screen polylines curves is stroked inside the pane (cutInView), as what it is in the picture's
+  // plane: a straight ray { p, ang }, a segment { a, b }, or null (a curve, which a branch point and a direction cannot
+  // name). Up to CUTS_NAMED cuts, none of them a curve, are named one by one ("Branch cuts: from ω outward at 120°; from ω²
+  // outward at 240°."); more, or a curve among them, are counted ("7 branch cuts.")
+  const CUTS_NAMED = 3;
+  const cutsSaid = new WeakMap();   // pane → { begun: the frame (pane.begun), cuts: key → ray, segment or null }
+  function cutSaid(pane, key, cut, curves) {
+    if (!cutInView(pane, curves)) return;
+    let q = cutsSaid.get(pane);
+    if (!q || q.begun !== pane.begun) cutsSaid.set(pane, (q = { begun: pane.begun, cuts: new Map() }));
+    q.cuts.set(key, cut);
+    const cuts = [...q.cuts.values()];
+    paneSay(pane, 'cuts', cuts.length > CUTS_NAMED || !cuts.every(Boolean) ? $tn('{n} branch cut.', '{n} branch cuts.', cuts.length)
+      : cuts.length === 1 ? $t('Branch cut: {list}.', { list: cutWords(cuts[0]) }) : $t('Branch cuts: {list}.', { list: cuts.map(cutWords).join('; ') }));
+  }
+  // whether a polyline of curves (screen points, null where it breaks) is stroked inside the pane: a point of it there, or a
+  // step strokeCurves draws (one no longer than its jump) across it
+  function cutInView(pane, curves) {
+    const jump = CUT_JUMP * Math.max(pane.w, pane.h);
+    return curves.some((pts) => pts.some((q, i) => q && nearPane(pane, pts[i - 1] && Math.hypot(q[0] - pts[i - 1][0], q[1] - pts[i - 1][1]) <= jump ? pts[i - 1] : q, q, 0)));
+  }
+  // The straight ray of the picture's plane that a cut's banks (cutBank's { pts, ws }) all lie on, { p, ang } from the image
+  // of its branch point (a bank's first sample), or null: a bank with a sample that has no image, or one whose direction from
+  // the first sample is off that of the last by more than CUT_RAY_TOL (its cosine under 1 − CUT_RAY_TOL), or two banks on
+  // different rays (CUT_RAY_TOL apart, relative)
+  const CUT_RAY_TOL = 1e-9;
+  function banksRay(banks) {
+    const rays = banks.map(({ pts, ws }) => {
+      if (ws.length < 2 || ws.length !== pts.length) return null;
+      const [x0, y0] = ws[0], [x1, y1] = ws[ws.length - 1], L = Math.hypot(x1 - x0, y1 - y0), ux = (x1 - x0) / L, uy = (y1 - y0) / L;
+      const along = ws.every(([x, y]) => (x - x0) * ux + (y - y0) * uy >= (1 - CUT_RAY_TOL) * Math.hypot(x - x0, y - y0));
+      return L > 0 && along ? { p: C(x0, y0), ang: Math.atan2(uy, ux) } : null;
+    });
+    const [r] = rays;
+    return rays.every((s) => s && CX.abs(CX.sub(s.p, r.p)) <= CUT_RAY_TOL * (1 + CX.abs(r.p)) && Math.cos(s.ang - r.ang) >= 1 - CUT_RAY_TOL) ? r : null;
+  }
+  // A cut in words: a segment by its ends; a ray from 0 along a half-axis by that half-axis; another ray by its branch point
+  // and its direction, degrees counter-clockwise from the positive real axis in [0, 360), to a tenth. A branch point is
+  // named ω or ω² (e^(±2πi/3), CUT_POINT_NAMES) within CUT_NAME_TOL, else by its value to three decimals
+  const CUT_POINT_NAMES = [['ω', C(-0.5, Math.sqrt(3) / 2)], ['ω²', C(-0.5, -Math.sqrt(3) / 2)]];
+  const CUT_NAME_TOL = 1e-9;
+  function cutWords(c) {
+    if (c.a) return $t('along the segment from {a} to {b}', { a: cutPointWords(c.a), b: cutPointWords(c.b) });
+    const deg = +((((c.ang * 180) / Math.PI) % 360) + 360).toFixed(1) % 360;
+    const axis = CX.abs(c.p) < CUT_NAME_TOL ? { 0: $t('along the positive real axis'), 90: $t('along the positive imaginary axis'), 180: $t('along the negative real axis'), 270: $t('along the negative imaginary axis') }[deg] : null;
+    return axis || $t('from {p} outward at {deg}°', { p: cutPointWords(c.p), deg: I18N.num(CX.fmtNum(deg, 1)) });
+  }
+  function cutPointWords(p) {
+    const named = CUT_POINT_NAMES.find(([, z]) => CX.abs(CX.sub(p, z)) < CUT_NAME_TOL);
+    return named ? named[0] : CX.fmt(p, 3).replace(/-/g, '−').replace(/\d+\.\d+/g, (s) => I18N.num(s));
+  }
   const CUT_COINCIDE_PX = 1;   // screen px: samples of a cut's two banks this close are one point
   // the hatches of a cut's closed side along the screen polyline pts (null where it breaks), as drawCuts hatches a ray: a stroke every 7 px of arc length from 8 px on,
   // 5 px long, turned toward the clockwise side, at the arc lengths that differ from from + 8 by a multiple of 7. Only the stretch of each segment inside the pane and HATCH_PAD
@@ -778,14 +835,14 @@
       const st = S.steps[j - 1], b = built[j - 1];
       if (!st || st.on === false || !b || b.error || derivIn(j - 1, k)) continue;
       const F = rangeF(j - 1, k);
-      for (const c of b.cuts) {
+      for (const [i, c] of b.cuts.entries()) {
         if (c.kind !== 'ray') continue;
-        const win = stageWin(j - 1);
-        for (const side of [-1, 1]) {
-          const { pts, ws } = cutBank(pane, c, F, side, win);
-          carriedCuts.push({ step: j, solid: side > 0, w: ws, s: pts });
-          strokeCurves(pane, [pts], side > 0 ? [] : [6, 4]);
-        }
+        const win = stageWin(j - 1), banks = [-1, 1].map((side) => cutBank(pane, c, F, side, win));
+        banks.forEach(({ pts, ws }, solid) => {
+          carriedCuts.push({ step: j, solid: !!solid, w: ws, s: pts });
+          strokeCurves(pane, [pts], solid ? [] : [6, 4]);
+        });
+        cutSaid(pane, `at|${j}|${i}`, banksRay(banks), banks.map((bk) => bk.pts));
         if (!c.editable) continue;
         const h = cutHandleAt(pane, F, c, st, win, null, false);
         if (h) handles.push({ x: h.s[0], y: h.s[1], step: j, p: c.p, deg: st.params.cut ?? 180, F, q: h.q, from: j - 1, to: k });
@@ -831,12 +888,13 @@
       const st = S.steps[j - 1], b = built[j - 1];
       if (!st || st.on === false || !b || b.error || derivIn(k, j - 1)) continue;
       const F2 = rangeF(k, j - 1), win = stageWin(j - 1);
-      for (const c of b.cuts) {
+      for (const [i, c] of b.cuts.entries()) {
         if (c.kind !== 'ray') continue;
         const tracks = cutPreTracks(k, j, c);
         const scr = tracks.map((t) => t.map((z) => pane.w2s(z)));
         strokeCurves(pane, scr);
         carriedCuts.push({ step: j, solid: true, pre: true, w: tracks.map((t) => t.map((z) => [z.re, z.im])), s: scr });
+        cutSaid(pane, `pre|${j}|${i}`, null, scr);
         if (!c.editable) continue;
         let R = st.handleR > 0 ? st.handleR : Math.min(win.x1 - win.x0, win.y1 - win.y0) * 0.33, done = false;
         for (let tries = 0; tries < 14 && !done; tries++, R *= 0.7) {
