@@ -38,8 +38,8 @@ const AREAS = {
   i18n: ['i18n', 'i18n-desktop', 'i18n-phone', 'raw-tex'],   // (raw-tex: #465, a string's TeX never on screen)
   // (views: the steps view's suites, the page's one view; misc-1 and misc-2 hold more of them, and new every suite no shard
   // lists yet, so a change to the view reaches them as it reaches views-1 to -4)
-  views: ['views-1', 'views-2', 'views-2b', 'views-3', 'views-4', 'formulas', 'misc-1', 'misc-2', 'new', 'outline-stray', 'far-marks'],
-  desktop: ['views-1', 'views-2', 'views-2b', 'views-3', 'views-4', 'formulas', 'misc-1', 'misc-2', 'new', 'outline-stray', 'far-marks', 'ux165-1', 'ux165-2', 'tour-audit-desktop', 'i18n-desktop'],
+  views: ['views-1', 'views-2', 'views-2b', 'views-3', 'views-4', 'formulas', 'misc-1', 'misc-2', 'new', 'outline-stray', 'far-marks', 'all-skip', 'prestart-smoke'],
+  desktop: ['views-1', 'views-2', 'views-2b', 'views-3', 'views-4', 'formulas', 'misc-1', 'misc-2', 'new', 'outline-stray', 'far-marks', 'all-skip', 'prestart-smoke', 'ux165-1', 'ux165-2', 'tour-audit-desktop', 'i18n-desktop'],
   core: ['images', 'exact-1', 'exact-2', 'deform', 'formulas'],
   // the layout gate (#470): a change that can move layout runs every language (#611: Russian and Italian have the longest
   // words, where text spills first); the languages' tables alone run Russian and Italian
@@ -151,8 +151,8 @@ const MAP = [
   // (the 2-D shaders' state, and the suite that holds a glide frame's cut free of specks against the inverse pass, named
   // here because ci/suite_reach.json gives this file as broad)
   ['src/gl/01-state-glsl-2d.js', { core: true, lines: [[GL_UNIFORM, 'glsrc']], named: ['steps_cut_specks_cmd.js'] }],
-  ['src/gl/{01-colorplot,01-sheet-key,01-state-glsl-carry,01-state-glsl-far-test,02-glsl-inverse,02-glsl-inverse-fade,02-glsl-inverse-staged,02-glsl-inverse-union,03-carry-centre,03-carry-strip,04-line-pieces,04-programs-resources,04-tex-pass,05-frames-2d-draws,06-carry-strip,06-inverse-coarse,06-inverse-half,06-inverse-lazy,06-inverse-lean,06-inverse-need,07-inverse-api}.js', { core: true, lines: [[GL_UNIFORM, 'glsrc']] }],
-  ['src/gl/{03-carry-cull,03-carry-far,03-glsl-3d,03-glsl-carry,03-carry-refine,06-draws-3d,06-carry-copies,06-carry-cull,06-carry-far,06-carry-passes,06-carry-refine,06-carry-sheets,06-carry-walls,06-land-carry-hooks,06-land-gap-hooks,06-land-near,06-land-refine,06-land-stand-ins,06-land-warm,06-carry-globe-mask}.js', { core: true, areas: ['views'], lines: [[GL_UNIFORM, 'glsrc']] }],   // the Landscape, the sphere; the carried surface's refinement, far ring and copies (and their cull), the carried sheets' far ring (and its test hooks)
+  ['src/gl/{01-colorplot,01-sheet-key,01-state-glsl-carry,01-state-glsl-far-test,02-glsl-inverse,02-glsl-inverse-fade,02-glsl-inverse-staged,02-glsl-inverse-union,03-carry-centre,03-carry-strip,04-line-pieces,04-phase-lut,04-programs-resources,04-tex-pass,05-frames-2d-draws,06-carry-strip,06-inverse-coarse,06-inverse-half,06-inverse-lazy,06-inverse-lean,06-inverse-need,07-inverse-api}.js', { core: true, lines: [[GL_UNIFORM, 'glsrc']] }],
+  ['src/gl/{03-carry-cull,03-carry-far,03-glsl-3d,03-glsl-3d-rim,03-glsl-carry,03-carry-refine,06-draws-3d,06-carry-copies,06-carry-cull,06-carry-far,06-carry-passes,06-carry-refine,06-carry-sheets,06-carry-walls,06-land-carry-hooks,06-land-gap-hooks,06-land-near,06-land-refine,06-land-stand-ins,06-land-warm,06-carry-globe-mask}.js', { core: true, areas: ['views'], lines: [[GL_UNIFORM, 'glsrc']] }],   // the Landscape, the sphere; the carried surface's refinement, far ring and copies (and their cull), the carried sheets' far ring (and its test hooks)
   ['src/view.js', full('the planes\' view transform, under every area')],
   ['build.py', full('the build itself')],
   ['tools/src_parts.py', full('how build.py joins the split files')],
@@ -186,9 +186,9 @@ const MAP = [
   // the maths and the renderer: T2, and the shards that draw or compute exactly
   // (the maths' sentinels: glides that draw through the complex arithmetic, the roots and the cuts, a few minutes in all;
   // the inverse pass's files add its suite, the series reversion's its, #3577)
-  ['src/{inverse,invops,invpatterns,glslroots}.js', { core: true, named: [...MATHS_SENTINELS, 'steps_glide_inverse_cmd.js'] }],
+  ['src/{inverse,invops,invrept,invpatterns,glslroots}.js', { core: true, named: [...MATHS_SENTINELS, 'steps_glide_inverse_cmd.js'] }],
   ['src/{reversion,revworker,glslrev}.js', { core: true, named: [...MATHS_SENTINELS, 'steps_glide_rev_cmd.js'] }],
-  ['src/{cx,symbolic,parse,funcs,natpaths,sheets,formulasteps,derivs,newtray,zoompane,critical,pieces,recognize,calc,regionlines,region,curves,sphere,glsl,glslchainj,glsllogs}.js', { core: true, named: MATHS_SENTINELS }],
+  ['src/{cx,symbolic,parse,funcs,natpaths,sheets,formulasteps,derivs,newtray,zoompane,critical,pieces,recognize,calc,regionlines,region,curves,sphere,glsl,glslchainj,glsllogs,glslspecial}.js', { core: true, named: MATHS_SENTINELS }],
   ['src/{palette,homrange}.ts', { core: true }],
   // the generators of the tables in src/ and their inputs
   ['tools/{it_table,ru_extra}.json', ui('i18n')],

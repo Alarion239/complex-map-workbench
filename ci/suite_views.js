@@ -68,6 +68,7 @@ const VIEWS = {
   'steps_polar_behind_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
   'steps_fix_cap_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
   'steps_glide_far_marks_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
+  'steps_glide_all_skip_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
   'steps_glide_cut_entry_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
   'steps_rim_inverse_cmd.js': steps(),
   'steps_fill_points_cmd.js': steps(),
@@ -90,9 +91,12 @@ const VIEWS = {
   'steps_glide_negpow_cmd.js': steps(),
   'steps_glide_warm_cmd.js': steps(),
   'steps_glide_first_key_cmd.js': steps(),
+  'steps_warm_plots_ready_cmd.js': steps(),
   'steps_warm_idle_cmd.js': steps(),
+  'steps_late_tiers_cmd.js': steps(),
   'steps_mesh_warm_budget_cmd.js': steps(),
   'steps_pre_rest_frames_cmd.js': steps(),
+  'steps_pre_ahead_cmd.js': steps({ pin: true }),   // (loadView('steps', …) asks for the view)
   'steps_warm_requeue_cmd.js': steps(),
   'steps_inv_up_cmd.js': steps(),
   'steps_warm_play_cmd.js': steps(),
@@ -128,6 +132,7 @@ const VIEWS = {
   'steps_choice_held_cmd.js': steps(),
   'steps_scope_save_cmd.js': steps({ pin: true }),
   'steps_land_glide_cmd.js': steps(),
+  'steps_land_clip_edge_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
   'steps_glide_arrive_frame_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
   'steps_negpow_glide_cmd.js': steps({ pin: true }),
   'steps_negpow_complex_cmd.js': steps({ pin: true }),
@@ -150,6 +155,7 @@ const VIEWS = {
   'steps_glide_trig_first_cmd.js': steps({ pin: true }),
   'steps_glide_half_cmd.js': steps({ pin: true }),
   'steps_half_warm_cmd.js': steps(),
+  'steps_prestart_bands_cmd.js': steps(),
   'steps_half_engage_cmd.js': steps(),
   'steps_glide_cut_line_cmd.js': steps({ pin: true }),
   'steps_glide_arrive_cmd.js': steps({ pin: true }),
@@ -369,6 +375,7 @@ const VIEWS = {
   'steps_member_range_cmd.js': steps(),
   'steps_shape_chain_j_cmd.js': steps(),
   'steps_glide_sector_band_cmd.js': steps(),
+  'steps_staged_krange_cmd.js': steps(),
   'steps_staged_skip_cmd.js': steps(),
   'steps_member_union_cmd.js': steps({ pin: true }),
   'steps_mk_logs_cmd.js': steps(),
@@ -383,6 +390,7 @@ const VIEWS = {
   'steps_bottcher_axis_cmd.js': steps(),
   'steps_parked_repeat_cmd.js': steps(),
   'steps_rept_outline_cmd.js': steps({ pin: true }),
+  'steps_rept_cuts_cmd.js': steps(),
   'steps_parked_repeat_catalog_cmd.js': steps(),
   'steps_parked_repeat_refusal_cmd.js': steps(),
   'steps_rept_rim_cmd.js': steps(),
@@ -398,6 +406,7 @@ const VIEWS = {
   'newt_poly_order_cmd.js': steps({ pin: true }),
   'glsl_zoom_closed_cmd.js': steps({ pin: true }),
   'glsl_exp_small_cmd.js': steps({ pin: true }),
+  'glsl_gamma_poles_cmd.js': steps({ pin: true }),
   'series_limit_cmd.js': steps({ pin: true }),
   'steps_zeta_member0_cmd.js': steps(),
   'newt_ab_cmd.js': steps({ pin: true }),
@@ -609,6 +618,7 @@ const VIEWS = {
   'figure_wait_cmd.js': steps({ pin: true }),
   'steps_hue_fade_cmd.js': steps(),
   'steps_land_plateau_cmd.js': steps(),
+  'steps_land_rim_cmd.js': steps(),
   'keep_globe_land_cmd.js': steps(),   // (its URLs ask for the steps view)
   'modweight_floor_cmd.js': steps(),   // (its URLs ask for the steps view)
   'zeta_d_far_cmd.js': steps(),   // (its URLs ask for the steps view)
@@ -708,7 +718,9 @@ const VIEWS = {
   'warm_bar_cmd.js': steps({ pin: true }),
   'steps_key_fade_lens_cmd.js': steps(),
   'steps_key_fade_play_cmd.js': steps(),
+  'steps_key_fade_dots_cmd.js': steps(),
   'steps_tie_cross_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
+  'steps_cert_rim_cmd.js': steps(),
 };
 
 // the entries' faults against the runnable suites: a suite with no entry, an entry for no runnable suite, a bad entry,

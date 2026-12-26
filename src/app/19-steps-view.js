@@ -891,8 +891,8 @@
   // - mapFor(j0): the map from the plane j0 (a cut's own plane) to the picture, the chain's steps up to the plane the glide
   //   starts from, then the glide's homotopy at its u; null where the picture has no image of that plane (a plane past
   //   the glide's, a d/dz step between, a middle plane of an All-at-once run);
-  // - pre: the cuts of the planes past the glide's, drawn as the preimages the plane it starts from shows at rest, carried
-  //   by the homotopy as every point of that plane is, so they meet the planes' own frames at both ends
+  // - pre: the cuts of the planes past the glide's, as the preimages the plane it starts from shows at rest, carried by the
+  //   homotopy as every point of that plane is, so they meet the planes' own frames at both ends; bt, the frame (drawReptCuts)
   // A picture at rest on a plane (or across a d/dz step) is that plane's
   function svCutPlan(bt) {
     const P = svPlanes(), { a, b, u, H, all, near } = bt, still = u <= SV_REST_U || b === a;
@@ -902,7 +902,7 @@
     const from = all ? P[bt.x0] : b - 1;
     return {
       mapFor: (j0) => (j0 <= from && !derivIn(j0, from) ? ((base) => (z) => H(base(z)))(rangeF(j0, from)) : null),
-      pre: { k: from, jMin: (all ? P[bt.x1] : b) + 1, H },
+      pre: { k: from, jMin: (all ? P[bt.x1] : b) + 1, H, bt },
     };
   }
   // The steps view's deformation source for the paths t -> H_t(z) (06-deformation's fields): the glide's run of planes
@@ -2174,7 +2174,7 @@
         if (!bare) svOutlines(pane, map, null, col);
       }
     }
-    glideRevFade(pane); pane.ctx.setTransform(pane.dpr, 0, 0, pane.dpr, 0, 0);
+    svPaneFades(pane); pane.ctx.setTransform(pane.dpr, 0, 0, pane.dpr, 0, 0);
     if (bare) { cutHandlesClear(); glStatusNote(pane, true); return; }   // (the colour layer alone: its status is the pane's, with no note)
     if (col) colourGrid(pane);
     // (the points, carried too; at rest the plane's rulers, as every plane has)
@@ -3425,8 +3425,10 @@
   // G: the steps of the glides the wait is for (svGlideSteps; a Play's first step), null for all: with G, the
   // inverse part counts those glides and the planes they land on alone (svInvList's G). Programs counted that no job
   // left asks for (the jobs were dropped when what svInvKey names changed, a program was evicted after its job, a job
-  // ran before its paths were ready, or every job left is one a press behind the gate puts off) are queued again,
-  // unless peek (a read that starts no work: the test hook's)
+  // ran before its paths were ready, or every job left is one that waits for ready, the scope not shown's (svLateOk), or one
+  // a press behind the gate puts off) are queued again, unless peek (a read that starts no work: the test hook's); a warming
+  // series-reversion table whose jobs are done is taken into use first (glideRevWarmed: the jobs left plan with it, and so
+  // does the part once it is in use), and the part is read again at the next frame
   // (test hooks: svJobsHold names what counts as unfinished: true, the three idle jobs, or a list of this gauge's part names, as __cmwSteps's
   // holdJobs says; the warm draw also while svWarmHold is set; the Play gate's message names the first part not done, svGateMissing)
   let svJobsHold = null, svWarmHold = false;
@@ -3455,11 +3457,11 @@
       let inv = { done: 0, total: 0 };
       try { inv = GLR.inverseWarmup ? svInvCount(G, M, peek) : inv; } catch (e) { svInvStates = []; }
       parts.inverse = inv;
-      if (!peek && !(parts.programs.failed > 0) && inv.done + (inv.half || 0) < inv.total && !svInvFlushing && (svInvJobs.every(svInvPutOff) || svInvWarmKey !== svInvKey())) svPrestartInv();
+      if (!peek && !(parts.programs.failed > 0) && inv.done + (inv.half || 0) < inv.total && !svInvFlushing && (svInvJobs.every((j) => j.scope || svInvPutOff(j)) || svInvWarmKey !== svInvKey()) && !glideRevWarmed()) svPrestartInv();
       done += inv.done;
       total += inv.total;
     }
-    return { done, total, parts, ready: total > 0 && done === total, rest, failed: parts.programs.failed > 0 };
+    return { done, total, parts, ready: svReadyMark(total > 0 && done === total, G), rest, failed: parts.programs.failed > 0 };
   }
   // The glide's carried colour drawn once on a speck (SV_WARM's mesh, at x = 1/2 of the first step) into the GL canvas,
   // which no pane shows until a frame copies it: a renderer that makes a program's machine code at its first draw
@@ -3484,7 +3486,7 @@
   // lands), else again(n + 1, t0). A wait for input or a fade calls again(n, t0) after at least SV_WARM_POLL_MS
   function svWarmWhenIdle(again, n, t0, step) {
     const sig = chainSig[nSteps()];
-    const wait = () => Math.max(t0, lastInputT) + SV_WARM_IDLE_MS - performance.now();
+    const wait = () => svIdleWait(t0);
     const waitMore = () => { setTimeout(() => { if (chainSig[nSteps()] === sig) again(n, t0); }, Math.max(wait(), SV_WARM_POLL_MS)); };
     if (wait() > 0 || interacting() || svHandFading()) { waitMore(); return; }
     svIdle(() => {

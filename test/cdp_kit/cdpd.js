@@ -27,6 +27,8 @@ const wr = ch.stdio[3], rd = ch.stdio[4];
 let id = 0, buf = '';
 const pend = new Map();
 const LOG = [];
+// (the listeners every message from the browser is also given to: H.browserTrace's)
+const TAPS = new Set();
 // What last ended or replaced the page, for the error a call gets when the page goes under it ("Inspected target navigated
 // or closed", "Cannot find context with specified id"): the main frame navigating or starting to load, or the page
 // crashing or detaching. CAUSE_BACK_MS: how long before a call an event still explains its failure; CAUSE_WAIT_MS: how long
@@ -50,6 +52,7 @@ rd.on('data', (d) => {
     else if (msg.method === 'Inspector.detached') noteCause(`Inspector.detached ${(msg.params && msg.params.reason) || ''}`.trim());
     else if (msg.method === 'Page.loadEventFired') { LOADS++; for (const w of loadWait.splice(0)) w(); }
     else if (msg.method === 'Log.entryAdded') LOG.push({ t: 'log-' + msg.params.entry.level, m: msg.params.entry.text.slice(0, 400) });
+    for (const f of TAPS) f(msg);
   }
 });
 const send = (method, params = {}, sessionId) => new Promise((res, rej) => {
@@ -109,6 +112,17 @@ H.holdCdn = async (on) => {
   if (!on) for (const [p, sid] of HOLD.paused.splice(0)) answerNow(p, sid);
 };
 H.send = (m, p) => send(m, p, S);
+// H.browserTrace(categories): starts a trace of the browser (Tracing.start, its events reported over the connection) and answers
+// stop(), which ends it and answers its events
+H.browserTrace = async (categories) => {
+  const evs = [];
+  let done;
+  const fin = new Promise((r) => { done = r; });
+  const tap = (m) => { if (m.method === 'Tracing.dataCollected') evs.push(...m.params.value); else if (m.method === 'Tracing.tracingComplete') done(); };
+  TAPS.add(tap);
+  await send('Tracing.start', { traceConfig: { includedCategories: categories }, transferMode: 'ReportEvents' }, S);
+  return async () => { await send('Tracing.end', {}, S); await fin; TAPS.delete(tap); return evs; };
+};
 // H.forgetCause(): the last navigation or crash is no longer what a failing call is explained by (for a check of the
 // message a call gets when no event explains its failure)
 H.forgetCause = () => { CAUSE = null; };
@@ -247,7 +261,7 @@ H.nav = async (url) => {
 // animation frames find the document loaded (a document still loading LOAD_GRACE_MS after its DOMContentLoaded, with the app's hooks up,
 // and a request nothing answers, a CDN that hangs where it would refuse: the wait goes on the page's own state then, and the
 // answer's hung says what is unanswered; a document whose every request has answered is slow, not held, and is waited for), neither pane's last GPU frame pending, compiling or awaiting its Landscape refinement, nor the left pane fading a glide's
-// last carried frame into the plane's (__cmwPaneStatus; not
+// last carried frame into the plane's or the deeper mesh's swap in (__cmwPaneStatus; not
 // with o.panes false, for a check that needs no GL frame),
 // no finite animation or transition running (document.getAnimations(); an endless one, a spinner, never ends), and
 // o.until (an expression, e.g. '!__cmwSteps().moving') true. At most o.max ms (default 8000): it then answers why not,

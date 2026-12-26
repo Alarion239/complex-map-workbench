@@ -27,7 +27,7 @@
 // inverse pass's front sheet: of a point's preimages in the key's window put front to back by Inverse.order, the one whose
 // colour on plane z is nearest the pixel's (the frontmost on a tie) is the first (#3497). Once the render-ahead probe has
 // drawn its frames off-screen, __cmwSteps().carryPre still counts the screen frame's pre-mapped draws (#2298).
-// The source points' target's fallbacks: RG16F (GLR.carryProbes({ kpos: 'half' })) tests the same orbit, as smooth;
+// The source points' target's fallbacks: RGBA16F (GLR.carryProbes({ kpos: 'half' })) tests the same orbit, as smooth;
 // none ('none') ties by the band alone (GLR.carryResolveOrd() 0) and still draws.
 // Each page is opened in the steps view (carry_kit's openSteps: test.html?view=steps).
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.

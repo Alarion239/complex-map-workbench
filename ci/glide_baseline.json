@@ -5,7 +5,7 @@
    "clock": 50,
    "reps": 2,
    "places": 4,
-   "made": "963cdfbef283064833416d3f50799844acf9b363",
+   "made": "f4c176be6b601366a5fa3b0ddd2a8575c0213844",
    "scenes": {
     "poly": {
      "frames": 144,
@@ -14,7 +14,7 @@
      "verts": 548674.5833,
      "mpx": 4.5964,
      "full": 7.0694,
-     "uni": 27.8472,
+     "uni": 27.8333,
      "gp": 0,
      "err": 0,
      "fbs": 0,
@@ -51,7 +51,7 @@
      "verts": 33230.8056,
      "mpx": 2.3642,
      "full": 3.8611,
-     "uni": 16.5833,
+     "uni": 16.5556,
      "gp": 0,
      "err": 0,
      "fbs": 0,
@@ -61,9 +61,7 @@
       "drawColorPlot": 0.1111,
       "drawInverse.colour": 0.9444,
       "drawLines": 0.9444,
-      "inverseHalfCold": 0.0139,
       "inverseStopK": 9.2222,
-      "inverseWarmup": 0.0139,
       "layerDraw": 0.9167,
       "layerKeep": 0.1111,
       "packShapes": 2.7222,
@@ -84,7 +82,7 @@
      "verts": 664169.5139,
      "mpx": 3.6983,
      "full": 5.8889,
-     "uni": 30.0139,
+     "uni": 30,
      "gp": 0,
      "err": 0,
      "fbs": 0,
@@ -117,7 +115,7 @@
      "verts": 664166.5972,
      "mpx": 3.1047,
      "full": 4.9167,
-     "uni": 28.6806,
+     "uni": 28.6667,
      "gp": 0,
      "err": 0,
      "fbs": 0,
@@ -154,7 +152,7 @@
      "verts": 62595.6111,
      "mpx": 6.0987,
      "full": 9.8472,
-     "uni": 147.2361,
+     "uni": 147.2222,
      "gp": 0,
      "err": 0,
      "fbs": 0,
@@ -183,12 +181,12 @@
     },
     "land": {
      "frames": 144,
-     "draws": 26.9375,
-     "draws50": 19,
-     "verts": 1106016.7222,
-     "mpx": 7.7054,
+     "draws": 27.8542,
+     "draws50": 20,
+     "verts": 1105139.9306,
+     "mpx": 7.9877,
      "full": 11.5486,
-     "uni": 55.7292,
+     "uni": 55.6597,
      "gp": 0,
      "err": 0,
      "fbs": 0,
@@ -202,13 +200,13 @@
       "inverseStopK": 0.0278,
       "inverseWarmup": 0.0069,
       "landGeom": 0.9722,
-      "onReady": 0.0417,
+      "onReady": 0.1528,
       "packShapes": 0.0139,
       "reptPendingTake": 0.9722,
-      "warmBarStep": 0.3264
+      "warmBarStep": 0.4514
      },
      "passDraws": {
-      "drawLandscape": 26.9375
+      "drawLandscape": 27.8542
      }
     },
     "gamma": {
@@ -218,7 +216,7 @@
      "verts": 833839.3333,
      "mpx": 3.8746,
      "full": 5.7222,
-     "uni": 22.8333,
+     "uni": 22.8056,
      "gp": 0,
      "err": 0,
      "fbs": 0,
@@ -250,7 +248,7 @@
      "verts": 214851.1667,
      "mpx": 2.1993,
      "full": 3.4444,
-     "uni": 17.8611,
+     "uni": 17.8472,
      "gp": 0,
      "err": 0,
      "fbs": 0,
@@ -262,7 +260,7 @@
       "carryPrep": 1.0278,
       "drawColorPlot": 0.25,
       "drawInverse.colour": 0.5556,
-      "inverseStopK": 23.9306,
+      "inverseStopK": 23.9167,
       "layerDraw": 0.875,
       "layerDrop": 0.1111,
       "layerKeep": 0.2222,
@@ -285,7 +283,7 @@
      "verts": 20.5,
      "mpx": 3.6316,
      "full": 5.8889,
-     "uni": 81.5139,
+     "uni": 82.9306,
      "gp": 0,
      "err": 0,
      "fbs": 0,
@@ -298,9 +296,7 @@
       "drawInverse.colour": 0.9444,
       "drawInverse.edge": 2.3611,
       "drawPreimage": 0.0278,
-      "inverseHalfCold": 0.0139,
       "inverseStopK": 22.7083,
-      "inverseWarmup": 0.0139,
       "layerDraw": 1,
       "layerDrop": 0.1111,
       "layerInto": 0.1667,
@@ -560,6 +556,24 @@
      ],
      "why": "#3952: a staged band draw sets its shape's box (uShBoxS) and the kept walk's reach (uIxKeepT), the far candidates' tests: about 3.5 uniform calls a frame over pull's four later-plane shapes",
      "made": "963cdfbef283064833416d3f50799844acf9b363"
+    },
+    {
+     "keys": [
+      "cbsinall uni"
+     ],
+     "why": "#3954: the staged exclusion engages with every copy at once, so a band draw of cbsinall sets its uniforms (uStJ, uStK, uStY, uStPre, uStSec, uStBox, uStT, uStC): about 1.4 uniform calls a frame",
+     "made": "732c0ea8da5e961c727ba213fe16810e8a81e40e"
+    },
+    {
+     "keys": [
+      "land draws50",
+      "land draws",
+      "land verts",
+      "land mpx",
+      "land passDraws.drawLandscape"
+     ],
+     "why": "#3485: the carried relief's alpha set to 1 under its cover, no alpha-to-one in WebGL2. The carried relief's edge at the box is anti-aliased during moves, matching rest, which removes the jagged-to-smooth snap on landing (#3465/#3459); WebGL2 has no gl_SampleMask or alpha-to-one, so the alpha fix-up needs its own draw: +1 draw (3 vertices) per carried frame, in the box's projected rect (full unchanged, mpx by that rect's residual)",
+     "made": "f4c176be6b601366a5fa3b0ddd2a8575c0213844"
     }
    ],
    "setup": [

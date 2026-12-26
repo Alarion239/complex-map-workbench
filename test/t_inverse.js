@@ -1750,10 +1750,11 @@ section('sheet key weights');
     }
     return z;
   };
-  // the glide's ops at t, the certificate on or off; the op that holds it; the members' z of w through every op
+  // the glide's ops at t, the certificate on or off; the op that holds it; the members' z of w through every op, each
+  // at a range level of 0 or more (a born root keeps its level past the disc's rim, t_zoom_cert_rim.js)
   const opsAt = (b, t, on) => { InvOps.setCertOn(on); const r = Inverse.homOps(b, t); InvOps.setCertOn(true); return r.ok ? r.ops : null; };
   const holder = (ops) => (ops.length === 1 ? ops[0] : ops[1]);
-  const zsOf = (ops, w) => ops.reduceRight((us, o) => us.flatMap((u) => o.pre(u).map((m) => m.u)), [w]);
+  const zsOf = (ops, w) => ops.reduceRight((us, o) => us.flatMap((u) => o.pre(u).filter((m) => !(m.lvl < 0)).map((m) => m.u)), [w]);
   for (const e of ['z^5+z', 'z^5-3z+1+i', 'z^5+(2+i)*z-1', 'z^3+z', 'z^2+z', 'z^3-3z+1+i', 'z^4+(2+i)*z-1']) {
     // (the polynomial itself: the step, or the recognised formula's sub-step that is it, whose homotopy the op walks)
     const whole = Funcs.build(St('custom', { expr: e, cut: 180 }));
