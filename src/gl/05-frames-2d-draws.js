@@ -1328,14 +1328,15 @@
     return `${st.dstAlpha ? 'd' : fade ? 'f' : under ? 'u' : st.noValue || (plotOneBlend && a) ? 'o' : 'x'}${rgb ? 1 : 0}${a ? 1 : 0}`;
   };
   const plotSeen = (P, st) => { let s = plotStates.get(P); if (!s) plotStates.set(P, (s = new Set())); s.add(plotCode(st, maskRGB, maskA)); };
-  // whether warmColorPlot(st) would draw st's program in a state it has not drawn in yet: true, false when it has drawn in
-  // every one, null while that program is not linked (nothing to warm yet; no compile is started)
-  function colorPlotCold(st) {
+  // whether st's program has a state of plotWarm's still to draw in, drawn with the alpha written or not (a: false where a
+  // glide draws the plot under a mask of the regions, as the frame at rest does): true, false when it has drawn in every
+  // one, null while that program is not linked (nothing to warm yet; no compile is started)
+  function colorPlotCold(st, a = true) {
     if (!ok) return null;
     const P = programLinked(colorProgName(st), st.map, st.exact);
     if (!P) return null;
     const s = plotStates.get(P);
-    return plotWarm().some((v) => !s || !s.has(plotCode(Object.assign({}, st, v), true, true)));
+    return plotWarm().some((v) => !s || !s.has(plotCode(Object.assign({}, st, v), true, a)));
   }
   // (the texture units warmColorPlot puts back: the LUT's 0, the Cauchy nodes' 4, the palette's 14 and those between)
   const PLOT_WARM_UNITS = 16;

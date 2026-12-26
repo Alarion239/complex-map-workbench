@@ -17,9 +17,9 @@
 //   colour plot key (colorPass's) is first drawn while the play runs; at rest where the
 //   play ends, the warm draw is made (__cmwSvWarmPlots().done), every call after the glide's first moved frame made with
 //   no press waiting;
-// - no press (the default page with PLOT_ONE_BLEND off, so the warm draw has a state to draw): no warm draw is made
+// - no press (Douady–Hubbard with PLOT_ONE_BLEND off, so the warm draw has a state to draw): no warm draw is made
 //   before ready; let go, the gauge reads ready with the warm draw not yet made (ready does not wait for it), and the
-//   warm draw is then made (control: the page has a coloured plane to warm), every call after that first ready reading;
+//   warm draw is then made (control: a colour plot drawn), every call after that first ready reading;
 // - Play pressed at the gauge's first ready reading, the warm draw not made yet (control; a page where the idle warm
 //   draw came first is opened again, up to TRIES times): as for the press before ready, the warm draw and its fence before
 //   the play starts with the switch off, neither with it on (control), and no colour plot key first drawn while the play
@@ -186,7 +186,7 @@ try {
   }
   // ---- no press
   {
-    const b = info.noPress = await open('wpn', false, { off: true });
+    const b = info.noPress = await open('wpn', false, SCENES[2]);
     ok('no press: the gauge is held and no link is pending (control)', b.quiet && b.ready === false && b.pending === 0, b);
     ok('no press: no warm draw is made before ready', b.wp.length === 0, b.wp);
     await ev(`(() => {

@@ -88,15 +88,16 @@
       return svWarmPlotsDraw();
     });
   }
-  // the warm draw for the place shown, now, of the plots whose program has a state still to draw in (GLR.colorPlotCold;
-  // with PLOT_ONE_BLEND on, the frame at rest draws the plain plot in the glide's state, so none): made at once with none
-  // to draw, else when its fence passes -> true once drawn, or with nothing to draw; false while a plot's program links
+  // the warm draw for the place shown, now, of the plots whose program has a state still to draw in as a glide draws it
+  // (GLR.colorPlotCold, the alpha not written under the regions' mask, svMaskOn; with PLOT_ONE_BLEND on, the frame at rest
+  // draws the plain plot in the glide's state, so none): made at once with none to draw, else when its fence passes ->
+  // true once drawn, or with nothing to draw; false while a plot's program links
   function svWarmPlotsDraw() {
     const key = svWarmPlotsKey(), P = svPlanes(), x = Math.round(SV.g.x);
     if (svWarmPlotsFlushing === key) return true;
     if (SV.surf !== 'plane' || !paneL || !paneL.view) return false;
     const sts = [P[x - 1], P[x], P[x + 1]].filter((k) => k !== undefined && svColoured(k)).map((k) => svPlotSt(paneL, svColourMap(k)));
-    const cold = sts.map((st) => GLR.colorPlotCold(st));
+    const cold = sts.map((st) => GLR.colorPlotCold(st, !svMaskOn()));
     if (cold.includes(null)) return false;
     const ks = sts.filter((st, i) => cold[i]);
     if (ks.length) GLR.begin(paneL.pw, paneL.ph);
