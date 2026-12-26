@@ -254,13 +254,7 @@
     // (the planes Play lands on are svReady's too, land: a press behind the gate waits for them; the plane before the one
     // shown is not)
     const glides = svInvGlides(), land = svInvLandOffsets(glides), landed = new Set(svRestWarmPlanes(land));
-    const rest = /** @type {any[]} */ (svRestWarmPlanes([...new Set([1, ...land, -1])]).map((k) => ({ b: k, u: null, asked: false, land: landed.has(k) })));
-    // (the mask's job ahead of the planes' rest jobs, except where Play lands past the colour plane (svMaskPushLand): there
-    // it comes after the rest jobs of the planes Play lands on, which link that frame's programs its warm draw waits for, so
-    // that a press behind the gate, which neither puts off, finds the mask's link the last of its wait, nothing counted
-    // inside it (svGateFill's unknown ring), and not a queue held at that link with those programs not yet asked for)
-    const mask = svMaskJobs(glides), late = !svInvMaskLand() && svMaskPushLand() != null;
-    svInvJobs = /** @type {any[]} */ (glides.map((g) => ({ b: g.b, u: g.u, asked: false }))).concat(late ? rest.filter((j) => j.land).concat(mask, rest.filter((j) => !j.land)) : mask.concat(rest), svOtherScopeJobs(glides));
+    svInvJobs = /** @type {any[]} */ (glides.map((g) => ({ b: g.b, u: g.u, asked: false }))).concat(svMaskJobs(glides), svRestWarmPlanes([...new Set([1, ...land, -1])]).map((k) => ({ b: k, u: null, asked: false, land: landed.has(k) })), svOtherScopeJobs(glides));
     // (svReady's list built again against these jobs: a plane they land on whose paths are not ready yet is late)
     svInvStates = null;
     // (where links are slow, the half-resolution upsample links with the glides' programs, as no pane's yet: the glide's
@@ -582,7 +576,8 @@
       // outline's fence and the first glide frame's copy; not while a press waits behind the gate)
       if (!SV.gate && R0.ready && svWarmLinesDue()) { setTimeout(again, SV_INV_WARM_AGAIN_MS); return; }
       // (the first job a press waiting behind the gate does not put off, svInvPutOff, ahead of those it does)
-      const at = svInvJobs.findIndex((j) => !svInvPutOff(j) && !(j.half && svInvLinking()));
+      // (and, while a press waits, not the landing mask's job of svMaskPushLand while its program links, svMaskJobLinking)
+      const at = svInvJobs.findIndex((j) => !svInvPutOff(j) && !(j.half && svInvLinking()) && !svMaskJobLinking(j));
       if (at < 0) { setTimeout(again, SV_INV_WARM_AGAIN_MS); return; }
       const job = svInvJobs[at], globe = SV.surf === 'sphere', T = svT(), done = () => { const i = svInvJobs.indexOf(job); if (i >= 0) svInvJobs.splice(i, 1); };
       // (a job of the scope not shown, a late tier: put off until svLateOk holds. The jobs ahead of it are done, so a warming
@@ -612,11 +607,12 @@
         // TEST-HOOK (dropped from the published page by build.py)
         if (!job.scope && GLR.invIdOf) svMaskAsked.push(GLR.invIdOf(SV_INV_MASK));
         // TEST-HOOK
-        if (GLR.inverseRequest(1, kind, true) === 'pending') { setTimeout(again, SV_INV_WARM_AGAIN_MS); return; }
+        if (GLR.inverseRequest(1, kind, true) === 'pending') { job.asked = true; setTimeout(again, SV_INV_WARM_AGAIN_MS); return; }
         if (!job.scope && GLR.inverseRequest(1, kind) === 'ready') {
           // (the landing's mask in its own states, svWarmMaskDraw, which leaves the program warm, and the next job once the
-          // GPU has run it, so the jobs after it do not build their pipelines meanwhile)
-          const mk = svWarmMaskKey(), fence = mk && !svWarmMaskDone() && svWarmMaskFlushing !== mk ? svWarmMaskDraw(mk) : null;
+          // GPU has run it, so the jobs after it do not build their pipelines meanwhile; on the colour plane alone: past it
+          // the landing plane's rest job draws it, which waits for this job, svMaskRestWaits)
+          const mk = svInvMaskLand() ? svWarmMaskKey() : '', fence = mk && !svWarmMaskDone() && svWarmMaskFlushing !== mk ? svWarmMaskDraw(mk) : null;
           if (fence) { done(); svInvFlushing = true; fence.then(() => { svInvFlushing = false; again(); }); return; }
           if (GLR.inverseColdWaiting) scheduleWarm(0);
         }
@@ -650,6 +646,7 @@
         if (r.sts.some((x) => GLR.inverseState(x) === 'pending')) { setTimeout(again, SV_INV_WARM_AGAIN_MS); return; }
         // (and the layer of later planes' regions that its rest frame draws by the inverse pass, svRestPullLayer's)
         if (!job.scope && svRestLayerWants(job.b) && svRestLayerJob(job.b) === 'pending') { setTimeout(again, SV_INV_WARM_AGAIN_MS); return; }
+        if (!job.scope && svMaskRestWaits(job.b)) { setTimeout(again, SV_INV_WARM_AGAIN_MS); return; }
         done();
         if (glideRevWarmJob(() => svRestWarmDraw(job.b, r, { open: false, offView: !!job.scope }, !!job.scope)) && GLR.gpuDone) { svInvFlushing = true; GLR.gpuDone().then(() => { svInvFlushing = false; again(); }); return; }
         again();
@@ -704,6 +701,15 @@
       if (next) setTimeout(again, next); else again();
     });
   }
+  // The landing mask's job where Play lands past the colour plane (svMaskPushLand: a land job, which a press behind the gate
+  // does not put off) while its program links, once asked: passed over while a press waits, so that the landing plane's rest
+  // job links that frame's programs meanwhile and the press's wait comes down to the mask's link alone, nothing counted
+  // inside it (svGateFill's unknown ring). With no press waiting the queue waits at it, in its turn
+  const svMaskJobLinking = (j) => !!SV.gate && j.mask && j.land && j.asked && !j.scope && !svInvMaskLand()
+    && GLR.inverseWarmup([SV_INV_MASK]).pending > 0;
+  // whether the rest job of plane b waits for the landing mask's job still queued: b is the plane Play lands on past the
+  // colour plane, whose frame the landing mask's warm draws (svRestWarmDraw) once the mask's program has linked
+  const svMaskRestWaits = (b) => svMaskPushLand() === b && svInvJobs.some((j) => j.mask && j.land && !j.scope);
   // The full variants of the carried inverse programs (#3065): the lean variant draws for the plans it admits (GLR.leanExtra), and a plan that
   // leaves it (a box range kind, a shape other than a formula) would find the full program missing and draw the stand-in until it has linked.
   // They are the idle work's last tier: one idle moment at a time asks GLR.warmFullVariants for the next full twin, one link in flight overall,
@@ -958,8 +964,9 @@
   // drawScene leaves in the GL canvas (keep). Where Play lands past the colour plane (svMaskPushLand), the landing's
   // frame whole as svMask draws it (svMaskedRestDraw), which adds the paper's graph paper and the carried colour in the
   // colour alone and the graph paper over them with its own blend, the rest job's frame of that plane (svRestWarmDraw).
-  // By the warm-up's mask job once the program has linked, in the queue's turn (svWarmMaskDraw), by that rest job, else in
-  // an idle moment as svWarmCarry's (svWarmMask). Made once GLR.gpuDone's fence has passed, or
+  // Landing on the colour plane, by the warm-up's mask job once the program has linked, in the queue's turn
+  // (svWarmMaskDraw); past it, by that rest job, which waits for the mask's job (svMaskRestWaits); else in an idle moment
+  // as svWarmCarry's (svWarmMask). Made once GLR.gpuDone's fence has passed, or
   // once SV_WARM_TRIES tries have not drawn it, as the gauge must not wait for good. Once a key (svWarmMaskKey: svInvKey's
   // and the landing plane; '' where Play lands on no mask), asked for by svWarmDraws and, at rest, by svReady's arrive
   // part (svWarmArriveInto), as a switch of scope or place makes another key with no edit
