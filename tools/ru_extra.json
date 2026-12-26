@@ -959,5 +959,5 @@
  "along the positive imaginary axis": "вдоль положительной мнимой оси",
  "along the negative real axis": "вдоль отрицательной вещественной оси",
  "along the negative imaginary axis": "вдоль отрицательной мнимой оси",
- "from {p} outward at {deg}°": "от %{p} наружу под углом %{deg}°"
+ "from {p} outward at {deg}°": "луч из %{p} под углом %{deg}°"
 }

@@ -48,8 +48,8 @@ const MORE = { en: (n) => `+${n} more`, ru: (n) => `ещё ${n}`, it: (n) => `al
 const CAMS = [{ tag: 'default camera', s: 90, at: [0, 0], k: 4 }, { tag: 'zoomed in on one', s: 2000, at: ROOT, k: 1 }, { tag: 'far from them', s: 90, at: [40, 40], k: 0 }];
 const SAID_CUTS = {
   en: { forced: 'Branch cuts: from ω outward at 120°; from ω² outward at 240°.', ray: 'Branch cut: from 0 outward at 22.5°.' },
-  ru: { forced: 'Разрезы: от ω наружу под углом 120°; от ω² наружу под углом 240°.', ray: 'Разрез: от 0 наружу под углом 22,5°.' },
-  it: { forced: 'Tagli: da ω verso l\'esterno a 120°; da ω² verso l\'esterno a 240°.', ray: 'Taglio: da 0 verso l\'esterno a 22,5°.' },
+  ru: { forced: 'Разрезы: луч из ω под углом 120°; луч из ω² под углом 240°.', ray: 'Разрез: луч из 0 под углом 22,5°.' },
+  it: { forced: 'Tagli: semiretta da ω a 120°; semiretta da ω² a 240°.', ray: 'Taglio: semiretta da 0 a 22,5°.' },
 };
 const CUT_WORDS = /branch cut|разрез|tagli/i;
 const ROOT_CUT = (cut) => [{ type: 'root', params: { n: 2, cut, k: 0 }, on: true }];
