@@ -608,7 +608,7 @@
     for (let j = 1; j <= S.steps.length; j++) {
       const st = S.steps[j - 1], b = built[j - 1], F = st && st.on !== false && b && !b.error ? mapFor(j - 1) : null;
       if (!F) continue;
-      for (const [i, c] of b.cuts.entries()) {
+      for (const [n, c] of b.cuts.entries()) {
         if (c.kind !== 'ray') continue;
         const win = stageWin(j - 1);
         // (the clockwise bank is dashed under the solid one: where the two coincide, as along the whole ray of a cut at the start of a glide, the dashes are left out, so the
@@ -626,7 +626,7 @@
           }
           if (look && look.own && look.own(j - 1) && side > 0) hatchCurve(pane, pts, hatchFrom(pane, c, F, proj, pts));
         });
-        cutSaid(pane, `at|${j}|${i}`, banksRay(banks), cutInView(pane, banks.map((bk) => bk.pts)));
+        cutSaid(pane, `at|${j}|${n}`, banksRay(banks), cutInView(pane, banks.map((bk) => bk.pts)));
         if (look && look.own && look.own(j - 1)) branchDot(pane, F(c.p), proj);
         if (look && look.marks && c.editable) {
           const h = cutHandleAt(pane, F, c, st, win, proj, !!(look.own && look.own(j - 1)));
