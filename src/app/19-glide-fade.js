@@ -18,7 +18,7 @@
   //   change is the most over the steps of its step j's change, held to half a cell (past it the weight is 0 anyway),
   //   less |j| SV_PAT_SLOPE; and no more than a quarter cell plus SV_PAT_SLOPE a frame from a step with no change (the
   //   motion's ends, a video's held frames), so the frames next to a rest frame, which is exact, come to it gradually;
-  // - svPatMove is the median of the points' changes.
+  // - svPatMove is the median of the points' changes, 0 where it is a quarter cell or less (the weight is 1 there).
   // So a frame drawn live, one drawn ahead and an export's frame (its steps the video's own, svPatSteps) at the same place
   // and pace weigh the pattern alike. Held, parked and rest frames, a scrub's, a frame the inverse pass does not draw, the
   // Phase and Cauchy styles and a frame whose points give no change read 0: the exact picture.
@@ -94,5 +94,7 @@
     }
     // (the steps with no change nearest the frame's, either way)
     const still = steps.map(([p, q], k) => (p === q ? Math.abs(k - SV_PAT_WIN) : Infinity));
-    if (out.length) svPatMove = Math.min(out.sort((p, q) => p - q)[(out.length - 1) >> 1], 0.25 + Math.min(...still) * SV_PAT_SLOPE);
+    // (under a quarter cell the weight is 1 whatever the motion: 0 then, so a slow frame sets no uniform of its own)
+    const m = out.length ? Math.min(out.sort((p, q) => p - q)[(out.length - 1) >> 1], 0.25 + Math.min(...still) * SV_PAT_SLOPE) : 0;
+    svPatMove = m > 0.25 ? m : 0;
   }
