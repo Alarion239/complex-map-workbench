@@ -205,6 +205,25 @@
     const mask = /** @type {any[]} */ (svMaskOn(scope) && GLR.inverseRequest ? [{ mask: true, scope }] : []);
     return mask.concat(svRestWarmPlanes([0]).map((k) => ({ b: k, u: null, asked: false, scope })), first.map((g) => ({ b: g.b, u: g.u, asked: false, scope })));
   }
+  // The scope not shown's jobs wait until the page's first glide has landed (#4115): they run once ready has come, and a
+  // frame's first draw of a program builds its pipeline, 0.5-0.8 s of the GPU process on lavapipe, behind which a press
+  // made then waits before its first moving frame (input and frames alike). Held, they leave the queue (svScopeLater, with
+  // the key they were queued under), so the queue's last tier (svFullWarm) runs as before; the first arrival at another
+  // plane (svArrive, a glide's landing) puts them back at its end, and they run when the queue next reaches them, at rest
+  // and idle as every job. A queue made again under another key drops them, and once released they are never held again.
+  // svScopeWait false runs them at once (set by a test hook alone, __cmwSteps({ scopeWait: false }))
+  let svScopeWait = true, svScopeFree = false, svScopeLater = { key: null, jobs: [] };
+  const svScopeHeld = (job) => svScopeWait && !svScopeFree && !!job.scope;
+  function svScopeLand() {
+    if (svScopeFree) return;
+    svScopeFree = true;
+    const { key, jobs } = svScopeLater;
+    svScopeLater = { key: null, jobs: [] };
+    if (!jobs.length || key !== svInvWarmKey) return;
+    const idle = !svInvJobs.length && !svInvFlushing;
+    svInvJobs.push(...jobs);
+    if (idle) svInvWarmNext();
+  }
   // the warm-up's jobs queued again (svPrestartInv) at rest on a plane when they were made ready under another key and
   // either the queue was made while the thread was parked between two planes, or Inside regions (a table that lands or
   // is taken in, a view that leaves or enters a table's cover). Each frame looks (glideRevRest), and so does the
@@ -243,6 +262,7 @@
     // (the planes Play lands on are svReady's too, land: a press behind the gate waits for them; the plane before the one
     // shown is not)
     const glides = svInvGlides(), land = svInvLandOffsets(glides), landed = new Set(svRestWarmPlanes(land));
+    svScopeLater = { key: null, jobs: [] };
     svInvJobs = /** @type {any[]} */ (glides.map((g) => ({ b: g.b, u: g.u, asked: false }))).concat(svMaskJobs(glides), svRestWarmPlanes([...new Set([1, ...land, -1])]).map((k) => ({ b: k, u: null, asked: false, land: landed.has(k) })), svOtherScopeJobs(glides));
     // (svReady's list built again against these jobs: a plane they land on whose paths are not ready yet is late)
     svInvStates = null;
@@ -319,19 +339,6 @@
   // (a test slot: svWarmOutlinesOff leaves the outlines out of the warm-ups' frames, svRestWarmDraw's and
   // svInvWarmNext's; set by a test hook alone, __cmwSteps({ warmOutlines: false }), and false in the app)
   let svWarmOutlinesOff = false;
-  // The scope not shown's glide jobs run once ready has come, where a press may land in their GPU work: a frame's first draw of
-  // a program builds its pipeline, and the full frame's raster at the pane's size follows it, together 0.5-2.8 s of the GPU
-  // process on lavapipe, which the press's first moving frame waits behind (its copy to the pane, #4115). svWarmDot draws
-  // the frame into one device pixel of it (GLR.scissored): the scissor is dynamic state, and the target, blending and write
-  // mask are the full frame's, so the pipeline built is the one that frame draws with, and the raster is one pixel's.
-  // svWarmScopeDot false draws the whole frame (set by a test hook alone, __cmwSteps({ warmScopeDot: false }))
-  let svWarmScopeDot = true;
-  function svWarmDot(pane, fr, draw) {
-    if (!fr.open) { GLR.begin(pane.pw, pane.ph); fr.open = true; }
-    let r = 'error';
-    GLR.scissored([[0, 0, 1, 1]], () => { r = draw(); });
-    return r;
-  }
   function svRestWarmDraw(b, f, into, inverseOnly) {
     const T = svT(), map = svBetween(svPlanes().indexOf(b)).map, pre = svCarryPre;
     let drawn = false;
@@ -509,6 +516,7 @@
   // (gen: the queue's, svInvGen; a step of an earlier queue ends it, so two queues of one key never both go on)
   function svInvWarmNext(gen = svInvGen) {
     if (gen !== svInvGen) return;
+    if (svInvJobs.length && svInvJobs.every(svScopeHeld)) { svScopeLater = { key: svInvWarmKey, jobs: svScopeLater.jobs.concat(svInvJobs) }; svInvJobs = []; }
     if (!svInvJobs.length) { glideRevWarmed(); svFullWarm(); return; }
     const key = svInvWarmKey, again = () => svInvWarmNext(gen);
     svIdle(() => {
@@ -544,7 +552,7 @@
       const wait = SV.gate ? 0 : Math.max(svInvQueuedAt, lastInputT) + SV_WARM_IDLE_MS - now;
       if (wait > 0) { setTimeout(again, Math.max(wait, SV_INV_WARM_AGAIN_MS)); return; }
       // (the first job a press waiting behind the gate does not put off, svInvPutOff, ahead of those it does)
-      const at = svInvJobs.findIndex((j) => !svInvPutOff(j) && !(j.half && svInvLinking()));
+      const at = svInvJobs.findIndex((j) => !svInvPutOff(j) && !svScopeHeld(j) && !(j.half && svInvLinking()));
       if (at < 0) { setTimeout(again, SV_INV_WARM_AGAIN_MS); return; }
       const job = svInvJobs[at], globe = SV.surf === 'sphere', T = svT(), done = () => { const i = svInvJobs.indexOf(job); if (i >= 0) svInvJobs.splice(i, 1); };
       // (the half job, svHalfJob: kept while the upsample still links, GLR.warmInverse building nothing yet; then the next job
@@ -630,8 +638,7 @@
           if (!globe && st.every((x) => x === 'ready')) {
             let drawn = false;
             const warmFrame = { open: false, offView: !!job.scope }, pane = h.paths.some((q) => q.inv && q.inv.nr) ? svWarmPane() : paneL;
-            const draw = () => svDrawInverse(pane, h.list, h.paths, T, warmFrame, job.u, null, null, job.b);
-            try { drawn = glideRevWarmJob(() => (job.scope && svWarmScopeDot ? svWarmDot(pane, warmFrame, draw) : draw())) === 'drawn'; } catch (e) { drawn = false; }
+            try { drawn = glideRevWarmJob(() => svDrawInverse(pane, h.list, h.paths, T, warmFrame, job.u, null, null, job.b)) === 'drawn'; } catch (e) { drawn = false; }
             // (then a layer job, which draws the pulled-back regions' bands and asks for the half-size pipelines their coarse
             // draws use, so the first glide's frames do not refuse them; queued after the glides' jobs, ahead of those a press
             // waiting behind the gate puts off. This frame's own draws use none: its colour is drawn whole, and the glide's half

@@ -404,7 +404,7 @@
     // (the tour and an example's Try line listen for it: a plane reached other than the one it was at; not a plane the view was
     // opened on)
     SV.at = i;
-    if (was !== i) { const n = svPlanes().length; tourEmit('plane-changed', { i, n, last: i === n - 1 }); svPrestartSoon(300); }
+    if (was !== i) { const n = svPlanes().length; tourEmit('plane-changed', { i, n, last: i === n - 1 }); svPrestartSoon(300); svScopeLand(); }
     if (typeof sndRelayout === 'function') sndRelayout();
     const live = SV.els && SV.els.live;
     if (live) live.textContent = svAheadTail(svLabel());
