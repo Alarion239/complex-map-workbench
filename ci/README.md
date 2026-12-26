@@ -116,7 +116,7 @@ node ci/gate.js --tier                             # all of it, here (ci/gate.js
   large to take whole. The plan lists them (`browser suites` in `--print`, `suites=` in `--github`), and `ci/gate.js`
   and `--run` run them in one `ci/browser.js --only` step. The maths rows (`src/{cx,…,glsl}.js`) name four sentinel
   glides, 427 s in all on lavapipe (drawn by `ANGLE (Mesa, Vulkan 1.4.318 (llvmpipe …))`, 4 cores, #3577). The inverse
-  pass's files (`src/{inverse,invops,invpatterns,glslroots}.js`) also name `steps_glide_inverse`, and the series
+  pass's files (`src/{inverse,invops,invrept,invpatterns,glslroots}.js`) also name `steps_glide_inverse`, and the series
   reversion's (`src/{reversion,revworker,glslrev}.js` and `src/app/03-glide-rev*.js`) `steps_glide_rev`.
 - **The suite map:** `ci/suite_reach.json` lists, for each part of the app and the GL (`src/app/NN-*.js`,
   `src/gl/NN-*.js`), the views suites that reach it: a function of that file ran in the suite, under V8's precise

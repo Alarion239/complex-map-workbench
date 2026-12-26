@@ -3,11 +3,14 @@
   // by the share of the pixel where F has none; nothing elsewhere. The share: F at the pixel's centre and its four
   // corners, and where they do not all agree, at NV_N x NV_N points of the pixel, so the edge of a set with no value (the
   // Mandelbrot set under the Douady-Hubbard map) is drawn by its cover of each pixel, not by its centre alone)
-  const COLORPLOT_FS = `
+  // (w has no finite value: NaN or past float32's top; also the Landscape's rim, LAND_RIM_FS)
+  const NO_FIN = `
+bool noFin(vec2 w) { return !(abs(w.x) < 3e38 && abs(w.y) < 3e38); }
+`;
+  const COLORPLOT_FS = NO_FIN + `
 uniform vec2 uCenter; uniform vec2 uInvScale; uniform vec4 uVp; uniform int uNoValue;
 out vec4 o;
 const int NV_N = 4;
-bool noFin(vec2 w) { return !(abs(w.x) < 3e38 && abs(w.y) < 3e38); }
 vec3 noValueCol(vec2 w) { return abs(w.x) > 3e38 || abs(w.y) > 3e38 ? vec3(0.96078) : nanHatch(gl_FragCoord.xy, uDpr); }
 void main() {
   vec2 p = gl_FragCoord.xy - uVp.xy - 0.5 * uVp.zw, z = uCenter + p * uInvScale, w = mapF(z);
