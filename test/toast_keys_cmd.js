@@ -69,9 +69,39 @@ await show('Saved strip.png.', null, { ms: 60000 });
 // the liveness is judged again where it ends, within TOAST_COVER_MS (200 ms) of the last move or YIELD_EASE_MS (170 ms) after the ease starts:
 // the two together, with a frame's slack, are 400 ms). The wait ends at the first rest, or at LIVE_MAX_MS with the last reading and rest: false.
 const LIVE_REST_MS = 400, LIVE_MAX_MS = 5000;
-const LIVE_PROBE = `(() => { const t = document.querySelector('#toastHost .toast'), m = document.querySelector('.modal-bg .modal'), host = document.getElementById('toastHost'); if (!t || !m) return { live: host.hasAttribute('data-clear-of-dialog'), over: -1, message: !!t, dialog: !!m }; const r = t.getBoundingClientRect(), edge = m.getBoundingClientRect().bottom, rect = (b) => [b.left, b.top, b.right, b.bottom].map((v) => Math.round(v * 10) / 10); const hit = [...document.querySelector('.modal-bg').querySelectorAll('button, a[href], input, select, textarea, [tabindex]')].filter((c) => { const b = c.getBoundingClientRect(); return b.width > 0 && b.top < edge && b.right > r.left && b.left < r.right && b.bottom > r.top && b.top < r.bottom; }); return { live: host.hasAttribute('data-clear-of-dialog'), over: hit.length, message: rect(r), edge: Math.round(edge * 10) / 10, dialog: rect(m.getBoundingClientRect()), overlapped: hit.slice(0, 3).map((c) => (c.id || c.className || c.tagName) + ' ' + rect(c.getBoundingClientRect())), viewport: [innerWidth, innerHeight] }; })()`;
-const liveAtRest = () => ev(`await (async () => { const read = () => (${LIVE_PROBE}); const t0 = performance.now(); let sig = '', moved = t0; for (;;) { const d = read(), s = JSON.stringify(d), now = performance.now(); if (s !== sig) { sig = s; moved = now; } if (now - moved >= ${LIVE_REST_MS}) return { rest: true, ms: Math.round(now - t0), d }; if (now - t0 > ${LIVE_MAX_MS}) return { rest: false, ms: Math.round(now - t0), d }; await new Promise((r) => setTimeout(r, 50)); } })()`, LIVE_MAX_MS + 5000);
-const liveRow = (name, r) => { ok(name + ' (the message and the dialog come to rest)', r.rest, r); ok(name, r.d.live === (r.d.over === 0), r); };
+const LIVE_PROBE = `(() => {
+  const t = document.querySelector('#toastHost .toast'), m = document.querySelector('.modal-bg .modal'), host = document.getElementById('toastHost');
+  const live = host.hasAttribute('data-clear-of-dialog');
+  if (!t || !m) return { live, over: -1, message: !!t, dialog: !!m };
+  const r = t.getBoundingClientRect(), edge = m.getBoundingClientRect().bottom;
+  const rect = (b) => [b.left, b.top, b.right, b.bottom].map((v) => Math.round(v * 10) / 10);
+  const hit = [...document.querySelector('.modal-bg').querySelectorAll('button, a[href], input, select, textarea, [tabindex]')].filter((c) => {
+    const b = c.getBoundingClientRect();
+    return b.width > 0 && b.top < edge && b.right > r.left && b.left < r.right && b.bottom > r.top && b.top < r.bottom;
+  });
+  return {
+    live, over: hit.length, message: rect(r), edge: Math.round(edge * 10) / 10, dialog: rect(m.getBoundingClientRect()),
+    overlapped: hit.slice(0, 3).map((c) => (c.id || c.className || c.tagName) + ' ' + rect(c.getBoundingClientRect())), viewport: [innerWidth, innerHeight],
+  };
+})()`;
+const liveAtRest = () => ev(`await (async () => {
+  const read = () => (${LIVE_PROBE});
+  const t0 = performance.now();
+  let sig = '', moved = t0;
+  for (;;) {
+    const d = read(), s = JSON.stringify(d), now = performance.now();
+    if (s !== sig) { sig = s; moved = now; }
+    if (now - moved >= ${LIVE_REST_MS}) return { rest: true, ms: Math.round(now - t0), d };
+    if (now - t0 > ${LIVE_MAX_MS}) return { rest: false, ms: Math.round(now - t0), d };
+    await new Promise((r) => setTimeout(r, 50));
+  }
+})()`, LIVE_MAX_MS + 5000);
+// A reading with no message or no dialog answers over -1 (with the liveness off), which the equality alone would hold: the reading must have both.
+const liveRow = (name, r) => {
+  ok(name + ' (the message and the dialog come to rest)', r.rest, r);
+  ok(name + ' (a message and a dialog are there)', r.d.over >= 0, r);
+  ok(name, r.d.live === (r.d.over === 0), r);
+};
 const dlgAt = await liveAtRest(), dlg = dlgAt.d;
 // (the × is read where the message rests too: a message the edge is still easing under is no reading of what lies under it)
 const under = await ev(`(() => { const x = ${T}.querySelector('.toast-x').getBoundingClientRect(), e = document.elementFromPoint(x.left + x.width / 2, x.top + x.height / 2); return e && e.closest('.toast-x') ? 'x' : e && e.closest('#xfMore') ? 'more' : e && e.tagName; })()`);

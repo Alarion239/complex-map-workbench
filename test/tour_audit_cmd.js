@@ -20,11 +20,21 @@ const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) 
 const CFG = Object.assign({ sizes: [[360, 780], [390, 844], [844, 390], [768, 1024], [1024, 700], [1152, 720], [1440, 900]], themes: ['light', 'dark'], langs: ['en', 'ru'], inputs: ['mouse', 'touch'], shots: null,
   steps: true, spot: true, layers: true, follow: true, focus: true, layerAll: [390, 768, 1440] },
   typeof AUDIT_CFG !== 'undefined' ? AUDIT_CFG : {});
+const os = process.mainModule.require('os');
 const { LUM_JS } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'contrast.js'), 'utf8'))();
 const SPOT = eval(fs.readFileSync(DIR + '/../tour_audit_spot.js', 'utf8') + '; SPOT');
 // (window.__audLong: the page's long tasks, kept for stopTour's fault text: what the main thread was doing when a call outran its cap)
 const LONG_KEPT = 20;
-const inject = () => ev(`window.__aud = ${SPOT}; (() => { if (window.__audLong) return; window.__audLong = []; try { new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__audLong.push({ at: Math.round(e.startTime), ms: Math.round(e.duration) }); window.__audLong.splice(0, Math.max(0, window.__audLong.length - ${LONG_KEPT})); }).observe({ type: 'longtask', buffered: true }); } catch (e) { /* no long-task entries here */ } })(); 1`);
+const inject = () => ev(`window.__aud = ${SPOT}; (() => {
+  if (window.__audLong) return;
+  window.__audLong = [];
+  try {
+    new PerformanceObserver((l) => {
+      for (const e of l.getEntries()) window.__audLong.push({ at: Math.round(e.startTime), ms: Math.round(e.duration) });
+      window.__audLong.splice(0, Math.max(0, window.__audLong.length - ${LONG_KEPT}));
+    }).observe({ type: 'longtask', buffered: true });
+  } catch (e) { /* no long-task entries here */ }
+})(); 1`);
 const U = `http://localhost:${PORT}/test.html`;
 const R = [], ROWS = [];
 let PINNED = false;
@@ -56,17 +66,24 @@ const shown = async (sel, o = {}) => {
 // after a close, a stop or a key: only what still animates (no condition of its own, so no check is let off)
 const calm = () => settled({ panes: false });
 // The page as it is, for a fault text: whether the tour is still running and where, how long the next frame takes (null: none within 2 s), the
-// visibility, the page's own clock, its last long tasks (start, ms), the animations running, and the machine's load (what else runs on it).
+// visibility, the page's own clock, its last long tasks (start, ms), the animations running (named as the kit names them), and the machine's load (what else runs on it).
 const pageState = async () => {
   const st = await ev(`(async () => {
     const t0 = performance.now();
-    const frame = await Promise.race([new Promise((r) => requestAnimationFrame(() => r(Math.round(performance.now() - t0)))), new Promise((r) => setTimeout(() => r(null), 2000))]);
+    const frame = await Promise.race([
+      new Promise((r) => requestAnimationFrame(() => r(Math.round(performance.now() - t0)))),
+      new Promise((r) => setTimeout(() => r(null), 2000)),
+    ]);
     const on = typeof Tour !== 'undefined' && Tour.isActive();
-    return { tourActive: on, step: on ? Tour.current() : null, nextFrameMs: frame, visibility: document.visibilityState, readyState: document.readyState, pageNowMs: Math.round(performance.now()),
-      longTasks: (window.__audLong || []).slice(-5), animations: document.getAnimations().filter((a) => a.playState === 'running').slice(0, 5).map((a) => ({ name: a.animationName || a.transitionProperty || a.id || a.constructor.name, duration: a.effect && a.effect.getTiming().duration, currentTime: a.currentTime == null ? null : Math.round(a.currentTime) })) };
+    const describe = ${animDescribe};
+    return {
+      tourActive: on, step: on ? Tour.current() : null, nextFrameMs: frame, visibility: document.visibilityState,
+      readyState: document.readyState, pageNowMs: Math.round(performance.now()),
+      longTasks: (window.__audLong || []).slice(-5),
+      animations: document.getAnimations().filter((a) => a.playState === 'running').slice(0, 5).map(describe),
+    };
   })()`, 5000);
-  let load = null;
-  try { load = fs.readFileSync('/proc/loadavg', 'utf8').split(' ').slice(0, 3).join(' '); } catch (e) { /* no /proc here */ }
+  const load = os.loadavg().map((v) => Math.round(v * 100) / 100).join(' ');
   return { page: st && st.__exc !== undefined ? { exc: st.__exc } : st, load };
 };
 // Ends the tour when one runs, then waits for the page's animations to end. Tour.stop() ends the run in the same task and answers an already

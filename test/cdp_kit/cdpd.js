@@ -274,6 +274,19 @@ H.nav = async (url) => {
 // (a script that answers but takes longer than this after DOMContentLoaded, a slow CDN, also ends the wait early: a suite that reads what
 // such a script makes, MathJax's formulas, waits on it in its own `until`, as the export suites do: window.MathJax && MathJax.tex2svg)
 const LOAD_GRACE_MS = 5000;
+// A running finite animation, named for a fault text (page-side source, for an ev or a settled wait): what it is (a CSS animation's name, a
+// transition's property, else its id), its target element, its duration and iterations (the effect's timing) and its currentTime, so a wait
+// that ran out says which animation outlasted it. `animDescribe` (a command file's helper) is the one describer: tour_audit's page state names animations through it too.
+const ANIM_DESCRIBE = String.raw`(a) => {
+  const e = a.effect, tg = e && e.target, tm = e && e.getTiming();
+  const cls = tg && typeof tg.className === 'string' && tg.className.trim() ? '.' + tg.className.trim().split(/\s+/).join('.') : '';
+  const sel = !tg ? null : tg.tagName.toLowerCase() + (tg.id ? '#' + tg.id : '') + cls + (e.pseudoElement || '');
+  return {
+    name: a.animationName || a.transitionProperty || a.id || a.constructor.name, kind: a.constructor.name, id: a.id || null, target: sel,
+    duration: tm && tm.duration, iterations: tm && tm.iterations, currentTime: a.currentTime == null ? null : Math.round(a.currentTime),
+  };
+}`;
+H.animDescribe = ANIM_DESCRIBE;
 const ANIMS_NAMED = 5;   // (how many running animations a wait that ran out names: the first five)
 H.LOAD_GRACE_MS = LOAD_GRACE_MS;   // (for a suite that holds a request back past it)
 const HUNG = new Map();   // (what the settled calls of the running command file went on with the document still loading: its kitHung)
@@ -301,13 +314,7 @@ H.settled = async (o = {}) => {
       if (!open.length) return null;
       return { state: document.readyState, since, open };
     };
-    // a running finite animation, named for the answer: what it is (a CSS animation's name, a transition's property, else its id), its target element,
-    // its duration and iterations (the effect's timing) and its currentTime, so a wait that ran out says which animation outlasted it
-    const describe = (a) => {
-      const e = a.effect, tg = e && e.target, tm = e && e.getTiming();
-      const sel = !tg ? null : tg.tagName.toLowerCase() + (tg.id ? '#' + tg.id : '') + (typeof tg.className === 'string' && tg.className.trim() ? '.' + tg.className.trim().split(/\\s+/).join('.') : '') + (e.pseudoElement || '');
-      return { name: a.animationName || a.transitionProperty || a.id || a.constructor.name, kind: a.constructor.name, id: a.id || null, target: sel, duration: tm && tm.duration, iterations: tm && tm.iterations, currentTime: a.currentTime == null ? null : Math.round(a.currentTime) };
-    };
+    const describe = ${ANIM_DESCRIBE};
     let hung = null, anims = [];
     for (;;) {
       if (!only) await frames();
