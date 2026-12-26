@@ -319,6 +319,19 @@
   // (a test slot: svWarmOutlinesOff leaves the outlines out of the warm-ups' frames, svRestWarmDraw's and
   // svInvWarmNext's; set by a test hook alone, __cmwSteps({ warmOutlines: false }), and false in the app)
   let svWarmOutlinesOff = false;
+  // The scope not shown's glide jobs run once ready has come, where a press may land in their GPU work: a frame's first draw of
+  // a program builds its pipeline, and the full frame's raster at the pane's size follows it, together 0.5-2.8 s of the GPU
+  // process on lavapipe, which the press's first moving frame waits behind (its copy to the pane, #4115). svWarmDot draws
+  // the frame into one device pixel of it (GLR.scissored): the scissor is dynamic state, and the target, blending and write
+  // mask are the full frame's, so the pipeline built is the one that frame draws with, and the raster is one pixel's.
+  // svWarmScopeDot false draws the whole frame (set by a test hook alone, __cmwSteps({ warmScopeDot: false }))
+  let svWarmScopeDot = true;
+  function svWarmDot(pane, fr, draw) {
+    if (!fr.open) { GLR.begin(pane.pw, pane.ph); fr.open = true; }
+    let r = 'error';
+    GLR.scissored([[0, 0, 1, 1]], () => { r = draw(); });
+    return r;
+  }
   function svRestWarmDraw(b, f, into, inverseOnly) {
     const T = svT(), map = svBetween(svPlanes().indexOf(b)).map, pre = svCarryPre;
     let drawn = false;
@@ -617,7 +630,8 @@
           if (!globe && st.every((x) => x === 'ready')) {
             let drawn = false;
             const warmFrame = { open: false, offView: !!job.scope }, pane = h.paths.some((q) => q.inv && q.inv.nr) ? svWarmPane() : paneL;
-            try { drawn = glideRevWarmJob(() => svDrawInverse(pane, h.list, h.paths, T, warmFrame, job.u, null, null, job.b)) === 'drawn'; } catch (e) { drawn = false; }
+            const draw = () => svDrawInverse(pane, h.list, h.paths, T, warmFrame, job.u, null, null, job.b);
+            try { drawn = glideRevWarmJob(() => (job.scope && svWarmScopeDot ? svWarmDot(pane, warmFrame, draw) : draw())) === 'drawn'; } catch (e) { drawn = false; }
             // (then a layer job, which draws the pulled-back regions' bands and asks for the half-size pipelines their coarse
             // draws use, so the first glide's frames do not refuse them; queued after the glides' jobs, ahead of those a press
             // waiting behind the gate puts off. This frame's own draws use none: its colour is drawn whole, and the glide's half
