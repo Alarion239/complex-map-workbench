@@ -371,19 +371,21 @@ const InvPatterns = (() => {
     }
     st.m = Math.min(st.m, c.D);
   }
-  // frontJump(j1, f1, j2, f2) -> whether the pair the start colour mixes is not the same two preimages over the pixel's
-  // quad (InvPatterns.frontWeight's jump; the inverse pass's IX_FADE_MIX): j1, j2 the fwidth (|x| + |y|) of the pair's
-  // tie points, ordered by the tie rule, f1, f2 each one's footprint (|dX| + |dY|, dz per pixel step). A preimage moves
-  // by about its footprint from pixel to pixel, so one moving more than FRONT_JUMP footprints is another preimage: the
-  // runner-up changed across the quad, and with it the order of the pair, so d jumps there without crossing 0
+  // frontSteady(j, f) -> whether a tie point is the same preimage over the pixel's quad: j its fwidth (|x| + |y|), f its
+  // footprint (|dX| + |dY|, dz per pixel step). A preimage moves by about its footprint from pixel to pixel, so one
+  // moving more than FRONT_JUMP footprints is another preimage. frontJump(jF, fF, jR, fR) -> whether the front is the
+  // same preimage over the quad and the runner-up is not (jF, fF the front's, jR, fR the runner-up's; frontWeight's
+  // jump; the inverse pass's IX_FADE_MIX): the runner-up changed across the quad, and d with it, with no crossing
   const FRONT_JUMP = 4;
-  const frontJump = (j1, f1, j2, f2) => !(j1 <= FRONT_JUMP * f1 && j2 <= FRONT_JUMP * f2);
+  const frontSteady = (j, f) => j <= FRONT_JUMP * f;
+  const frontJump = (jF, fF, jR, fR) => frontSteady(jF, fF) && !frontSteady(jR, fR);
   // frontWeight(f, r, U, fw, before, band, jump) -> the front f's weight over the runner-up r in the start colour, as
   // the inverse pass's IX_FADE_MIX takes it (f, r: {D, cv, z}; U: the pixel's largest coverage; fw: the pixel's fwidth
-  // of d, the first's key less the second's, the pair ordered by before; band: the tie band at the smaller key; jump:
-  // frontJump's answer at the pixel): 1 with no runner-up; else the front's coverage over U times its key share,
-  // clamp(0.5 - d / fw) for the first, the rest for the second, 1 where fw is within the band or the pair jumps (fw
-  // then spans the jump, not a crossing)
+  // of d, the first's key less the second's, the pair ordered front first where the front is the same preimage over
+  // the quad (frontSteady), else by before, so that d keeps its orientation over the quad; band: the tie band at the
+  // smaller key; jump: frontJump's answer at the pixel): 1 with no runner-up; else the front's coverage over U times
+  // its key share, clamp(0.5 - d / fw) for the first, the rest for the second, 1 where fw is within the band or the
+  // pair jumps (fw then spans the runner-up's change, not a crossing)
   function frontWeight(f, r, U, fw, before, band, jump) {
     if (!r || !(Math.abs(f.D - r.D) < 1e30)) return 1;
     const p = before(f, r), d = p ? f.D - r.D : r.D - f.D, q = Math.min(1, Math.max(0, 0.5 - d / fw));
@@ -711,7 +713,7 @@ const InvPatterns = (() => {
     return lo > hi ? { op: j, lo: 1, hi: 0 } : { op: j, lo: lo - 1, hi: hi + 1 };
   }
   return { PATTERNS, sqAA, hexRGB, patternColor, powPrefix, POW_EPS, prefixStopLB, prePrefix, preCert, PRE_OMIT, boxDist, rayBoxDist, powStopSet, PER_EPS,
-    addStopSet, addStopLB, mobStopLB, opFeatures, perReduce, keyRamp, KEY_RAMP_H, KEY_SAME, keyClasses, frontTake, frontWeight, frontJump, FRONT_JUMP,
+    addStopSet, addStopLB, mobStopLB, opFeatures, perReduce, keyRamp, KEY_RAMP_H, KEY_SAME, keyClasses, frontTake, frontWeight, frontSteady, frontJump, FRONT_JUMP,
     sectorSpec, sectorRange, sectorShare, sectorMember, SEC_N_MAX, secRange, SEC_K_MAX, logSlices, entireOp, halfCover, satKey, SAT_T, layerA, restAcc, setDir };
 })();
 import { CX } from './cx.js';

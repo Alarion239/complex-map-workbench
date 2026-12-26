@@ -8,9 +8,9 @@
 //   takes (as front or as runner-up) moves by at most half the key difference's step over fwidth, 0.5 each at the
 //   crossing, 1 and 0 a pixel away; within the tie band of fwidth (keys equal over the quad) the front takes all; and
 //   the front's share is scaled by its coverage over U;
-// - frontJump tells a pair whose tie points move more than FRONT_JUMP footprints over the quad (another preimage: the
-//   runner-up changed, and the pair's order with it), and there frontWeight gives the front all of its key share, as
-//   fwidth then spans the jump of d, not a crossing.
+// - frontSteady tells a tie point that moves more than FRONT_JUMP footprints over the quad (another preimage);
+//   frontJump, a front that stays with a runner-up that does not, and there frontWeight gives the front all of its key
+//   share, as fwidth then spans the runner-up's change, not a crossing.
 // Run: node test/t_front_take.js   (exit code 1 on any failure)
 global.CX = require('../src/cx.js');
 global.Expr = require('../src/parse.js');
@@ -53,15 +53,19 @@ st = take([cand('P', 2, 1), cand('Q', 2, 0)]);
 check('frontWeight: keys equal over the quad (fwidth within the tie band): the front takes all', InvPatterns.frontWeight(st.c, st.r, 1, band(2) / 2, before, band(2), false) === 1, names(st));
 st = take([cand('P', 1, 1, 0.4), cand('Q', 2, 0)]);
 check('frontWeight: a front far ahead takes its coverage over U, the runner-up the rest', Math.abs(InvPatterns.frontWeight(st.c, st.r, 0.8, fw, before, band(1), false) - 0.5) < 1e-12, names(st));
-// (the pair's jump: j1, j2 the fwidth of the two tie points, f1, f2 their footprints)
+// (a tie point's fwidth j against its footprint f; the front's jF, fF, the runner-up's jR, fR)
 const J = InvPatterns.FRONT_JUMP;
-check('frontJump: tie points within FRONT_JUMP footprints (the bound itself among them) are the same pair over the quad',
-  !InvPatterns.frontJump(0, 1, 0, 1) && !InvPatterns.frontJump(J * 0.5, 0.5, J * 2, 2) && !InvPatterns.frontJump(J * 0.999, 1, 1, 1));
-check('frontJump: a tie point moving more than FRONT_JUMP footprints, either of the two, is another preimage',
-  InvPatterns.frontJump(J * 1.001, 1, 0, 1) && InvPatterns.frontJump(0, 1, J * 2.002, 2) && InvPatterns.frontJump(8, 0, 0, 1));
-check('frontJump: a NaN (an undefined fwidth) counts as a jump', InvPatterns.frontJump(NaN, 1, 0, 1) && InvPatterns.frontJump(0, 1, 0, NaN));
+check('frontSteady: a tie point moving within FRONT_JUMP footprints (the bound itself among them) is the same preimage',
+  InvPatterns.frontSteady(0, 1) && InvPatterns.frontSteady(J * 2, 2) && InvPatterns.frontSteady(J * 0.999, 1));
+check('frontSteady: one moving more than FRONT_JUMP footprints, or with no footprint, is another preimage; a NaN too',
+  !InvPatterns.frontSteady(J * 1.001, 1) && !InvPatterns.frontSteady(8, 0) && !InvPatterns.frontSteady(NaN, 1));
+check('frontJump: the front the same preimage over the quad and the runner-up another',
+  InvPatterns.frontJump(1, 1, J * 2.002, 2) && InvPatterns.frontJump(0, 1, NaN, 1));
+check('frontJump: no jump where both stay, or where the front itself switches (a crossing in the quad)',
+  !InvPatterns.frontJump(1, 1, 1, 1) && !InvPatterns.frontJump(J * 2, 1, J * 2, 1) && !InvPatterns.frontJump(J * 2, 1, 0, 1)
+  && !InvPatterns.frontJump(NaN, 1, J * 2, 1));
 // (the eyes reviewer's dot, 8080527055: at the quad's corner the runner-up changed, the pair's order flipped and d
-// jumps from -h to +h over the quad, fwidth 4 h, so without the guard the second takes 0.25 though the keys never
+// jumps from -h to +h over the quad, fwidth 4 h, so without the jump the second takes 0.25 though the keys never
 // cross)
 const h = 0.01;
 st = take([cand('P', 1, 1), cand('Q', 1 + h, 0)]);

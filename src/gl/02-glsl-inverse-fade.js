@@ -12,19 +12,22 @@
   //  - IX_FADE_DK(dk) (ixDK, ixDKTail): no early stop before the smallest start key;
   //  - IX_FADE_INIT and IX_FADE_MIX (main): the start front reset, and the composite C mixed by uFadeS with the start
   //    colour: the front's colour over the runner-up's at the front's weight (InvPatterns.frontWeight), each packed as
-  //    an entry's by one ixCarryColKept call. That weight is the front's coverage over U times its key share: the pair
-  //    ordered by ixTieWins, d the first's start key less the second's, the first takes clamp(0.5 - d / fwidth(d)), so
-  //    where the two keys cross the front's switch from one preimage to the other is blended over about a pixel; where
-  //    fwidth(d) is within the tie band (keys equal over the quad) the front takes all. So does it where the pair jumps
-  //    (InvPatterns.frontJump): a tie point whose fwidth (|x| + |y|) is over IX_FRONT_JUMP of its footprints
-  //    (|dX| + |dY|, its move per pixel step) is another preimage across the quad: the runner-up changed there and
-  //    with it the pair's order, so d changes sign by a jump, not a crossing: blended, a far colour would leak in at
-  //    the quad's corner. With no runner-up the front's colour is the start colour. fwidth is taken for every
-  //    pixel of a frame with fading poles, so its control flow is uniform except past the per-pixel exits before it
-  //    (IX_REPT's ixRepKeep discard, its continue mark and its no-value hatch, main in 02-glsl-inverse.js): there a
-  //    quad neighbour has left and fwidth reads an undefined value. That costs no colour outside the pixel's own two:
-  //    a NaN fails the jump test and the band test, so the front takes all, and any other value moves a_ only within
-  //    [0, 1] (clamp), a mix of the front's colour and the runner-up's
+  //    an entry's by one ixCarryColKept call. That weight is the front's coverage over U times its key share: d the
+  //    first's start key less the second's, the first takes clamp(0.5 - d / fwidth(d)), so where the two keys cross
+  //    the front's switch from one preimage to the other is blended over about a pixel; where fwidth(d) is within the
+  //    tie band (keys equal over the quad) the front takes all. d keeps its orientation over the quad, so that fwidth
+  //    reads the keys' slope: the pair is ordered front first where the front is the same preimage over the quad (its
+  //    tie point's fwidth, |x| + |y|, within IX_FRONT_JUMP of its footprints |dX| + |dY|, its move per pixel step;
+  //    InvPatterns.frontSteady), as two preimages whose ixTieWins order turns over the quad would flip d's sign; else,
+  //    the front switching within the quad, by ixTieWins. Where the front is the same preimage and the runner-up is
+  //    not (InvPatterns.frontJump), the runner-up changed across the quad, and d with it, with no crossing: the front
+  //    takes all, as a blend over that jump would leak a far colour in at the quad's corner. With no runner-up the
+  //    front's colour is the start colour. fwidth is taken for every pixel of a frame with fading poles, so its control
+  //    flow is uniform except past the per-pixel exits before it (IX_REPT's ixRepKeep discard, its continue mark and
+  //    its no-value hatch, main in 02-glsl-inverse.js): there a quad neighbour has left and fwidth reads an undefined
+  //    value. That costs no colour outside the pixel's own two: a NaN fails each comparison it enters (the front's
+  //    steady test: the tie order, no jump; the runner-up's: a jump; the band test: the front takes all), and any
+  //    other value moves a_ only within [0, 1] (clamp), a mix of the front's colour and the runner-up's
   const INV_FADE = `#ifdef IX_CARRY
 uniform int uSingF; uniform float uFadeS; const float IX_FRONT_JUMP = 4.0;
 float ixDSx; float ixSD; float ixSDm; vec2 ixST; vec2 ixSZ; bool ixSF; vec2 ixSdX; vec2 ixSdY; float ixSC;
@@ -35,7 +38,7 @@ float ixRD; vec2 ixRT; vec2 ixRZ; bool ixRF; vec2 ixRdX; vec2 ixRdY;
 #define IX_FADE_LEAF(DS, tz, z, zf, dX, dY, cv) if (uSingF != 0) { float ds_ = DS; bool w_ = ds_ < ixSDm ? !(ixSD < 1e38 && ixKeyTie(ds_, ixSD) && ixTieWins(ixST, tz)) : ixKeyTie(ixSDm, ds_) && ixTieWins(tz, ixST); ixSDm = min(ixSDm, ds_); if (w_) { if (ixSD < 1e38) { ixRD = ixSD; ixRT = ixST; ixRZ = ixSZ; ixRF = ixSF; ixRdX = ixSdX; ixRdY = ixSdY; } ixSD = ds_; ixST = tz; ixSZ = z; ixSF = zf; ixSdX = dX; ixSdY = dY; ixSC = cv; } else if (ds_ < ixRD ? !(ixRD < 1e38 && ixKeyTie(ds_, ixRD) && ixTieWins(ixRT, tz)) : ixKeyTie(ixRD, ds_) && ixTieWins(tz, ixRT)) { ixRD = ds_; ixRT = tz; ixRZ = z; ixRF = zf; ixRdX = dX; ixRdY = dY; } }
 #define IX_FADE_DK(dk) (uSingF != 0 ? max(dk, ixSDm) : (dk))
 #define IX_FADE_INIT ixSD = 1e38; ixSDm = 1e38; ixRD = 1e38;
-#define IX_FADE_MIX if (uSingF != 0) { bool r_ = ixSD < 1e38 && ixRD < 1e38, p_ = ixTieWins(ixST, ixRT); float d_ = r_ ? (p_ ? ixSD - ixRD : ixRD - ixSD) : 0.0; r_ = r_ && abs(d_) < 1e30; float fw_ = fwidth(r_ ? d_ : 0.0); vec2 j1_ = fwidth(r_ ? (p_ ? ixST : ixRT) : vec2(0.0)), j2_ = fwidth(r_ ? (p_ ? ixRT : ixST) : vec2(0.0)); if (ixSD < 1e38) { float a_ = 1.0, fS_ = cx_abs(ixSdX) + cx_abs(ixSdY), fR_ = cx_abs(ixRdX) + cx_abs(ixRdY); bool c_ = j1_.x + j1_.y <= IX_FRONT_JUMP * (p_ ? fS_ : fR_) && j2_.x + j2_.y <= IX_FRONT_JUMP * (p_ ? fR_ : fS_); if (r_ && c_ && fw_ > ixTieBand(min(ixSD, ixRD))) { float q_ = clamp(0.5 - d_ / fw_, 0.0, 1.0); a_ = p_ ? q_ : 1.0 - q_; } if (r_) a_ *= min(ixSC / U, 1.0); vec3 s_ = vec3(0.0); for (int k_ = 0; k_ < 2; k_++) { bool f_ = k_ == 0; if (!f_ && !(a_ < 1.0)) break; vec3 c_ = ixUnpack(ixPack(ixCarryColKept(f_ ? ixSZ : ixRZ, f_ ? ixSF : ixRF, f_ ? ixSdX : ixRdX, f_ ? ixSdY : ixRdY))); s_ = f_ ? c_ : mix(c_, s_, a_); } C = mix(C, cover * s_, uFadeS); } }
+#define IX_FADE_MIX if (uSingF != 0) { bool r_ = ixSD < 1e38 && ixRD < 1e38, p_ = ixTieWins(ixST, ixRT); float d_ = r_ ? (p_ ? ixSD - ixRD : ixRD - ixSD) : 0.0; r_ = r_ && abs(d_) < 1e30; float fw_ = fwidth(r_ ? d_ : 0.0), fF_ = fwidth(r_ ? ixSD - ixRD : 0.0); vec2 jS_ = fwidth(ixSD < 1e38 ? ixST : vec2(0.0)), jR_ = fwidth(r_ ? ixRT : vec2(0.0)); if (ixSD < 1e38) { float a_ = 1.0; bool t_ = jS_.x + jS_.y <= IX_FRONT_JUMP * (cx_abs(ixSdX) + cx_abs(ixSdY)), c_ = !t_ || jR_.x + jR_.y <= IX_FRONT_JUMP * (cx_abs(ixRdX) + cx_abs(ixRdY)); if (t_) { p_ = true; d_ = ixSD - ixRD; fw_ = fF_; } if (r_ && c_ && fw_ > ixTieBand(min(ixSD, ixRD))) { float q_ = clamp(0.5 - d_ / fw_, 0.0, 1.0); a_ = p_ ? q_ : 1.0 - q_; } if (r_) a_ *= min(ixSC / U, 1.0); vec3 s_ = vec3(0.0); for (int k_ = 0; k_ < 2; k_++) { bool f_ = k_ == 0; if (!f_ && !(a_ < 1.0)) break; vec3 c_ = ixUnpack(ixPack(ixCarryColKept(f_ ? ixSZ : ixRZ, f_ ? ixSF : ixRF, f_ ? ixSdX : ixRdX, f_ ? ixSdY : ixRdY))); s_ = f_ ? c_ : mix(c_, s_, a_); } C = mix(C, cover * s_, uFadeS); } }
 #else
 #define IX_FADE_KEY0
 #define IX_FADE_TERM(i, z, L, p)
