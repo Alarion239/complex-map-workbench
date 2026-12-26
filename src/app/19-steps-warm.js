@@ -550,14 +550,15 @@
   // with nothing to start them. The job asks for them with its colour's and waits for their links (svInvWarmNext). A queue
   // of another key that has ended (its jobs dropped once the key moved on: a restored scene on another plane, which no
   // prestart follows at rest) is made again whole for svInvKey's (svPrestartInv, as svReady's own read does), which asks
-  // for them; one of another key still going is left to drop its jobs and queue the new key's
+  // for them; one of another key still going is left to drop its jobs and queue the new key's, and the page's first queue
+  // (no key yet) is its own prestart's
   function svBandJob(G) {
     if (svInvWarmOff || !svInvBands.length) return;
     const asked = (g) => svInvJobs.some((j) => j.b === g.b && j.u === g.u && !j.scope && !j.layer);
     const left = svInvBands.filter((g) => (!G || G.includes(g.b)) && !asked(g) && GLR.inverseWarmup(g.sts).done < g.sts.length);
     if (!left.length) return;
     const idle = !svInvJobs.length && !svInvFlushing;
-    if (svInvWarmKey !== svInvKey()) { if (idle) svPrestartInv(); return; }
+    if (svInvWarmKey !== svInvKey()) { if (idle && svInvWarmKey !== null) svPrestartInv(); return; }
     svInvJobs.unshift(...left.map((g) => ({ b: g.b, u: g.u, asked: false })));
     if (idle) svInvWarmNext();
   }
