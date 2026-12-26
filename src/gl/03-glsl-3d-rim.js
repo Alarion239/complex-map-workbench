@@ -1,5 +1,5 @@
   // The Landscape's rim against the overflow region (#3913): past the level curve where |F| leaves float32, w is not
-  // finite and the surface takes the overflow colour (albedo's: dcolorAt's #F5F5F5 in Tiles). Two things draw that curve
+  // finite and the surface takes the overflow colour (albedo's: dcolorAt's #F5F5F5, in Tiles and Plain). Two things draw that curve
   // in the base cells' program, land (LAND_VS, LAND_FS's base form):
   // - its modulus: rimAbs reads a w with an infinite part as |w| = 3e38, as heightW does (wabs answers NaN there, which the
   //   clamp before the log took to its floor, 1e-37), so ln |w| and its footprint stay finite and continuous across the
@@ -19,9 +19,9 @@ float rimTri(vec4 a, vec4 b, vec4 c) {
   return n > 0 && n < 3 ? 1.0 : 0.0;
 }
 `;
-  // (RIM_O: the four points, the rotated grid of four samples, in pixels from the centre; noFin as the colour plot's; in
+  // (RIM_O: the four points, the rotated grid of four samples, in pixels from the centre; noFin as the colour plot's, from LAND_COMMON; in
   // rimAlbedo, wf is a finite value and wo an overflowed one among the centre's and the four points')
-  const LAND_RIM_FS = NO_FIN + `
+  const LAND_RIM_FS = `
 flat in float vRim;
 const vec2 RIM_O[4] = vec2[4](vec2(-0.125, -0.375), vec2(0.375, -0.125), vec2(0.125, 0.375), vec2(-0.375, 0.125));
 float rimAbs(vec2 w) { return abs(w.x) > 3e38 || abs(w.y) > 3e38 ? 3e38 : wabs(w); }

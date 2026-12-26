@@ -3,7 +3,8 @@
   // by the share of the pixel where F has none; nothing elsewhere. The share: F at the pixel's centre and its four
   // corners, and where they do not all agree, at NV_N x NV_N points of the pixel, so the edge of a set with no value (the
   // Mandelbrot set under the Douady-Hubbard map) is drawn by its cover of each pixel, not by its centre alone)
-  // (w has no finite value: NaN or past float32's top; also the Landscape's rim, LAND_RIM_FS)
+  // (w has no finite value: NaN or past float32's top; also the Landscape's rim, LAND_RIM_FS, and its colour: LAND_COMMON's
+  // albedo gives such a w the colour plot's colour, dcolorAt's, in Plain as in Tiles: #F5F5F5 or the no-value hatch, #4142)
   const NO_FIN = `
 bool noFin(vec2 w) { return !(abs(w.x) < 3e38 && abs(w.y) < 3e38); }
 `;
