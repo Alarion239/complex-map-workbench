@@ -766,6 +766,7 @@ Settings (environment variables):
 | `CMW_PORT`, `CMW_BASE` | the server some browser suites open (`ci/browser.js` sets both to its own) |
 | `CMW_STSKIP_LOAD` | test-only, set by hand: a 1-min load that `steps_staged_skip_cmd.js` reads in place of the machine's, to check its load guard; at or over the limit (`ci/perf_busy.js`'s `defaultLoadMax`) every ratio row makes no check, which the run shows as `noCheck` (head line, log and summary), never as a pass. ci/ never sets it |
 | `CMW_RR_ORDER` | test-only, set by hand: `fixed` makes `steps_rest_reach_cmd.js` time each cost round's slices a side at a time (on, on, off, off) in place of on, off, off, on, to check its order row, which then fails. ci/ never sets it |
+| `CMW_RR_WORK` | test-only, set by hand, to check the work rows of `steps_rest_reach_cmd.js`: `extra` makes the staged rest frame draw one full-screen pass more (a draw with colour writes off), which fails the draw, full-screen and megapixel rows; `uni` makes it call uniforms ten times more with no draw more, which fails the uniform-call row alone. ci/ never sets it |
 | `PYTHON` | the Python the scripts call (default `python3`; `python` on Windows) |
 
 ## Files

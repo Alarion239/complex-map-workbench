@@ -59,7 +59,8 @@
 // job at rest not drawing the layer: the jump once warm (n 1). Red with COST_MED under the rounds' median: the median
 // row; with COST_TAIL under the largest round and COST_MED left: the tail row alone. Red with the slices in a fixed order
 // (CMW_RR_ORDER=fixed: on, on, off, off): the order row. Red with one full-screen pass more in the staged rest frame
-// (CMW_RR_WORK=extra): the full-screen work rows. Red without the crossfade (the
+// (CMW_RR_WORK=extra): the full-screen work rows; with uniform calls more and no draw more (CMW_RR_WORK=uni): the uniform-call
+// row alone. Red without the crossfade (the
 // switch in one frame): the two fade rows. Red with the fade left running over a later frame at rest: the mid-fade rows
 // (the pane left on the frame before the new view).
 // Each page is opened in the steps view (carry_kit's openSteps: test.html?view=steps).
@@ -156,8 +157,8 @@ const WORK = { '∛z then exp': { staged: [3, 1], preimage: [1, 2] }, '∛z then
 // over the redraw's frames: draws, full-screen draws (full), the megapixels the draws' viewports cover (mpx) and
 // uniform calls (uni). The staged rest frame's excess over drawPreimage's (restStaged false), per scene, is at most
 // WORK_MORE's: a ratchet at the counts measured on llvmpipe (Vulkan 1.4.318; the staged frame 8 draws, 7 of them
-// full-screen, 3.7132 Mpx, 49 uniform calls; drawPreimage's 7, 7, 3.6803, 14), exact on every run (the work is counted, not
-// timed), lowered when the staged layer does less; it catches a rest layer made costlier that the cost rows, regression
+// full-screen, 3.7132 Mpx, 49 uniform calls; drawPreimage's 7, 7, 3.6803, 14), exact on every run (the counts were identical on all 4 runs
+// measured and on both scenes; the work is counted, not timed), lowered when the staged layer does less; it catches a rest layer made costlier that the cost rows, regression
 // ceilings, cannot (#4093; the bars reviewer's ruling:
 // https://github.com/Alarion239/complex-map-workbench/pull/4157#issuecomment-8092687744).
 const GL_WORK = process.mainModule.require(path.join(DIR, '..', '..', 'tools', 'glide_kit.js')).WORK;
@@ -169,7 +170,8 @@ const GW_STOP = `(() => { const s = { draws: 0, full: 0, px: 0, uni: 0 }; for (c
 // (CMW_RR_WORK=extra, set by hand to check the work rows: the staged rest frame draws one full-screen pass more, a draw
 // over the whole drawing buffer with colour writes off after its first inverse-pass draw, window.__rrSide 'on' marking
 // the staged side's redraw)
-const EXTRA = process.env.CMW_RR_WORK === 'extra' ? `(() => {
+// (CMW_RR_WORK=uni: the same, with ten uniform calls, to no location, in place of the draw)
+const EXTRA = /^(extra|uni)$/.test(process.env.CMW_RR_WORK || '') ? `(() => {
   if (window.__rrExtra) return 1;
   window.__rrExtra = 1;
   const di = GLR.drawInverse;
@@ -177,7 +179,9 @@ const EXTRA = process.env.CMW_RR_WORK === 'extra' ? `(() => {
     const r = di.apply(this, a);
     if (window.__rrSide === 'on' && !window.__rrExtraDone) {
       window.__rrExtraDone = 1;
-      const g = GLR.gl, v = g.getParameter(g.VIEWPORT), m = g.getParameter(g.COLOR_WRITEMASK);
+      const g = GLR.gl;
+      if (${process.env.CMW_RR_WORK === 'uni'}) { for (let i = 0; i < 10; i++) g.uniform1f(null, 0); return r; }
+      const v = g.getParameter(g.VIEWPORT), m = g.getParameter(g.COLOR_WRITEMASK);
       g.viewport(0, 0, g.drawingBufferWidth, g.drawingBufferHeight); g.colorMask(false, false, false, false);
       g.drawArrays(g.TRIANGLES, 0, 3);
       g.colorMask(...m); g.viewport(v[0], v[1], v[2], v[3]);
@@ -381,7 +385,7 @@ for (const dpr of [1, 3]) {
       const medRow = `${at}: the rounds' median least redraw at rest takes at most ${COST_MED} of drawPreimage's`;
       const tailRow = `${at}: each round's least redraw at rest takes at most ${COST_TAIL} of drawPreimage's`;
       const why = info.renderer && !/llvmpipe/i.test(info.renderer) ? `the bars are llvmpipe's, the pane draws with ${info.renderer}`
-        : load0 < LOAD_MAX && load1 < LOAD_MAX ? '' : `load ${load0} / ${load1}, under ${LOAD_MAX}`;
+        : load0 < LOAD_MAX && load1 < LOAD_MAX ? '' : `load ${load0} to ${load1} not under ${LOAD_MAX}, not judged`;
       j.judged = !why;
       if (why) { noCheck.push(`${medRow}: ${j.med} (${why})`); noCheck.push(`${tailRow}: ${j.max} (${why})`); }
       else {
