@@ -588,7 +588,7 @@ bool steepTri(ivec2 a, ivec2 b, ivec2 c) {
   return length(na.xy) > abs(na.z) || length(nb.xy) > abs(nb.z) || length(nc.xy) > abs(nc.z);
 }
 `;
-  const LAND_VS = REFINE + `
+  const LAND_VS = REFINE + LAND_RIM_VS + `
 uniform highp sampler2D uT1; uniform highp sampler2D uT2;
 uniform int uN; uniform vec4 uBox; uniform vec2 uAspect; uniform float uH; uniform mat4 uMVP;
 uniform int uRefOn; uniform int uSteep;
@@ -640,7 +640,7 @@ void main() {
   vZ = uBox.xy + uv * uBox.zw;
   vW = vec2(0.0);
   vPos = vec3((uv - 0.5) * 2.0 * uAspect, h);
-  vNor = nv.xyz; vAO = nv.w;
+  vNor = nv.xyz; vAO = nv.w; vRim = rimTri(t0, t1, t2);
   vBary = k == 0 ? vec3(1.0, 0.0, 0.0) : (k == 1 ? vec3(0.0, 1.0, 0.0) : vec3(0.0, 0.0, 1.0));
   gl_Position = uMVP * vec4(vPos, 1.0);
 }
@@ -1056,7 +1056,7 @@ ${clip ? glsl`  // the polygon: (grid x, grid y in 16ths of a cell, height), nor
   emitV(Q[vi], Nn[vi], vi < 3 ? Wv[vi] : vec2(0.0), boxE, k, c, s0, L, combo);
 ` : ''}}
 `;
-  const LAND_COMMON = glsl`
+  const LAND_COMMON = NO_FIN + glsl`
 uniform int uMaterial; uniform vec3 uPlaster; uniform vec3 uModLine; uniform vec3 uArgLine; uniform vec3 uFogCol; uniform float uSea;
 uniform vec3 uEye; uniform float uFogNear; uniform float uFogFar;
 // (the steps view's Inside regions, uMaskOn 1: the points of the surface's plane in its carried region set, the
@@ -1078,7 +1078,7 @@ float noValueAt(vec2 z) {
 }
 vec3 albedo(vec2 w) {
   if (uMaterial == 2) return uPlaster;
-  if (uMaterial == 1) return dcolor(w);
+  if (uMaterial == 1 || noFin(w)) return dcolor(w);
   float th = wang(w);
   float r = wabs(w);
   float t = hueW(w, r);
@@ -1107,12 +1107,20 @@ float frontA() { return uFront > 0 && texelFetch(uBehind, ivec3(ivec2(gl_FragCoo
   // the carried surface's depth and its discards (LAND_FS's carry forms, and the depth-only program LAND_CARRY_DEPTH_FS,
   // which the fading copies' depth pass draws): the key's depth (fdep), the peel's (ldep, LAND_PEEL), the block's sides
   // and, with drawn, a far ring's second pass (vDrawn: the carried relief's, not its stand-in's). One function in the
-  // carried relief's program and the depth-only one, so that both write the same depth to the ulp: a colour fragment a
-  // ulp behind its depth pass's would fail LEQUAL and leave a speck
-  const carryDepthGlsl = (drawn) => `float carryDepth() {
+  // carried relief's program and the depth-only one, which the fading copies' colour pass tests against (depth EQUAL
+  // when they draw by cover, else LEQUAL): unkeyed (uKeyOn 0) or plain, the depth is gl_FragCoord.z of an invariant
+  // gl_Position, the same in both programs; keyed, it is fdep's arithmetic, the same text in both, which ESSL's
+  // invariant (vertex outputs alone) does not make the same to the ulp in two programs: a colour fragment off its depth
+  // pass's would leave a copy out of that sample. clipCov: the pixel's cover by the box, from its
+  // distance to the box's sides in px (0.5 on a side); with uClipCov 0 a fragment past a side is dropped, else only one
+  // that covers nothing, and LAND_FS draws the rest by their cover
+  const carryDepthGlsl = (drawn) => `uniform int uClipCov; float clipCov = 1.0;
+float carryDepth() {
+  vec2 cd = uClipA - abs(vPos.xy), cg = vec2(length(vec2(dFdx(vPos.x), dFdy(vPos.x))), length(vec2(dFdx(vPos.y), dFdy(vPos.y))));
+  clipCov = clamp(0.5 + min(cd.x / max(cg.x, 1e-12), cd.y / max(cg.y, 1e-12)), 0.0, 1.0);
   float tieK = 0.0, keyK = uKeyOn > 0 ? preKeyDepth(vZ, true, tieK) : 0.0;
   float fdep = uKeyOn > 0 ? min(gl_FragCoord.z + (1.0 - gl_FragCoord.z) * (uKeyEps * keyK + uKeyTie * tieK), 1.0) : gl_FragCoord.z;
-${LAND_PEEL}  if (abs(vPos.x) > uClipA.x || abs(vPos.y) > uClipA.y${drawn ? ' || vDrawn > 0.0' : ''}) discard;
+${LAND_PEEL}  if ((uClipCov > 0 ? clipCov <= 0.0 : (abs(vPos.x) > uClipA.x || abs(vPos.y) > uClipA.y))${drawn ? ' || vDrawn > 0.0' : ''}) discard;
   return ldep;
 }
 `;
@@ -1209,7 +1217,7 @@ vec2 facetW(vec2 w) {
   float lr = uHMode == 1 ? log(max(mu * tan(0.25 * PI * (hc + 1.0)), 1e-37)) : 1.4 * tan(0.5 * PI * hc);
   return w * exp(clamp(lr, -85.0, 85.0) - log(r));
 }`}
-${carry ? carryDepthGlsl(carry === true) : ''}void main() {
+${carry ? carryDepthGlsl(carry === true) : sheet || plain ? '' : LAND_RIM_FS}void main() {
 ${carry ? '  float ldep = carryDepth();\n' : `  float fdep = gl_FragCoord.z;\n${LAND_PEEL}`}${carry ? '' : sheet ? '  if (uCarry == 1 && (abs(vPos.x) > uClipA.x || abs(vPos.y) > uClipA.y || vDrawn > 0.0)) discard;\n' : ''}  // colour from F at the interpolated z: contours stay crisp. (Sub-cells under about a pixel: F at their corners,
   // interpolated, which at that size is the same picture without the chain in every fragment of every tiny triangle)
 ${lite ? `  vec2 w0 = ${carry === true || sheet ? 'landWq()' : 'landW(vZ)'}, w = w0;
@@ -1217,19 +1225,19 @@ ${lite ? `  vec2 w0 = ${carry === true || sheet ? 'landWq()' : 'landW(vZ)'}, w =
   float pw = max(max(length(dFdx(vPos)), length(dFdy(vPos))), 1e-9);
   vec2 ht = heightW(w);
   float la = ht.y > 0.5${sheet ? ' && uCarryCol == 0' : ''} ? 1.0 - smoothstep(1.0, 3.0, abs(ht.x - vPos.z) / pw) : 1.0;`}
-  float r = wabs(w);
+  float r = ${carry || sheet || plain ? 'wabs' : 'rimAbs'}(w);
   float q = TAU / max(uSectors, 1.0);
   // (the lines' widths: the smaller of w's and F's as it is. On a silhouette the helper fragments of a quad sit off the
   // triangle, where the facet's height runs past the surface's, and w's alone made dots of the sea-level line there;
   // on a coarse wall F's alone runs across the whole wall within a facet and smeared its lines, r3; the arg lines' footprint is also
   // widened by the argument's quantization error near float32's floor, argFoot, as dcolorAt's, so that a flushed w draws no lines of a
   // quantized argument)
-  float lr = log(clamp(r, 1e-37, 3e38)), flr = min(fwidth(lr), fwidth(log(clamp(wabs(w0), 1e-37, 3e38))));
+  float lr = log(clamp(r, 1e-37, 3e38)), flr = min(fwidth(lr), fwidth(log(clamp(${carry || sheet || plain ? 'wabs' : 'rimAbs'}(w0), 1e-37, 3e38))));
   float xm = lr / q, fm = flr / q;
   float xp = wang(w) / q, fp = argFoot(min(argWidth(w), argWidth(w0)), r, 1.0) / q;
   vec3 fb = fwidth(vBary);
   bool plaster = uMaterial == 2;
-  vec3 a = toLin(albedo(w));
+  vec3 a = toLin(${carry || sheet || plain ? 'albedo(w)' : 'rimAlbedo(w)'});
   vec3 ml = toLin(uModLine);
   float kf = modWeight(lr);  // the modulus line's weight (modWeight, as dcolorAt's kf)
   a = mix(a, ml, la * (plaster ? 0.65 : 0.40) * kf * iso(xm, fm, 0.9) * dfade(fm));         // ln|F| = k 2pi/n
@@ -1292,7 +1300,10 @@ ${carry ? `  vec2 er = (uClipA - abs(vPos.xy)) / max(fwidth(vPos.xy), vec2(1e-9)
   // (a point the region mask marks unresolved: the flat planes' no-value hatch, opaque and unlit, in o's colour as it is
   // premultiplied: by a copy's fade, not by the front surface's alpha)
   o.rgb = mix(o.rgb, nanHatch(gl_FragCoord.xy, uDpr)${carry === true ? ' * (1.0 - uFade)' : ''}, noValueAt(vZ));
-${carry ? '  gl_FragDepth = ldep;\n' : ''}}
+  // (carried: the box's sides drawn by the pixel's cover, uClipCov 1: the cover as the alpha, which alpha to coverage
+  // turns into the samples drawn; 3, a fading copy's colour: the colour as it is, in the samples its depth pass took;
+  // 2, a test's: magenta where the box covers the fragment in part)
+${carry ? '  if (uClipCov == 1) o.a = clipCov; else if (uClipCov == 2) o = clipCov < 1.0 ? vec4(1.0, 0.0, 1.0, 1.0) : vec4(0.0, 0.0, 0.0, 1.0);\n  gl_FragDepth = ldep;\n' : ''}}
 `;
   // the carried surface's depth alone (the program landCarryZ, with LAND_CARRY_VS): what the fading copies' depth pass
   // draws. The carried form of LAND_FS writes the same depth (carryDepth) and leaves out the same fragments, the region
@@ -1305,7 +1316,8 @@ ${PRE_KEY_DECL}${LAND_PEEL_DECL}out vec4 o;
 ${carryDepthGlsl(true)}void main() {
   float ldep = carryDepth();
   if (uMaskCut > 0.5 && inRegions(vZ) < 0.5) discard;
-  o = vec4(0.0);
+  // (the cover as the alpha: with alpha to coverage on, the samples that take this depth)
+  o = vec4(0.0, 0.0, 0.0, clipCov);
   gl_FragDepth = ldep;
 }
 `;
