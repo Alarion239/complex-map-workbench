@@ -16,8 +16,9 @@ const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) 
 const fails = [], info = {};
 const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }); };
 const STEP_K = 13, STEP_T = 8, STEP_SIDE = 0.1, DISC = [503, 311], DISC_R = 64, CUT_R = 3;   // -, levels, -, px, px, px
-// (the bars: 2L of the readings, a deterministic frame's: 6 runs of this fix merged with #3936's blended start front
-// (e68764b4b) on 6034bc47b, on llvmpipe, Vulkan 1.4.318, 26 Dec, read 0 / 0 / 0 / 9 / 18 / 7 / 14 / 5 / 0 / 2 / 0 / 1 / 0
+// (the bars: 2L of the readings, a deterministic frame's: 9 runs of this fix merged with #3936's blended start front
+// (e68764b4b) on 6034bc47b, 6 at 46ac351dc and 3 at 89a105f5e (the same code), on llvmpipe, Vulkan 1.4.318, 26 Dec,
+// read 0 / 0 / 0 / 9 / 18 / 7 / 14 / 5 / 0 / 2 / 0 / 1 / 0
 // each; #3936's front without this fix read 0 / 0 / 0 / 94 / 108 / 73 / 82 / 17 / 14 / 1 / 0 / 1 / 0, the rim a one-pixel
 // step where the born roots appeared at k 4-9. What remains is the ramp's own: a pixel-wide ramp whose middle pixel falls
 // within a tenth of either end reads as a step)
