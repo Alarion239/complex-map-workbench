@@ -989,9 +989,9 @@
   // for, keyed 'area|' and the map's key, stamped at the programs' birth (GLR.bareMs). One timer serves them all,
   // armed for the earliest stamp and moved only when that changes (a stamp read again within 1 ms is the same). A wait
   // that ends drops its stamp (smLinkDone); the timer's frame forgets the stamps it was due for, so a map left before
-  // its wait came due costs one frame of the left pane more, which draws what it would anyway. The stamp's own frame
-  // sets the timer: the frame that records it draws the stand-in, whose meshes ask smFor, and so smNeed,
-  // smCarryLinking and smLinkDue
+  // its wait came due costs one frame of the left pane more, which draws what it would anyway. The carried mesh's stamp
+  // sets the timer as it is recorded (svCarryBareAt): the frame that records it asked smFor before it found nothing to
+  // draw, and no other frame need come before the wait is due
   const smLink = { T: 0, at: NaN, waits: new Map() };
   // whether the wait since stamp is past SM_LINKING_MS; not yet: its frame is asked for when it is
   function smLinkDue(stamp, key = 'carry') {

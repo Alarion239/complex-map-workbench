@@ -4,7 +4,7 @@
 // gauge, then the first glide; cold and warm passes, each its own fresh profile, with the viewport, the page's own timings and the WebGL
 // context's creation recorded:
 //
-//   [VW=1440 VH=900 DPR=1] [WARM=1] node tools/first_visit_prof.js [--dist DIR] [--rounds N] [--paired N --vs DIST2 [--need-renderer TEXT]] [--mark gauge|responsive] [--scope all|in] [--example N] [--url-hash HASH | --link-example N] [--kit] [--no-glide] [--clear-metal-cache] [--out FILE]
+//   [VW=1440 VH=900 DPR=1] [WARM=1] node tools/first_visit_prof.js [--dist DIR] [--rounds N] [--paired N --vs DIST2 [--need-renderer TEXT] [--press-at MS [--hover-before MS]]] [--mark gauge|responsive] [--scope all|in] [--example N] [--url-hash HASH | --link-example N] [--kit] [--no-glide] [--clear-metal-cache] [--out FILE]
 //
 // VW, VH, DPR   the window's size and device pixel ratio (default 1440 x 900 at 1)
 // WARM=1        a worker makes a WebGL2 context on an OffscreenCanvas at the page's start, to see whether the browser's GPU process is up
@@ -62,6 +62,13 @@ const NO_GLIDE = argv.includes('--no-glide');
 const LINK_EX = opt('link-example', null);
 if (HASH && !/^#/.test(HASH)) HASH = '#' + HASH;
 const CLEAR_METAL = argv.includes('--clear-metal-cache') && process.platform === 'darwin';
+// --press-at MS (with --paired N --vs DIST2, #4042): Play pressed by the hook (__cmwSteps({ play: 1 }), no pointer event) MS after the page's
+// first full gauge (the in-page poll's marks.gauge), and the glide to the last plane timed by requestAnimationFrame: press to first motion (the
+// first frame whose place moved), the first moved frame's hold (the gap from it to the next frame) and the worst frame gap from the first motion
+// to the glide's end. The pairs' differences are printed per measure as B minus A, with their median, how many pairs B wins, and their SD (the
+// A/A spread when DIST2 is the same build). --hover-before MS: a pointermove dispatched on the window MS before the press (an info arm: the
+// page's last input). Each pass waits for no other headless Chrome on the machine and for the load guard (ci/perf_busy.js's quietWait)
+const PRESS_AT = opt('press-at', null), HOVER_BEFORE = opt('hover-before', null);
 const START_MS = 180000, GLIDE_MS = 600000;
 
 // Chrome's Metal caches (macOS): ci/lib.js's clearMetal empties them and says what it removed, or that it found none
@@ -95,6 +102,16 @@ const INJECT = `(() => {
       for (const [k, v] of Object.entries(q.ready.parts || {})) { const full = v.total > 0 && v.done >= v.total, s = T.parts[k] || (T.parts[k] = { full: null, total: 0 }); if (full && s.full == null) s.full = now; if (!full) s.full = null; s.total = Math.max(s.total, v.total); }
     }
     T.tl.push([now, L, F, pend, g ? [g.path, +(g.u || 0).toFixed(3)] : null, q && q.moving ? 1 : 0]);
+    if (window.__fvPressAt != null && T.marks.gauge && !T.pressArmed) {
+      T.pressArmed = 1;
+      const at = T.marks.gauge + window.__fvPressAt, P = T.press = { at, frames: [] };
+      if (window.__fvHoverBefore != null) setTimeout(() => window.dispatchEvent(new PointerEvent('pointermove', { clientX: 5, clientY: 5 })), Math.max(0, at - window.__fvHoverBefore - performance.now()));
+      setTimeout(() => {
+        P.x0 = __cmwSvX(); P.t0 = performance.now(); __cmwSteps({ play: 1 });
+        const fr = (t) => { const x = __cmwSvX(); P.frames.push([performance.now(), x]); if (P.t1 == null && x > P.x0 + 0.001) P.t1 = P.frames[P.frames.length - 1][0]; if (!P.end) requestAnimationFrame(fr); };
+        requestAnimationFrame(fr);
+      }, Math.max(0, at - performance.now()));
+    }
     setTimeout(tick, 50);
   };
   setTimeout(tick, 0);
@@ -115,6 +132,8 @@ function selfTimes(p) {
 }
 const LINKS = 'GLR.profile().map((x) => [x.name, x.inv ? 1 : 0, x.vs + x.fs, Math.round(x.t0), x.ms == null ? null : Math.round(x.ms), x.key])';
 const longSum = (l) => ({ n: l.length, ms: l.reduce((s, x) => s + x[1], 0), max: Math.max(0, ...l.map((x) => x[1])) });
+// the median of a (the mean of the middle two for an even count; null for none)
+const med = (a) => { const x = a.slice().sort((p, q) => p - q), k = x.length; return k ? (k % 2 ? x[k >> 1] : (x[k / 2 - 1] + x[k / 2]) / 2) : null; };
 
 async function pass(base, profile, label) {
   const B = await launch({ cache: profile, inject: INJECT, width: +(process.env.VW || 1440), height: +(process.env.VH || 900), dpr: +(process.env.DPR || 1), kit: KIT });
@@ -186,6 +205,37 @@ async function pass(base, profile, label) {
   return r;
 }
 
+// (no other headless Chrome on the machine, then the load guard: ci/perf_busy.js's quietWait under its defaultLoadMax)
+async function quiet() {
+  const { spawnSync } = require('child_process'), busy = require(path.join(ROOT, 'ci', 'perf_busy.js'));
+  for (let t = Date.now(); spawnSync('pgrep', ['-f', 'chrom(e|ium).*--headless']).status === 0;) { if (Date.now() - t > 1800000) throw new Error('another headless Chrome ran for 30 min'); await sleep(5000); }
+  return busy.quietWait({ limit: busy.defaultLoadMax(os.cpus().length), log: () => {} });
+}
+// a press-at pass (--press-at): the page to its first full gauge, Play pressed by the hook PRESS_AT ms later, the glide to its end
+async function pressPass(base, profile, label) {
+  const B = await launch({ cache: profile, inject: `window.__fvPressAt = ${+PRESS_AT};${HOVER_BEFORE != null ? ` window.__fvHoverBefore = ${+HOVER_BEFORE};` : ''}\n${INJECT}`, width: +(process.env.VW || 1440), height: +(process.env.VH || 900), dpr: +(process.env.DPR || 1), kit: KIT });
+  const r = { label };
+  try {
+    await B.nav(`${base}test.html?glprof&view=steps&ns=fv${Date.now()}`);
+    await B.until('typeof __cmwSteps === "function" && !!window.GLR', START_MS, 50);
+    r.renderer = await B.renderer('');
+    r.parallelCompile = await B.ev(`(() => { const g = document.createElement('canvas').getContext('webgl2'); return !!(g && g.getExtension('KHR_parallel_shader_compile')); })()`);
+    try { await B.until('!!(__fv.press && __fv.press.t1 != null)', START_MS, 100); } catch (e) { r.startTimedOut = true; return r; }
+    const tg = Date.now();
+    for (;;) {
+      if (await B.ev('(() => { const q = __cmwSteps(); return !q.moving && !q.play && q.x > 0.5; })()')) break;
+      if (Date.now() - tg > GLIDE_MS) { r.glideTimedOut = true; break; }
+      await sleep(200);
+    }
+    const P = await B.ev('(__fv.press.end = performance.now(), __fv.press)');
+    const f = P.frames, i1 = f.findIndex((x) => x[0] === P.t1);
+    let worst = 0;
+    for (let i = i1 + 1; i < f.length; i++) worst = Math.max(worst, f[i][0] - f[i - 1][0]);
+    r.gauge = await B.ev('__fv.marks.gauge');
+    r.press = { late: Math.round(P.t0 - P.at), toMotion: Math.round(P.t1 - P.t0), hold: i1 + 1 < f.length ? Math.round(f[i1 + 1][0] - P.t1) : null, worst: Math.round(worst), frames: f.length - i1 };
+  } finally { await B.close(); }
+  return r;
+}
 (async () => {
   const { server, base } = await serve(DIST);
   const res = [];
@@ -204,6 +254,39 @@ async function pass(base, profile, label) {
       console.log(`[first_visit] the link of example ${LINK_EX}: ${HASH.length - 5} characters: ${HASH}`);
     }
     if (PAIRED && !VS) throw new Error('--paired N needs --vs DIST2 (--need-renderer and --mark act only with --vs)');
+    if (PAIRED && VS && PRESS_AT != null) {
+      const other = await serve(path.resolve(VS)), bases = { A: base, B: other.base }, M = ['toMotion', 'hold', 'worst'], D = { toMotion: [], hold: [], worst: [] };
+      try {
+        for (let i = 0; i < PAIRED; i++) {
+          let got = {};
+          for (let attempt = 0; attempt < 2; attempt++) {
+            got = {};
+            for (const v of (i % 2 ? ['B', 'A'] : ['A', 'B'])) {
+              const q = await quiet();
+              const profileV = fs.mkdtempSync(path.join(os.tmpdir(), 'cmw-first-visit-'));
+              process.env.MESA_SHADER_CACHE_DIR = path.join(profileV, 'mesa');
+              const r = await pressPass(bases[v], profileV, `pair ${i + 1} ${v}`);
+              fs.rmSync(profileV, { recursive: true, force: true });
+              r.load = q;
+              res.push(r);
+              if (NEED && !String(r.renderer).includes(NEED)) throw new Error(`pair ${i + 1} ${v}: drawn by "${r.renderer}", not "${NEED}": the run is void`);
+              if (i === 0 && v === 'A') console.log(`[first_visit] drawn by: ${r.renderer}${r.parallelCompile ? '' : ' (no parallel compile)'}`);
+              got[v] = r.press && !r.glideTimedOut && r.press.hold != null ? r.press : null;
+              console.log(`[first_visit] pair ${i + 1} ${v}: Play ready ${r.gauge}, pressed +${PRESS_AT} (late ${r.press ? r.press.late : '-'}), to motion ${r.press ? r.press.toMotion : '-'}, first frame hold ${r.press ? r.press.hold : '-'}, worst frame ${r.press ? r.press.worst : '-'} (${r.press ? r.press.frames : 0} frames)${r.startTimedOut || r.glideTimedOut ? ' (timed out)' : ''} | load ${q.before.toFixed(1)}${q.waitedMs ? ` waited ${Math.round(q.waitedMs / 1000)} s` : ''}${q.quiet ? '' : ' BUSY'}`);
+            }
+            if (got.A && got.B) break;
+            if (!attempt) console.log(`[first_visit] pair ${i + 1}: a pass did not time its glide; the pair is run again in its slot`);
+          }
+          if (got.A && got.B) for (const m of M) D[m].push(got.B[m] - got.A[m]);
+          else console.log(`[first_visit] pair ${i + 1} left out: a pass did not time its glide`);
+        }
+      } finally { other.server.close(); }
+      const sd = (a) => { const m = a.reduce((s, x) => s + x, 0) / a.length; return Math.sqrt(a.reduce((s, x) => s + (x - m) ** 2, 0) / Math.max(1, a.length - 1)); };
+      for (const m of M) console.log(`[first_visit] ${m}, B minus A (ms): median ${med(D[m])}, B lower in ${D[m].filter((d) => d < 0).length} of ${D[m].length}, SD ${sd(D[m]).toFixed(1)}; ${D[m].join(' ')}`);
+      fs.mkdirSync(path.dirname(OUT), { recursive: true });
+      fs.writeFileSync(OUT, JSON.stringify({ vs: { A: path.resolve(DIST), B: path.resolve(VS) }, pressAt: +PRESS_AT, hoverBefore: HOVER_BEFORE, diffs: D, passes: res }, null, 1));
+      return;
+    }
     if (PAIRED && VS) {
       const other = await serve(path.resolve(VS)), bases = { A: base, B: other.base };
       const diffs = [], arms = { A: [], B: [] };
@@ -230,7 +313,6 @@ async function pass(base, profile, label) {
           else console.log(`[first_visit] pair ${i + 1} left out: a pass did not reach a full gauge`);
         }
       } finally { other.server.close(); }
-      const med = (a) => { const x = a.slice().sort((p, q) => p - q), k = x.length; return k ? (k % 2 ? x[k >> 1] : (x[k / 2 - 1] + x[k / 2]) / 2) : null; };
       const n = diffs.length, median = med(diffs), wins = diffs.filter((d) => d > 0).length, need = Math.ceil(0.75 * PAIRED);
       console.log(`[first_visit] paired differences (A minus B), ms: ${diffs.join(' ')}`);
       const ma = med(arms.A), mb = med(arms.B);
