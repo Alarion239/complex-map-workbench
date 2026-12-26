@@ -334,6 +334,24 @@
     } finally { svCarryPre = pre; }
     return drawn;
   }
+  // The steps view's prestart (svPrestart) of the programs keyed by the map that a first glide would link synchronously,
+  // in map modes 0 and 1; the colour plot and the pull-backs, drawn in mode 0 only, GLR plans in mode 0 alone. Where links
+  // are slow (GLR.slowLinks: Direct3D's FXC links on the CPU, #3926), two of them only where this scene's frames draw
+  // them, and the prestart that runs again after an edit of the shapes, of the scope or of the chain asks for them then:
+  // - the region fills' map-cache places in mode 0 (tfRegion), which the regions' mask draws (svMask, svLandMask: Inside
+  //   regions, with a region shown) and the Cauchy style's carried colour at rest (its regionKCNZ in mode 0, asked for with
+  //   it). Everywhere in another style, or with curves alone (the Mountain King), no frame of the views draws them, and a
+  //   frame at rest the carried meshes draw in mode 0 links them with their colour (regionKCN in mode 0, which no prestart
+  //   asks for): no glide waits on them. Mode 1, which the carried meshes' glide draws, is asked for on every path;
+  // - the grid (GL's start-up leaves it out there, PRESTART_2D_SLOW), which the steps view draws only on a plane that
+  //   is not coloured (svColoured): asked for when the chain has such a plane, so a glide to it does not link it.
+  function svPrestartMaps() {
+    if (!GLR.prestartNames) return;
+    const slow = !!(GLR.slowLinks && GLR.slowLinks()), fills = !slow || S.dc === 'cauchy' || (svMaskOn(SV.scope) && visibleAreas().length > 0);
+    GLR.prestartNames(['region0', 'regionC', 'regionP', 'line0', 'lineC', 'tfRegion', 'tfLine', 'color', 'pre'].filter((n) => fills || n !== 'tfRegion'), [0, 1]);
+    if (!fills) GLR.prestartNames(['tfRegion'], [1]);
+    if (slow && GLR.prestart && svPlanes().some((k) => !svColoured(k))) GLR.prestart(['grid']);
+  }
   // The frame of step b's glide at u that the inverse pass does not draw (svInvFrame null) is drawn by the carried meshes
   // (svRenderMoving's svCarryRegions). svMeshWarm(b, u) asks for the programs that frame draws them with, as
   // svCarryRegions picks them (GLR.carryProgsState, nothing drawn; asking starts those not started): below full opacity
