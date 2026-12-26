@@ -25,7 +25,10 @@
 // whether the page has parallel compile.
 // Cayley then Γ on w1, Inside regions: with only the scope not shown's jobs queued, which wait for ready, a change that
 // makes the inverse part count programs no job asks for (the seed check turned off) queues the warm-up again, so ready
-// comes back and the queue ends.
+// comes back and the queue ends. The late tiers are held (__cmwSteps({ lateHold })) from the hooks' start until that
+// change, so the queue is found with only their jobs left however late the jobs ahead of them end: unheld, a loaded
+// host that ends those jobs after the idle window has the scope not shown's jobs follow at once, and leaves that state
+// for a few frames only.
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
@@ -197,9 +200,11 @@ for (const [from, to, forced] of [['all', 'in', false], ['in', 'all', false], ['
   ok(`z^2 on ${tag}: the view settles drawn by the inverse pass, with no note`, s.ok && !!rec && rec.path === 'inverse' && !!k.last && !k.last.note && !k.last.stand, k);
 }
 // ---- Cayley then Γ (steps_press_route's scene), Inside regions, on w1: in the first frame at rest after the first ready
-// with only the scope not shown's jobs queued (each waits for ready, svLateOk), the seed check turned off (__cmwSteps({
-// seedOff }): the glides drawn by the inverse pass), so the inverse part counts programs no job asks for; the warm-up is
-// queued again (svReady): ready reads true again and the queue ends within AGAIN_MS (they took 2.1 s and 3.4 s on llvmpipe)
+// with only the scope not shown's jobs queued (each waits for ready, svLateOk; held by lateHold from the hooks' start, and
+// let go with the change), the seed check turned off (__cmwSteps({ seedOff }): the glides drawn by the inverse pass), so
+// the inverse part counts programs no job asks for; the warm-up is queued again (svReady): ready reads true again and the
+// queue ends within AGAIN_MS (they took 2.1 s and 3.4 s on llvmpipe). held: the page at the hold (the first ready, ms
+// before it, and the jobs queued); stuck: the page when the first wait ran out
 const AGAIN_MS = 30000;
 {
   const ns = `ltcg${Date.now()}`;
@@ -210,6 +215,10 @@ const AGAIN_MS = 30000;
   await goOk(`http://localhost:${PORT}/gl-helpers.html`);
   await ev(`localStorage.setItem('complex-map-workbench-v1:${ns}', ${JSON.stringify(JSON.stringify(state))}); 1`);
   await goOk(`http://localhost:${PORT}/test.html?ns=${ns}&view=steps`);
+  const h = await settled({ max: LOAD_MS, only: true, until: up });
+  if (!h.ok) throw new Error('the page hooks are not up after the navigation: ' + JSON.stringify(h));
+  const held = await ev(`(() => { const q = __cmwSteps({ lateHold: true }), j = q.invJobs;
+    return { firstReady: q.firstReady > 0 ? Math.round(performance.now() - q.firstReady) : null, jobs: j.length, scope: j.filter((x) => x.scope).length, warm: q.invWarm }; })()`);
   const u = await settled({ max: LOAD_MS, until: up });
   if (!u.ok) throw new Error('the page hooks are not up after the navigation: ' + JSON.stringify(u));
   await ev(`__cmwSet('paths', false), 1`);
@@ -218,6 +227,7 @@ const AGAIN_MS = 30000;
       if (!(q.firstReady > 0 && q.ready.ready && q.x === 1 && !q.moving && q.invJobs.length > 0 && q.invJobs.every((j) => j.scope))) { requestAnimationFrame(go); return; }
       W.t = performance.now(); W.jobs = q.invJobs.length;
       __cmwSteps({ seedOff: true });
+      __cmwSteps({ lateHold: false });
       W.after = __cmwSteps().ready.parts.inverse;
       const tick = () => { const s = __cmwSteps(), now = performance.now();
         if (s.ready.ready && !W.back) W.back = Math.round(now - W.t);
@@ -227,8 +237,10 @@ const AGAIN_MS = 30000;
       requestAnimationFrame(tick); };
     requestAnimationFrame(go); return 1; })()`);
   const r0 = await settled({ max: READY_MS, only: true, until: 'window.__ltr.t > 0' });
+  const stuck = r0.ok ? null : await ev(`(() => { const q = __cmwSteps({ lateHold: false });
+    return { ready: q.ready.ready, x: q.x, moving: q.moving, firstReady: q.firstReady > 0, jobs: q.invJobs.map((j) => [j.b, j.u, j.scope || '']), warm: q.invWarm }; })()`);
   const r1 = r0.ok ? await settled({ max: AGAIN_MS + 10000, only: true, until: '!!window.__ltr.end' }) : { ok: false };
-  const k = info.requeue = Object.assign({ r0: r0.ok, r1: r1.ok }, await ev('window.__ltr'));
+  const k = info.requeue = Object.assign({ r0: r0.ok, r1: r1.ok, held }, stuck ? { stuck } : {}, await ev('window.__ltr'));
   ok('Cayley, Γ on w1: the seed check turned off at rest after the first ready, only the scope not shown\'s jobs queued, and the inverse part short after it (control)',
     r0.ok && k.jobs > 0 && !!k.after && k.after.done < k.after.total, k);
   ok(`Cayley, Γ on w1: ready reads true again and the warm-up's queue ends within ${AGAIN_MS} ms`, k.back > 0 && k.warm > 0, k);
