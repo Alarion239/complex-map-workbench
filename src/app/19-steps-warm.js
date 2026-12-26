@@ -207,10 +207,10 @@
   }
   // The scope not shown's jobs wait until the page's first glide has landed (#4115): they run once ready has come, and a
   // frame's first draw of a program builds its pipeline, 0.5-0.8 s of the GPU process on lavapipe, behind which a press
-  // made then waits before its first moving frame (input and frames alike). Held, they leave the queue (svScopeLater, with
-  // the key they were queued under), so the queue's last tier (svFullWarm) runs as before; the first arrival at another
-  // plane (svArrive, a glide's landing) puts them back at its end, and they run when the queue next reaches them, at rest
-  // and idle as every job. A queue made again under another key drops them, and once released they are never held again.
+  // made then waits before its first moving frame (input and frames alike). Held, they leave the queue at its idle step once
+  // they are all it holds (svScopeLater, with the key they were queued under), and the queue ends as an empty one does, its
+  // last tier (svFullWarm) as before; the first arrival at another plane (svArrive, a glide's landing) puts them back at its
+  // end, and they run when the queue next reaches them, at rest and idle as every job. A queue made again under another key drops them, and once released they are never held again.
   // svScopeWait false runs them at once (set by a test hook alone, __cmwSteps({ scopeWait: false }))
   let svScopeWait = true, svScopeFree = false, svScopeLater = { key: null, jobs: [] };
   const svScopeHeld = (job) => svScopeWait && !svScopeFree && !!job.scope;
@@ -516,7 +516,6 @@
   // (gen: the queue's, svInvGen; a step of an earlier queue ends it, so two queues of one key never both go on)
   function svInvWarmNext(gen = svInvGen) {
     if (gen !== svInvGen) return;
-    if (svInvJobs.length && svInvJobs.every(svScopeHeld)) { svScopeLater = { key: svInvWarmKey, jobs: svScopeLater.jobs.concat(svInvJobs) }; svInvJobs = []; }
     if (!svInvJobs.length) { glideRevWarmed(); svFullWarm(); return; }
     const key = svInvWarmKey, again = () => svInvWarmNext(gen);
     svIdle(() => {
@@ -537,6 +536,8 @@
       const failed = svReady(null, true).failed;
       if (failed) { svInvJobs = []; requestRender('L'); return; }
       if (key !== svInvKey()) { svInvJobs = []; svReady(null); svInvRequeue(); return; }
+      // (the scope jobs held, svScopeHeld, all that is left: they leave the queue, which ends as an empty one does)
+      if (svInvJobs.every(svScopeHeld)) { svScopeLater = { key, jobs: svScopeLater.jobs.concat(svInvJobs) }; svInvJobs = []; glideRevWarmed(); svFullWarm(); return; }
       if (interacting() || svGliding() || typingHold() > 0) { setTimeout(again, SV_INV_WARM_AGAIN_MS); return; }
       // (a seed job, svSeedJob, first: a t of its check an idle slot, until the check is done, waiting neither for the
       // rest of svReady nor for the idle wait after input, as the check is the CPU's alone (no program, no draw) and

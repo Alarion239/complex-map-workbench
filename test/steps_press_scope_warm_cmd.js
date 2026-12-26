@@ -4,7 +4,7 @@
 // A press made then waited for it before its first moving frame (input and frames alike; up to 1.9 s with the frame's
 // raster). The jobs now wait (19-steps-warm.js's svScopeHeld) until the first arrival at another plane (svScopeLand).
 // The scene: steps_opacity's (two discs, z^3), Inside regions, the plane, the pointer over Play from rest. A recorder logs
-// the scope jobs left (queued or held, __cmwSteps().scopeLater) whenever their count changes, every 20 ms and every
+// the scope jobs left (queued or held, __cmwSteps().scopeHeld) whenever their count changes, every 20 ms and every
 // animation frame, and the frames the thread moved in:
 // - control: at ready, scope jobs are left to run, and once the glide has landed they have all run within RELEASE_MS;
 // - from the first frame at ready to the glide's landing (its moving frames among them) no scope job runs (their count
@@ -41,7 +41,7 @@ const RECORDER = `(() => {
   const look = () => {
     if (typeof __cmwSteps !== 'function' || typeof __cmwSvFixed !== 'function') return;
     try {
-      const s = __cmwSteps(), now = performance.now(), n = s.invJobs.filter((j) => j.scope).length + (s.scopeLater || 0);
+      const s = __cmwSteps(), now = performance.now(), n = s.invJobs.filter((j) => j.scope).length + (s.scopeHeld || []).length;
       if (!R.n.length || R.n[R.n.length - 1][1] !== n) R.n.push([Math.round(now), n]);
       if (R.ready == null && __cmwSvFixed() && s.ready && s.ready.ready && !s.moving) R.ready = now;
       if (R.ready != null && R.moved == null && __cmwSvX() > 0.001) R.moved = now;
