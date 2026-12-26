@@ -50,7 +50,8 @@ const LINK_MS = 2500, LOAD_MS = 60000, WARM_MS = 180000, WAIT_MS = 120000;
 const U0 = 5e-7;
 const DEF_EX = 'Strip to disc', names = exampleNames();
 const UP = 'typeof __cmwSteps === "function" && !!window.GLR && __cmwSteps().on';
-const WARMED = '!__cmwSteps().moving && __cmwSteps().ready.ready && __cmwSteps().invWarm && GLR.pendingLinks === 0';
+// (the full twins link after the queue empties, one at a time, so a warm-up is done only when each wanted twin is handed over)
+const WARMED = '!__cmwSteps().moving && __cmwSteps().ready.ready && __cmwSteps().invWarm && GLR.pendingLinks === 0 && (s => s.twins.handed >= s.twins.wanted)(GLR.leanStats())';
 const INV = "GLR.landProgs().map((p) => p.split(' ')[0]).filter((p) => /^invS?\\|/.test(p))";
 // (each linkProgram: { inv: an inverse program (its fragment stage declares uIxStopOp), ahead: asked for under svAheadDraw })
 const RECORD = `(() => {
