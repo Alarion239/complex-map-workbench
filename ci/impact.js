@@ -95,6 +95,7 @@ const MAP = [
   ['src/app/19-shell.js', ui('desktop', 'phone', 'layout')],                                       // the header, its menus, the panels and drawers (#385)
   ['src/app/19-steps-fit.js', ui('views', 'desktop', 'phone', 'layout')],                           // the thread's and the head's fit, a part of the steps view
   ['src/app/19-glide-ties.js', ui('views', 'desktop', 'phone')],                                   // a glide's sheet copies where sheets k and −k overlap, a part of the steps view
+  ['src/app/19-glide-fade.js', ui('views', 'desktop', 'phone')],                                   // a glide frame's pattern faded while it moves too fast (#2824), a part of the steps view
   ['src/app/19-steps-gate.js', ui('views', 'desktop', 'phone', 'layout')],                          // the Play gate, a part of the steps view
   ['src/app/19-steps-poles.js', ui('views', 'desktop', 'phone', 'layout')],                         // the glide's pole tracks, a part of the steps view
   ['src/app/19-steps-pre.js', ui('views', 'desktop', 'phone', 'layout')],                           // the preimage grids of the frames between planes, past clipWin, a part of the steps view
