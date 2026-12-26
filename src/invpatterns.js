@@ -356,12 +356,40 @@ const InvPatterns = (() => {
   // takes from max(0, t) stays one. The GPU's keys take the same ramp and h (KEY_RAMP, 01-sheet-key.js)
   const KEY_RAMP_H = 0.125;
   // frontTake(st, c, tie, before): candidate c = {D, z, lam} into st, the front of a stream of candidates by
-  // Inverse.order's rule (a glide frame's start key, #3267, Inverse.enumerate's): st.m, the smallest key so far, and
-  // st.c, the one in front of the others within the tie band of it (tie and before: Inverse's dTie and tieBefore,
-  // larger Im z, then Re z)
+  // Inverse.order's rule (a glide frame's start key, #3267, Inverse.enumerate's): st.m, the smallest key so far, st.c,
+  // the one in front of the others within the tie band of it, and st.r, the runner-up, the one next in that order (tie
+  // and before: Inverse's dTie and tieBefore, larger Im z, then Re z). The inverse pass's IX_FADE_LEAF keeps the
+  // same two
   function frontTake(st, c, tie, before) {
-    if (c.D < st.m ? !(st.c && tie(c.D, st.c.D) && before(st.c, c)) : tie(st.m, c.D) && before(c, st.c)) st.c = c;
+    const r = st.r;
+    const front = c.D < st.m ? !(st.c && tie(c.D, st.c.D) && before(st.c, c)) : tie(st.m, c.D) && before(c, st.c);
+    if (front) {
+      st.r = st.c || null;
+      st.c = c;
+    } else if (!r || (c.D < r.D ? !(tie(c.D, r.D) && before(r, c)) : tie(r.D, c.D) && before(c, r))) {
+      st.r = c;
+    }
     st.m = Math.min(st.m, c.D);
+  }
+  // frontSteady(j, f) -> whether a tie point is the same preimage over the pixel's quad: j its fwidth (|x| + |y|), f its
+  // footprint (|dX| + |dY|, dz per pixel step). A preimage moves by about its footprint from pixel to pixel, so one
+  // moving more than FRONT_JUMP footprints is another preimage. frontJump(jF, fF, jR, fR) -> whether the front is the
+  // same preimage over the quad and the runner-up is not (jF, fF the front's, jR, fR the runner-up's; frontWeight's
+  // jump; the inverse pass's IX_FADE_MIX): the runner-up changed across the quad, and d with it, with no crossing
+  const FRONT_JUMP = 4;
+  const frontSteady = (j, f) => j <= FRONT_JUMP * f;
+  const frontJump = (jF, fF, jR, fR) => frontSteady(jF, fF) && !frontSteady(jR, fR);
+  // frontWeight(f, r, U, fw, before, band, jump) -> the front f's weight over the runner-up r in the start colour, as
+  // the inverse pass's IX_FADE_MIX takes it (f, r: {D, cv, z}; U: the pixel's largest coverage; fw: the pixel's fwidth
+  // of d, the first's key less the second's, the pair ordered front first where the front is the same preimage over
+  // the quad (frontSteady), else by before, so that d keeps its orientation over the quad; band: the tie band at the
+  // smaller key; jump: frontJump's answer at the pixel): 1 with no runner-up; else the front's coverage over U times
+  // its key share, clamp(0.5 - d / fw) for the first, the rest for the second, 1 where fw is within the band or the
+  // pair jumps (fw then spans the runner-up's change, not a crossing)
+  function frontWeight(f, r, U, fw, before, band, jump) {
+    if (!r || !(Math.abs(f.D - r.D) < 1e30)) return 1;
+    const p = before(f, r), d = p ? f.D - r.D : r.D - f.D, q = Math.min(1, Math.max(0, 0.5 - d / fw));
+    return (fw > band && !jump ? (p ? q : 1 - q) : 1) * Math.min(f.cv / U, 1);
   }
   const keyRamp = (t) => (t >= KEY_RAMP_H ? t : t <= -KEY_RAMP_H ? 0 : (t + KEY_RAMP_H) * (t + KEY_RAMP_H) / (4 * KEY_RAMP_H));
   // keyClasses(sing, per, keyW) (Inverse.keyClasses, with its weight keyW) -> sing with one point of each class modulo
@@ -685,8 +713,8 @@ const InvPatterns = (() => {
     return lo > hi ? { op: j, lo: 1, hi: 0 } : { op: j, lo: lo - 1, hi: hi + 1 };
   }
   return { PATTERNS, sqAA, hexRGB, patternColor, powPrefix, POW_EPS, prefixStopLB, prePrefix, preCert, PRE_OMIT, boxDist, rayBoxDist, powStopSet, PER_EPS,
-    addStopSet, addStopLB, mobStopLB, opFeatures, perReduce, keyRamp, KEY_RAMP_H, KEY_SAME, keyClasses, frontTake, sectorSpec, sectorRange, sectorShare, sectorMember, SEC_N_MAX, secRange,
-    SEC_K_MAX, logSlices, entireOp, halfCover, satKey, SAT_T, layerA, restAcc, setDir };
+    addStopSet, addStopLB, mobStopLB, opFeatures, perReduce, keyRamp, KEY_RAMP_H, KEY_SAME, keyClasses, frontTake, frontWeight, frontSteady, frontJump, FRONT_JUMP,
+    sectorSpec, sectorRange, sectorShare, sectorMember, SEC_N_MAX, secRange, SEC_K_MAX, logSlices, entireOp, halfCover, satKey, SAT_T, layerA, restAcc, setDir };
 })();
 import { CX } from './cx.js';
 import { GLR } from './gl.js';
