@@ -571,19 +571,19 @@ ${o.carry ? glsl`  vP = srcOf(c == 0 ? s0 : (c == 1 ? s1 : s2));${o.centre ? '' 
   // fragment's sa and the ray's own coordinates: a fragment past the triangle's chord reads its own source point on the far side
   // of the ray, so the meshes' yield to the strips (LIP_YIELD_AT) takes the lip from this)
   { vec2 zt = srcOf((s0 + s1 + s2) / 3.0); vLipS = uLipYield.x * zt.y - uLipYield.y * zt.x; }
-  // (the sheet key's error across the triangle, for the resolve of ties (uKRes.x 1 and 2, PRE_KEY_RES: pass 1 keeps the front
-  // fragment's beside its source point, pass 2 adds it to each fragment's own): the fragment stage
-  // interpolates the source point linearly across the triangle's places, that is it interpolates g = f^-1, whose error is
-  // up to |g''| hw^2 / 8 = |f''| h^2 / (8 |f'|), h the longest source edge, at an edge's middle. f' is fitted to the edges;
-  // f is analytic, so f'' is one complex number, which the centroid's place wm gives: off the corners' mean by
-  // -f'' m2 / 2, m2 the mean of the corners' squared offsets from their mean (h^2 / 9 for the grid's right isosceles
-  // triangles; kept to at least a twentieth of h^2, where a triangle near equilateral in z averages the term out). Near a
-  // pole or a critical point of f the estimate grows. The error in units of s: the key's gradient (by differences, so
-  // the key's own poles count) times that distance. vPk: vP at the pixel centre where vP is read at the centroid of
-  // the covered samples, the point the key is read at (CARRY_FS, CARRY_MASK_FS): the resolve's pass 1 draws into a
-  // target of one sample, pass 2 into the frame's, whose centroid lies up to half a pixel off the centre on a
-  // triangle's edge, so a key read there is not the one pass 1 kept, and a partner, or the front sheet itself, falls
-  // out of the bound. vB: CARRY_CENTRE_VS's, the colour's reads at the centre (03-carry-centre.js))
+  // (the sheet key's error across the triangle, for the tie resolve (uKRes.x 1, 2, PRE_KEY_RES; uKPos is drawn only where the
+  // rotation's order keeps the source points, uKRes.y > 1: there pass 1 writes vKErr and |vKDz| beside the front fragment's
+  // source point, pass 2 adds them to each fragment's own): the fragment stage interpolates the source point linearly across
+  // the triangle's places, that is it interpolates g = f^-1, whose error is up to |g''| hw^2 / 8 = |f''| h^2 / (8 |f'|), h
+  // the longest source edge, at an edge's middle. f' is fitted to the edges; f is analytic, so f'' is one complex number,
+  // which the centroid's place wm gives: off the corners' mean by -f'' m2 / 2, m2 the mean of the corners' squared offsets
+  // from their mean (h^2 / 9 for the grid's right isosceles triangles; kept to at least a twentieth of h^2, where a triangle
+  // near equilateral in z averages the term out). Near a pole or a critical point of f the estimate grows. The error in units
+  // of s: the key's gradient (by differences, so the key's own poles count) times that distance. vPk: vP at the pixel centre
+  // where vP is read at the centroid of the covered samples, the point the key is read at (CARRY_FS, CARRY_MASK_FS): the
+  // resolve's pass 1 draws into a target of one sample, pass 2 into the frame's, whose centroid lies up to half a pixel off
+  // the centre on a triangle's edge, so a key read there is not the one pass 1 kept, and a partner, or the front sheet
+  // itself, falls out of the bound. vB: CARRY_CENTRE_VS's, the colour's reads at the centre (03-carry-centre.js))
   vKErr = 0.0; vKDz = 0.0;
   if (uKRes.x >= 1) {
     vec2 z0 = srcOf(s0), z1 = srcOf(s1), z2 = srcOf(s2), zb = (z0 + z1 + z2) / 3.0;
@@ -970,13 +970,14 @@ float ownIn(vec2 sa) {
 }
 `;
   // The resolve of ties (GLR.carryResolve, uKRes.x 1 then 2; fragment stages only). Pass 1 writes s / (KEY_SMAX + 1) alone as
-  // the depth, so each pixel keeps its smallest key smin (a 32-bit float depth, uKMin in pass 2), and its source point less
-  // the key window's centre and its errors (vKErr, |vKDz|) as the colour, so the pixel keeps the front fragment's (uKPos).
+  // the depth, so each pixel keeps its smallest key smin (a 32-bit float depth, uKMin in pass 2), and, where the rotation's
+  // order keeps the source points (uKPos, uKRes.y > 1), its source point less the key window's centre and its errors (vKErr,
+  // |vKDz|) as the colour, so the pixel keeps the front fragment's.
   // Pass 2 puts in front, ordered by their tie order alone, as the inverse pass orders the keys within its band
   // (Inverse.order), the fragments that tie with that one: a key within the band of smin (KEY_ERR_K times the key's error
-  // across the fragment's triangle, vKErr, plus the front fragment's, at least uKBandOwn.x; units of s) and, where the
-  // frame's rotation has an order uKRes.y (svTies: n > 1), a source point in the front one's orbit under it, by the
-  // rotation R_k (k = 0, ..., n - 1) its angle about the key's centre is nearest:
+  // across the fragment's triangle, vKErr, plus, where uKPos keeps it (uKRes.y > 1), the front fragment's, at least
+  // uKBandOwn.x; units of s) and, where the frame's rotation has an order uKRes.y (svTies: n > 1), a source point in the
+  // front one's orbit under it, by the rotation R_k (k = 0, ..., n - 1) its angle about the key's centre is nearest:
   // - with an estimate of the error: by a rotation other than the identity, n times their angles equal mod 2 pi within
   //   KEY_ERR_K times the two source points' errors, vKDz and the front one's, over its distance from the centre; by the
   //   identity, the same point within KEY_ERR_K times those errors (two sheets whose points are near, not the same, where
