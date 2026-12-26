@@ -34,9 +34,11 @@ const InvRept = (() => {
   // imaginary axis, so the cut lies away from them. Only a cut that starts at a branch point and runs outward is forced
   // (going round two branch points permutes the roots in a 3-cycle); with the region's edge it is the only place the
   // colour may jump. Newton's step for z^3 - 1 (the gallery) has A = -(1 + u)^2 / 8, u = sqrt(1 - v^3), Re u >= 0: with
-  // sg = -1 its order jumps on the rays from om and om^2 outward alone (sg = 1 would add the six rays through 0 at
-  // multiples of 60 deg, #4029); Newton's step for z^3 + 1 keeps sg = 1. Where A at the branch points lies near the
-  // imaginary axis (Newton's step for z^3 - i, z^3 / (z + 2)) neither sign keeps every seam on a forced cut.
+  // sg = -1 its order jumps on the rays from 1, om and om^2 outward alone, its first root on those from om and om^2 (on the
+  // ray from 1 the second and third swap; sg = 1 would add the six rays through 0 at multiples of 60 deg, #4029);
+  // Newton's step for z^3 + 1 keeps sg = 1. Where A at the branch points lies near the imaginary axis (Newton's step for
+  // z^3 - i, z^3 / (z + 2)) neither sign keeps every seam on a forced cut. The page marks the first root's forced cuts
+  // where they are straight rays that the step maps into themselves (reptCuts).
   // The forward image of a bounded region, enclosed rigorously level by level (reptEnclose), prunes a branch whose point
   // cannot be reached: a pixel outside the n-th enclosure is empty without a solve.
   const REPT_DEG = 3;                // the step's degree (the solver is the closed-form cubic)
@@ -117,18 +119,105 @@ const InvRept = (() => {
       return z;
     });
   }
-  // the step's cut sign (reptSolve's sg; see the section's head): the critical points of P/Q, the roots of P'Q - PQ'
-  // (W, high-first: P_i Q_j adds (j - i) P_i Q_j at index i + j), each with its value v = P/Q and A at v, a pole (|Q| at
-  // most REPT_CUT_POLE |P|) and a triple root (s at most REPT_CUT_TRIPLE (1 + |b/3|): A is only rounding there) left out
-  function reptCutSign(P, Q) {
-    const W = Array.from({ length: 6 }, () => ZERO);
+  // the finite critical values of P/Q (the step's branch points): the critical points are the roots of P'Q - PQ' (W,
+  // high-first: P_i Q_j adds (j - i) P_i Q_j at index i + j), a pole (|Q| at most REPT_CUT_POLE |P|) left out; each value v
+  // once per critical point
+  function reptCrit(P, Q) {
+    const W = Array.from({ length: 6 }, () => ZERO), out = [];
     for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) if (i !== j) W[i + j] = add(W[i + j], scale(mul(P[i], Q[j]), j - i));
-    let m = 0;
     for (const z of CX.polyRoots(W)) {
-      const [pz] = reptEval(P, z), [qz] = reptEval(Q, z), k = isFin(z) && abs(qz) > REPT_CUT_POLE * abs(pz) ? reptCard(reptCoef(P, Q, div(pz, qz))) : {};
+      const [pz] = reptEval(P, z), [qz] = reptEval(Q, z);
+      if (isFin(z) && abs(qz) > REPT_CUT_POLE * abs(pz)) out.push(div(pz, qz));
+    }
+    return out;
+  }
+  // the step's cut sign (reptSolve's sg; see the section's head): A at each branch point (reptCrit), a triple root (s at
+  // most REPT_CUT_TRIPLE (1 + |b/3|): A is only rounding there) left out
+  function reptCutSign(P, Q) {
+    let m = 0;
+    for (const v of reptCrit(P, Q)) {
+      const k = reptCard(reptCoef(P, Q, v));
       if (k.A && k.s > REPT_CUT_TRIPLE * (1 + abs(k.b3))) m += k.A.re / abs(k.A);
     }
     return m < -REPT_CUT_TIE ? -1 : 1;
+  }
+  // The forced cuts of R = P/Q under the root order of sign sg (see the section's head): the rays {p + r e^(i ang), r > 0}
+  // out from the branch points p (reptCrit) across which the order's first root jumps, [{p, ang}]; [] where they are not
+  // exact. On a circle of radius rho about each branch point (rho = REPT_RAY_RHO L, L the branch points' largest modulus
+  // or 1, and within a quarter of the gap to the next one) the first root's jumps are found between REPT_RAY_SAMPLES
+  // samples and bisected to an angle; the ray at that angle is kept when the first root jumps across it, between points
+  // REPT_RAY_TOL (r + L) either side, at REPT_RAY_RADII + 1 radii from rho to REPT_RAY_REACH L, spaced geometrically, so the
+  // ray is straight to that reach. The set is exact when every jump of the first root on 2 REPT_RAY_RADII + 1 circles
+  // about 0 (radii L REPT_RAY_REACH^(-1 .. 1), geometrically) lies on a kept ray, and R maps each ray into the kept rays at
+  // the same radii (each copy's jumps then lie on them too: a member's chain point crosses a ray only where its image
+  // does). A jump is a sample pair whose first roots differ by more than half the first root's distance to the nearest
+  // other root, and a bisection keeps only a pair that stays one down to the last halving. Cached by P, Q and sg
+  const REPT_RAY_RHO = 1e-3, REPT_RAY_SAMPLES = 360, REPT_RAY_BISECT = 52, REPT_RAY_RADII = 12, REPT_RAY_REACH = 1e3;
+  const REPT_RAY_TOL = 1e-7, RAY_CACHE = 8, rayCache = new Map();
+  function reptRays(P, Q, sg) {
+    const key = JSON.stringify([P, Q, sg]);
+    if (!rayCache.has(key)) {
+      rayCache.set(key, reptRaysNew(P, Q, sg));
+      if (rayCache.size > RAY_CACHE) rayCache.delete(rayCache.keys().next().value);
+    }
+    return rayCache.get(key);
+  }
+  function reptRaysNew(P, Q, sg) {
+    const bs = [];
+    for (const v of reptCrit(P, Q)) if (isFin(v) && !bs.some((b) => abs(sub(b, v)) <= REPT_CUT_TIE * (1 + abs(v)))) bs.push(v);
+    const L = Math.max(1, ...bs.map(abs)), at = (c, r, t) => add(c, C(r * Math.cos(t), r * Math.sin(t)));
+    const jump = (v, w) => {
+      const a = reptSolve(reptCoef(P, Q, v), sg), b = reptSolve(reptCoef(P, Q, w), sg);
+      return !a.every(isFin) || !b.every(isFin) || abs(sub(a[0], b[0])) > Math.min(abs(sub(a[0], a[1])), abs(sub(a[0], a[2]))) / 2;
+    };
+    // (the angles of the jumps on the circle about c of radius r)
+    const circle = (c, r) => {
+      const out = [];
+      for (let k = 0; k < REPT_RAY_SAMPLES; k++) {
+        let t0 = 2 * Math.PI * k / REPT_RAY_SAMPLES, t1 = 2 * Math.PI * (k + 1) / REPT_RAY_SAMPLES, real = jump(at(c, r, t0), at(c, r, t1));
+        for (let i = 0; i < REPT_RAY_BISECT && real; i++) {
+          const tm = (t0 + t1) / 2;
+          if (jump(at(c, r, t0), at(c, r, tm))) t1 = tm; else if (jump(at(c, r, tm), at(c, r, t1))) t0 = tm; else real = false;
+        }
+        if (real) out.push((t0 + t1) / 2);
+      }
+      return out;
+    };
+    const rays = [];
+    for (const p of bs) {
+      const rho = Math.min(REPT_RAY_RHO * L, ...bs.filter((b) => b !== p).map((b) => abs(sub(b, p)) / 4));
+      for (const ang of circle(p, rho)) {
+        const n = C(-Math.sin(ang), Math.cos(ang));
+        let ok = true;
+        for (let i = 0; i <= REPT_RAY_RADII && ok; i++) {
+          const r = rho * Math.pow(REPT_RAY_REACH * L / rho, i / REPT_RAY_RADII), c = at(p, r, ang), e = scale(n, REPT_RAY_TOL * (r + L));
+          ok = jump(sub(c, e), add(c, e));
+        }
+        if (ok) rays.push({ p, ang });
+      }
+    }
+    const on = (w) => isFin(w) && rays.some(({ p, ang }) => {
+      const d = sub(w, p), along = d.re * Math.cos(ang) + d.im * Math.sin(ang), tol = 10 * REPT_RAY_TOL * (abs(w) + L);
+      return along >= -tol && Math.abs(d.im * Math.cos(ang) - d.re * Math.sin(ang)) <= tol;
+    });
+    for (let i = -REPT_RAY_RADII; i <= REPT_RAY_RADII; i++) {
+      const r = L * Math.pow(REPT_RAY_REACH, i / REPT_RAY_RADII);
+      if (!circle(ZERO, r).every((t) => on(at(ZERO, r, t)))) return [];
+      if (!rays.every(({ p, ang }) => on(div(reptEval(P, at(p, r, ang))[0], reptEval(Q, at(p, r, ang))[0])))) return [];
+    }
+    return rays;
+  }
+  // The forced cuts of a REPT op's picture (p, the op's {P, Q, sg, head}), each a ray {p, ang} of the picture's own plane
+  // and the map F that carries it there (null: none): the step's rays (reptRays); under a head (a glide frame's
+  // gliding copy, h = a R(y) + b, its at {a, b}), the head's own rays, a R's moved by v = a s + b (the head's root
+  // order at v is R's at (v - b) / a: InvOps.reptHead), and R's rays carried by the head (a later copy's chain point crossing
+  // them). [] where the step's rays are not exact, or a head has no at
+  function reptCuts({ P, Q, sg, head }) {
+    const rays = reptRays(P, Q, sg);
+    if (!head) return rays.map((c) => Object.assign({ F: null }, c));
+    if (!head.at || !rays.length) return [];
+    const { a, b } = head.at, F = (z) => div(reptEval(head.P, z)[0], reptEval(head.Q, z)[0]);
+    return rays.map((c) => ({ p: add(mul(a, c.p), b), ang: c.ang + Math.atan2(a.im, a.re), F: null })).concat(rays.map((c) => Object.assign({ F }, c)));
   }
   // the certificate of a root set z of p_v (a: its coefficients as computed from P, Q and v; dv: the chain error of v):
   // the radii rho (each z_i within rho_i of its own root of the true p_v), or null. See the section's head.
@@ -377,7 +466,7 @@ const InvRept = (() => {
   }
   return { REPT_DEG, REPEAT_COPIES_MAX, REPEAT_NODES_MAX, REPT_TILE_SOLVES, REPT_FAST_NODES, REPT_U, REPT_GAMMA,
     REPT_FORM, REPT_ROUND, REPT_FIN, REPT_VIETA, REPT_POL, REPT_AA_TOL, REPT_AA_REACH, REPT_ESC_GROW, padTo, reptEval,
-    reptSolve, reptCutSign, reptCert, reptNode, reptDisc, reptEscF, reptEscR, reptEnclose, reptMono };
+    reptSolve, reptCutSign, reptCuts, reptCert, reptNode, reptDisc, reptEscF, reptEscR, reptEnclose, reptMono };
 })();
 import { CX } from './cx.js';
 export { InvRept };

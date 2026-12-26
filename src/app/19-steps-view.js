@@ -891,8 +891,8 @@
   // - mapFor(j0): the map from the plane j0 (a cut's own plane) to the picture, the chain's steps up to the plane the glide
   //   starts from, then the glide's homotopy at its u; null where the picture has no image of that plane (a plane past
   //   the glide's, a d/dz step between, a middle plane of an All-at-once run);
-  // - pre: the cuts of the planes past the glide's, drawn as the preimages the plane it starts from shows at rest, carried
-  //   by the homotopy as every point of that plane is, so they meet the planes' own frames at both ends
+  // - pre: the cuts of the planes past the glide's, as the preimages the plane it starts from shows at rest, carried by the
+  //   homotopy as every point of that plane is, so they meet the planes' own frames at both ends; bt, the frame (drawReptCuts)
   // A picture at rest on a plane (or across a d/dz step) is that plane's
   function svCutPlan(bt) {
     const P = svPlanes(), { a, b, u, H, all, near } = bt, still = u <= SV_REST_U || b === a;
@@ -902,7 +902,7 @@
     const from = all ? P[bt.x0] : b - 1;
     return {
       mapFor: (j0) => (j0 <= from && !derivIn(j0, from) ? ((base) => (z) => H(base(z)))(rangeF(j0, from)) : null),
-      pre: { k: from, jMin: (all ? P[bt.x1] : b) + 1, H },
+      pre: { k: from, jMin: (all ? P[bt.x1] : b) + 1, H, bt },
     };
   }
   // The steps view's deformation source for the paths t -> H_t(z) (06-deformation's fields): the glide's run of planes

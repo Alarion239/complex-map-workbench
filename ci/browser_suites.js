@@ -60,6 +60,11 @@ const SUITES = {
   // (the linking stand-in's fill at the device pixel ratio 1 and at 2, the kit's CMW_DPR: its hue rows' bars are per ratio,
   // and the phone's far leaves show at 2 alone)
   'steps_standin_bare_cmd.js': { runs: [{ label: 'dpr1' }, { label: 'dpr2', env: { CMW_DPR: '2' } }] },
+  // (the start front's blend at the first frames of a fading glide, #3936: the eyes reviewer's dots, counted at dpr 1
+  // and 2)
+  'steps_key_fade_dots_cmd.js': { runs: [{ label: 'dpr1' }, { label: 'dpr2', env: { CMW_DPR: '2' } }] },
+  // (the gate's rows with the layer jobs held, and the smoke check's page loads, each in its own shard)
+  'steps_prestart_bands_cmd.js': { runs: ['gate', 'smoke'].map((p) => ({ label: p, preamble: `globalThis.PART = '${p}';` })) },
   // (the half-resolution governor's engagement on a chain whose frames outlast its glides: rat12's at dpr 2 on lavapipe, #3966)
   'steps_half_engage_cmd.js': { runs: [{ label: 'dpr2', env: { CMW_DPR: '2' } }] },
   // (the outlines' strays at the device pixel ratio 1 and at the Mac screen's 2, the kit's CMW_DPR: the outline's splits are judged
@@ -79,9 +84,9 @@ const SUITES = {
   'steps_exact_margins_cmd.js': { runs: [{ label: 'dpr1' }, { label: 'dpr2', env: { CMW_DPR: '2' } }] },
   // (the Landscape's rim against the overflow region at the device pixel ratio 1 and at 2, the kit's CMW_DPR: the staircase
   // is read in device pixels, and its row holds at both, #3913)
-  // logLine: the rim's readings at each dpr (cols of the window's columns, hard rim columns, Plain's white specks, the MSAA silhouette's hard columns, hardWall)
+  // logLine: the rim's readings at each dpr (cols of the window's columns, hard rim columns, white specks, wall-coloured specks under the rim, the region's colour, the MSAA silhouette's hard columns, hardWall)
   'steps_land_rim_cmd.js': { runs: [{ label: 'dpr1' }, { label: 'dpr2', env: { CMW_DPR: '2' } }],
-    logLine: (o) => 'LAND-RIM ' + JSON.stringify(['tiles', 'plain'].map((k) => { const r = o.info[k] || {}; return { scene: k, dpr: r.dpr, of: r.of, cols: r.cols, hard: r.hard, white: r.white, sil: r.sil, hardWall: r.hardWall }; })) },
+    logLine: (o) => 'LAND-RIM ' + JSON.stringify(['tiles', 'plain'].map((k) => { const r = o.info[k] || {}; return { scene: k, dpr: r.dpr, of: r.of, cols: r.cols, hard: r.hard, white: r.white, speck: r.speck, ov: r.ov, sil: r.sil, hardWall: r.hardWall }; })) },
   // (the far leaves' early return at the device pixel ratio 1 and at 2, the kit's CMW_DPR: a 2 x 2 quad of device pixels
   // straddles the far leaves' border at each)
   'steps_far_early_cmd.js': { runs: [{ label: 'dpr1' }, { label: 'dpr2', env: { CMW_DPR: '2' } }] },

@@ -101,16 +101,17 @@ for (const v of ['in', 'all']) {
 
 // a step removed or duplicated from its ⋯ menu on the thread, and steps added as several from the palette (its Add as n steps), are
 // edits of the chain shown: the scope and the surface stay, in each scope; Undo and Redo keep the scope
+const PAL = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'palette_kit.js'), 'utf8'))({ ev, key, clickSel, settled, ok });
 const palAddAsSteps = async (q) => {
-  await clickSel('#cmdBtn');
-  await settled({ until: `!!document.getElementById('palInput')`, only: true });
-  await ev(`(() => { const i = document.getElementById('palInput'); i.value = ${JSON.stringify(q)}; i.dispatchEvent(new Event('input')); return 1; })()`);
   const offerAt = `[...document.querySelectorAll('#palList .pal-item .pal-label')].findIndex((e) => /^Add as \\d+ steps$/.test(e.textContent))`;
-  const w = await settled({ until: `${offerAt} >= 0`, only: true });
+  let w;
+  await PAL.open('#cmdBtn', { wait: () => settled({ until: `!!document.getElementById('palInput')`, only: true }) });
+  await PAL.type(q, { wait: async () => { w = await settled({ until: `${offerAt} >= 0`, only: true }); } });
   ok('the palette offers Add as n steps for the formula', w.ok, w);
-  const n = await ev(offerAt);
-  if (n < 0) return false;
-  for (let i = 0; i < n; i++) await key('ArrowDown');
+  const rows = PAL.rowsOf(await PAL.read({ limit: 50 }));
+  const label = rows.find((x) => /^Add as \d+ steps$/.test(x));
+  if (!label) return false;
+  await PAL.highlight(rows, label);
   await key('Enter');
   return true;
 };
