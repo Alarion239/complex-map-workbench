@@ -461,6 +461,11 @@
     yield* svPolesAll(counted, box, LAND_POLE_GRID, box, E, out, more, 0);
     return out.concat(more);
   }
+  // The arrival's search at rest (svLandKeep's job, J.fresh) once it has ended waits, in the idle job, until the steps view is calm
+  // (svLandCalm: ready, svReady, with no redraw due, no program linking and no inverse warm-up job left) or SV_LAND_REPICK_WAIT_MS have
+  // passed, so that its fade is not drawn among the warm-up's frames after an arrival, whose links take seconds on a software renderer
+  const SV_LAND_REPICK_WAIT_MS = 10000;
+  const svLandCalm = () => !svRedrawDue && !GLR.pendingLinks && !svInvJobs.length && !svInvFlushing && svReady(null, true).ready;
   // the end of the arrival's search at rest (svLandKeep), its finds pool: the poles chosen from them, as a new key's are. Where they
   // are the poles the patches are about, in their order (the order the patches are drawn in), or a Play waits or runs (it moves the
   // patches on), nothing is drawn again; else the patches move to them, and the frame that draws them fades in
@@ -480,11 +485,18 @@
     if (!J || svGliding()) return false;
     const t0 = performance.now();
     if (J.fresh) {
+      if (J.pool) {
+        if (!(t0 - J.ended > SV_LAND_REPICK_WAIT_MS || svLandCalm())) return false;
+        M.job = null; M.whole = true;
+        svLandRepick(M, J, J.pool);
+        return true;
+      }
       let r = { done: false, value: null };
       try {
         do r = J.fresh.next(); while (!r.done && performance.now() - t0 < ms);
       } catch (e) { r = { done: true, value: null }; }
-      if (r.done) { M.job = null; M.whole = true; if (r.value) svLandRepick(M, J, r.value); }
+      if (r.done && r.value) Object.assign(J, { pool: r.value, ended: performance.now() });
+      else if (r.done) { M.job = null; M.whole = true; }
       return true;
     }
     try {

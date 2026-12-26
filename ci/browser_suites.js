@@ -174,8 +174,9 @@ const TIMING = {
   'series_edit_cmd.js': [t(/^timing: /)],
   'link_standin_cmd.js': [t(/^timing: /)],
   'steps_line_standin_cmd.js': [t(/^timing: /)],
-  // (a Play press during the re-pick's fade against the same press at rest: a new row, reported until its runs exist, #3899)
-  'steps_land_repick_cmd.js': [t(/^timing: /, (d) => d && d.fade != null && d.rest != null)],
+  // (a Play press during the re-pick's fade against the same press with none, and the fade's steps' ms: new rows, reported until
+  // their runs exist, #3899)
+  'steps_land_repick_cmd.js': [t(/^timing: /, (d) => d && ((d.fade != null && d.rest != null) || d.ms != null))],
   'steps_stack_tubes_cmd.js': [t(/^timing: /, (d) => d && d.frames === 24)],
   'steps_stack_links_cmd.js': [t(/^timing: /, (d) => d && Array.isArray(d.frames) && d.frames[0] === 24 && d.frames[1] === 24)],
   'param_planes_cmd.js': [t(/^timing: /)],

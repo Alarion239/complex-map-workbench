@@ -114,7 +114,7 @@
     if (svRestFade !== f) return;
     const c = paneL.ctx.canvas;
     if (c.width !== f.old.width || c.height !== f.old.height) { svRestFade = null; return; }
-    f.nu = svCanvasCopy(c); f.t0 = f.prev = performance.now(); f.t = 0;
+    f.nu = svCanvasCopy(c); f.t0 = f.prev = f.quiet = performance.now(); f.t = 0;
     f.fade = svRestLayerRec.fade = { t0: f.t0, end: null, cut: null, old: [] };
     svRestFadeTick(f, f.t0);
   }
@@ -143,15 +143,22 @@
   // The Landscape's patches chosen again at rest after a glide (svLandRepick), when the choice differs from the glide's: the pane's
   // frame is kept (svLandFadeKeep) and a frame asked for; once that frame, which draws the new patches, is drawn (a microtask after
   // svLandKeep, which its draw calls), the pane shows it with the kept frame over it at alpha 1 - t, one animation frame at a time
-  // over SV_LAND_FADE_MS (svFadeStep: two 2D copies a frame, no draw). An input (a Play press among them), motion or a Play's wait (SV.gate), a new key, the
+  // over SV_LAND_FADE_MS (svFadeStep: two 2D copies a frame, no draw), from t1: until then, while a program the new patches need
+  // links or has just landed (GLR.pendingLinks, svRedrawDue: its frames are drawn) and SV_LAND_QUIET_MS after the last frame drawn
+  // (quiet), for at most SV_LAND_SETTLE_MS, the kept frame shows whole, so the steps are not spread over those frames, which take
+  // seconds on a software renderer. An input (a Play press among them), motion or a Play's wait (SV.gate), a new key, the
   // Landscape left or a new size of the pane ends it at once, the new frame put back in place of the step drawn; a later frame of
   // the pane at the same key is kept as the new frame and the step drawn over it again (svLandFadeRedraw), and one asked for by
-  // something else than an input waits for its end (svLandFadeHolds). Snapped under reduced motion (svLandFade: { key, old, nu, at, t, prev,
-  // t0 }; svLandFadeRec: picks, the searches at rest that ended, fades, the fades begun, and the last's { t0, end, cut, old: the
-  // kept frame's alpha in each step }, for the test hooks)
-  const SV_LAND_FADE_MS = 200;
+  // something else than an input waits for its end (svLandFadeHolds), as the idle work does (svHandFading). Snapped under reduced
+  // motion (svLandFade: { key, old, nu, at, t, prev, t0, quiet, t1 }; svLandFadeRec: picks, the searches at rest that ended, fades,
+  // the fades begun, and the last's { t0, end, cut, old: the kept frame's alpha in each step, at: each step's ms from t0, wait:
+  // t1 - t0, held: the frames it held, redraws: the frames drawn during it }, for the test hooks)
+  const SV_LAND_FADE_MS = 200, SV_LAND_QUIET_MS = 100, SV_LAND_SETTLE_MS = 5000;
   let svLandFade = null, svLandRepickOn = true;
   const svLandFadeRec = { picks: 0, fades: 0, last: null };
+  // whether that fade is under way, for the idle work that waits for it (svHandFading): begun, and for at most SV_HAND_HOLD_MAX_MS
+  // after its steps began (t1)
+  const svLandFading = () => !!svLandFade && !!svLandFade.t0 && performance.now() - (svLandFade.t1 || svLandFade.t0) <= SV_HAND_HOLD_MAX_MS;
   function svLandFadeKeep(key) {
     svLandFade = !svReduced() && paneL && lLand() && !offRender && !SV.offscreen
       ? { key, old: svCanvasCopy(paneL.ctx.canvas), nu: null, at: performance.now(), t: 0, prev: 0, t0: 0 } : null;
@@ -163,6 +170,7 @@
     const f = svLandFade;
     if (!f || !f.t0 || pane !== paneL || lastInputT > f.at || svMoving() || SV.gate || svRedrawDue || offRender || SV.offscreen) return false;
     f.late = true;
+    svLandFadeRec.last.held++;
     return true;
   }
   function svLandFadeEnd(f, how) {
@@ -183,15 +191,17 @@
     if (svLandFade !== f || c.width !== f.nu.width || c.height !== f.nu.height) return;
     f.nu = svCanvas(f.nu, paneL);
     f.nu.getContext('2d').drawImage(c, 0, 0);
+    f.quiet = performance.now();
     svFadeStep(f, f.prev, SV_LAND_FADE_MS);
+    svLandFadeRec.last.redraws++;
   }
   function svLandFadeStart(f) {
     const c = paneL.ctx.canvas;
     if (svLandFade !== f || f.t0) return;
     if (c.width !== f.old.width || c.height !== f.old.height) { svLandFade = null; return; }
-    f.nu = svCanvasCopy(c); f.t0 = f.prev = performance.now();
+    f.nu = svCanvasCopy(c); f.t0 = f.prev = f.quiet = performance.now();
     svLandFadeRec.fades++;
-    svLandFadeRec.last = { t0: f.t0, end: null, cut: null, old: [] };
+    svLandFadeRec.last = { t0: f.t0, end: null, cut: null, old: [], at: [], held: 0, redraws: 0 };
     svLandFadeTick(f, f.t0);
   }
   function svLandFadeTick(f, now) {
@@ -203,8 +213,17 @@
       svLandFadeEnd(f, 'cut');
       return;
     }
+    // (the new frame settles first: while a program links or lands and its frames are drawn, the kept frame shows whole)
+    if (!f.t1 && (svRedrawDue || GLR.pendingLinks || now - f.quiet < SV_LAND_QUIET_MS) && now - f.t0 < SV_LAND_SETTLE_MS) {
+      f.prev = Math.max(f.prev, now);
+      svFadeStep(f, f.prev, SV_LAND_FADE_MS);
+      requestAnimationFrame((n) => svLandFadeTick(f, n));
+      return;
+    }
+    if (!f.t1) { f.t1 = f.prev = now; svLandFadeRec.last.wait = Math.round(now - f.t0); }
     const t = svFadeStep(f, now, SV_LAND_FADE_MS);
     svLandFadeRec.last.old.push(+(1 - t).toFixed(3));
+    svLandFadeRec.last.at.push(Math.round(now - f.t0));
     if (t < 1) requestAnimationFrame((n) => svLandFadeTick(f, n));
     else svLandFadeEnd(f, 'end');
   }

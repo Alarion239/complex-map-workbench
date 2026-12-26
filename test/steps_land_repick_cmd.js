@@ -34,7 +34,7 @@ const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return c
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const { hold, grab, keep, compareKept, wordsOff, UNHELD } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
 const rAF2 = 'new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))';
-const SV_PATCHES = 4, MATCH = 1e-3, ZOOM = 0.9, FADE_STEP = 33 / 200 + 1e-3, PRESS_MS = 75;
+const SV_PATCHES = 4, MATCH = 1e-3, ZOOM = 0.9, FADE_STEP = 33 / 200 + 1e-3, PRESS_MS = 75, FADE_MS_MAX = 400;
 // (pixels more than DIFF_TOL apart between two paths' rest frames: llvmpipe 1.4.318, #3899's runs at the head: see the PR)
 const REST_PX = { 1: 40, 3: 160 };
 const PATHS = { A: [0.95, 0.99], B: [0.85, 0.9, 0.93, 0.95, 0.97, 0.99], C: [0.3, 0.6, 0.9], D: null };
@@ -154,7 +154,9 @@ for (const tag of ['A', 'B', 'C']) {
 for (const tag of ['A', 'B', 'C']) {
   const s = runs[tag].state, f = s.fade, old = (f && f.old) || [];
   ok(`fade ${tag}: the choice at rest differs from the glide's, and one fade ran and ended (not cut)`, s.picks === 1 && s.fades === 1 && !!f && !!f.end && !f.cut, s);
-  ok(`fade ${tag}: its first step shows the kept frame whole, the alpha falls by at most ${FADE_STEP.toFixed(3)} a step, to 0`, old.length >= 2 && old[0] === 1 && old[old.length - 1] === 0 && old.every((a, i) => i === 0 || (a <= old[i - 1] && old[i - 1] - a <= FADE_STEP)), { old, ms: f && f.end ? +(f.end - f.t0).toFixed(1) : null });
+  const ms = f && f.end ? +(f.end - f.t0 - (f.wait || 0)).toFixed(1) : null;
+  ok(`fade ${tag}: its first step shows the kept frame whole, the alpha falls by at most ${FADE_STEP.toFixed(3)} a step, to 0`, old.length >= 2 && old[0] === 1 && old[old.length - 1] === 0 && old.every((a, i) => i === 0 || (a <= old[i - 1] && old[i - 1] - a <= FADE_STEP)), { old, at: f && f.at, ms, wait: f && f.wait });
+  ok(`timing: fade ${tag}: its steps, from the first that is not the kept frame whole, take at most ${FADE_MS_MAX} ms`, ms != null && ms <= FADE_MS_MAX, { ms, wait: f && f.wait, at: f && f.at });
 }
 {
   const s = runs.F.state, same = compareKept('F-rest', 'F0-rest');
