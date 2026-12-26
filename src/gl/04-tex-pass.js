@@ -59,20 +59,21 @@
       gl.bindVertexArray(null);
     });
   }
-  // The map cache's evaluation of mesh res at template size L into tex (W x H RG32F; alloc: give it storage), one
-  // texel a point, TF_EMIT's layout (template point k of instance n at n * P + k). tfRegion where floats can be drawn
-  // into is a fragment pass (TF_REGION_FS): units uMesh and uTpl hold the mesh's and the template's textures for it,
-  // and get back what they held; any other program (tfRegionPts) is runRT's point pass
-  function runPts(P, res, L, tex, W, H, alloc) {
-    const tpl = regionTemplate(L);
-    if (P.name !== 'tfRegion') runRT(P, meshTFVAO(res, L), tpl.P, res.n, tex, W, H, alloc);
+  // The map cache's evaluation of mesh res at template size L (isMesh), or of lines res at template size L, into tex
+  // (W x H RG32F; alloc: give it storage), one texel a point, TF_EMIT's layout (template point k of instance n at n * P
+  // + k). tfRegion where floats can be drawn into is a fragment pass (TF_REGION_FS, uLine 1 for lines): units uMesh and
+  // uTpl hold the mesh's (or the segments') and the template's textures for it, and get back what they held; any other
+  // program (tfRegionPts, tfLine) is runRT's point pass
+  function runPts(P, res, L, tex, W, H, alloc, isMesh) {
+    const tpl = isMesh ? regionTemplate(L) : lineTemplate(L);
+    if (P.name !== 'tfRegion') runRT(P, isMesh ? meshTFVAO(res, L) : lineTFVAO(res, L), tpl.P, res.n, tex, W, H, alloc);
     else {
-      const mt = meshTexOf(res, W), tt = tplTexOf(tpl), unit0 = gl.getParameter(gl.ACTIVE_TEXTURE), bound = [];
+      const mt = isMesh ? meshTexOf(res, W) : segTexOf(res, W), tt = tplTexOf(tpl), unit0 = gl.getParameter(gl.ACTIVE_TEXTURE), bound = [];
       gl.bindTexture(gl.TEXTURE_2D, tex);
       if (alloc) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG32F, W, H, 0, gl.RG, gl.FLOAT, null);
       for (const [u, t] of [[SAMPLER_UNITS.uMesh, mt.tex], [SAMPLER_UNITS.uTpl, tt]]) { gl.activeTexture(gl.TEXTURE0 + u); bound.push([u, gl.getParameter(gl.TEXTURE_BINDING_2D)]); gl.bindTexture(gl.TEXTURE_2D, t); }
       intoTex(tex, W, H, null, () => {
-        u1i(P, 'uP', tpl.P); u1i(P, 'uRtW', W);
+        u1i(P, 'uP', tpl.P); u1i(P, 'uRtW', W); u1i(P, 'uLine', isMesh ? 0 : 1);
         gl.bindVertexArray(empty());
         gl.drawArrays(gl.TRIANGLES, 0, 3);
         gl.bindVertexArray(null);
@@ -81,13 +82,14 @@
       gl.activeTexture(unit0);
     }
     // TEST-HOOK (dropped from the published page by build.py)
-    // (test/steps_rt_pts_cmd.js) api._mcWords = []: each evaluation's program, L, instances, an FNV-1a hash of its
-    // points' float32 words (x, y of the first P * n texels), read back, and its entry: a scratch one (tmpEntry) or not
+    // (test/steps_rt_pts_cmd.js) api._mcWords = []: each evaluation's program, L (lines': l and their L), instances, an
+    // FNV-1a hash of its points' float32 words (x, y of the first P * n texels), read back, and its entry: a scratch one
+    // (tmpEntry) or not
     if (api._mcWords) {
       const n = tpl.P * res.n, f = lwRead(tex, W, Math.ceil(n / W)), u = f && new Uint32Array(f.buffer);
       let h = 0x811c9dc5;
       for (let i = 0; u && i < n; i++) for (let c = 0; c < 2; c++) h = Math.imul(h ^ u[4 * i + c], 16777619) >>> 0;
-      api._mcWords.push({ prog: P.name, L, n: res.n, h: u ? h : null, via: res.tmp && [...res.tmp.values()].some((t) => t.tex === tex) ? 'tmp' : 'tf' });
+      api._mcWords.push({ prog: P.name, L: isMesh ? L : 'l' + L, n: res.n, h: u ? h : null, via: res.tmp && [...res.tmp.values()].some((t) => t.tex === tex) ? 'tmp' : 'tf' });
     }
     // TEST-HOOK
   }
@@ -148,7 +150,21 @@
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, W, H, 0, gl.RGBA, gl.FLOAT, d);
     return (res.ptsTex = { tex, W });
   }
-  // a template's points (regionTemplate's, x, y each) as a P x 1 RG32F texture, made once a template
+  // lines' segments (createLines's: P0.xy, P1.xy, the first four of each instance's LSTRIDE floats) as an RGBA32F
+  // texture, one texel an instance, row by row, W wide (the target's, as meshTexOf), made once a resource (res.ptsTex,
+  // freed by destroy) from the segments createLines keeps (res.src), or, once the chain has let them go, its buffer's
+  function segTexOf(res, W) {
+    if (res.ptsTex) return res.ptsTex;
+    const n = res.n, H = Math.max(1, Math.ceil(n / W)), d = new Float32Array(W * H * 4);
+    let src = res.src;
+    if (!src) { src = new Float32Array(n * LSTRIDE); gl.bindBuffer(gl.ARRAY_BUFFER, res.buf); gl.getBufferSubData(gl.ARRAY_BUFFER, 0, src); }
+    for (let k = 0; k < n; k++) for (let c = 0; c < 4; c++) d[4 * k + c] = src[LSTRIDE * k + c];
+    const tex = floatTex();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, W, H, 0, gl.RGBA, gl.FLOAT, d);
+    return (res.ptsTex = { tex, W });
+  }
+  // a template's points (regionTemplate's, x, y each; lineTemplate's, t, 0) as a P x 1 RG32F texture, made once a template
   function tplTexOf(tpl) {
     if (tpl.ptsTex) return tpl.ptsTex;
     const tex = floatTex();
@@ -158,8 +174,8 @@
   }
   // TEST-HOOK (dropped from the published page by build.py)
   // (test/steps_rt_pts_cmd.js) tfRegionPts and fillPtsPts: the map cache's and the fill's point passes whatever rtOK
-  // (TF_REGION_VS's, FILL_PTS_VS's), which tfRegionName and fillPtsName give while api._lw.rtPts is set: the passes to
-  // compare the fragment passes with
+  // (TF_REGION_VS's, FILL_PTS_VS's), which tfRegionName and fillPtsName give while api._lw.rtPts is set, with tfLine
+  // for the lines' cache: the passes to compare the fragment passes with
   DEFS.tfRegionPts = { chain: true, vs: () => TF_REGION_VS(true), fs: () => RT_FS, tf: 'rt' };
   DEFS.fillPtsPts = { chain: true, sheet: true, vs: () => FILL_PTS_VS, fs: () => RT4_FS, tf: 'rt' };
   // TEST-HOOK
@@ -170,10 +186,13 @@
     // TEST-HOOK
     return 'fillPts';
   }
-  // the map cache's program name: tfRegion
-  function tfRegionName() {
+  // the map cache's program for a mesh (isMesh) or lines: tfRegion, but tfLine for lines where floats cannot be drawn
+  // into (transform feedback: tfRegion's fragment pass has no target there)
+  const tfName = (isMesh) => (isMesh || rtOK ? 'tfRegion' : 'tfLine');
+  // the program the map cache evaluates with: tfName's
+  function tfRegionName(isMesh) {
     // TEST-HOOK (dropped from the published page by build.py)
-    if (api._lw && api._lw.rtPts) return 'tfRegionPts';
+    if (api._lw && api._lw.rtPts) return isMesh ? 'tfRegionPts' : 'tfLine';
     // TEST-HOOK
-    return 'tfRegion';
+    return tfName(isMesh);
   }
