@@ -226,7 +226,9 @@ ok('14 outlined discs: the idle job ends with none left, keeps at most SV_GLIDE_
 // kept, none made again, and every held frame draws them (the count of frames drawn by glide polylines goes up at each). Held at u 0.30 to
 // 0.33 and at 0.60 to 0.63, of which one rounds to the plane the thread did not rest at, on the Cayley glide at ×¼ and ×1
 // and on example 15's last glide. Back at rest the rest lines' key is the one before the hold, nothing was made again,
-// and the glide's frame strays no more than before the hold.
+// and the glide's frame strays no more than before the hold. Example 15 opens under ?partzoom (a TEST-HOOK), whose formula
+// part keeps today's zoom, so the pass by the cuts splits its glide's polylines: on the published page the part plays the
+// straight line and no shipped chain glide splits (#3898), so these rows rest on a scene the test builds.
 await view(1200, 800, false, false);
 const HOLD_STEPS = 13, HOLD_STEP = 0.0025;
 const SIG = `(() => { const g = __cmwGlideLines();
@@ -288,7 +290,7 @@ for (const [zoom, sc] of [['×¼', 22.5], ['×1', 90]]) {
   await open(CAYLEY_GAMMA(sc), 1);
   await holds(`[Cayley, Γ] ${zoom}`, 1, 1, zoom === '×¼', true);
 }
-await go(`http://localhost:${(/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1]}/test.html?ns=glh${Date.now()}&lang=en&view=steps`);
+await go(`http://localhost:${(/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1]}/test.html?ns=glh${Date.now()}&lang=en&view=steps&partzoom`);
 await settled({ max: 60000, until: 'typeof __cmwSteps === "function" && !!window.GLR' });
 await ev('__cmwExample(15), 1');
 await settled({ max: 60000, until: DRAWN });
