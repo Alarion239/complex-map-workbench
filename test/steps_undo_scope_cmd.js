@@ -28,15 +28,17 @@ const chainIs = (c) => `__cmwP().steps.map((s) => s.type + (s.on === false ? '-'
 // the scope chosen by hand, on the head's switch
 const hand = async (v) => { await clickSel(`#svHead .sv-scope [data-v="${v}"]`); await rest(`the scope ${v} by hand`, `__cmwSteps().scope === ${JSON.stringify(v)}`); };
 const press = async (id, c) => { await clickSel(`#${id}`); await rest(id, chainIs(c)); };
-// step k bypassed, or turned back on, from its ⋯ menu on the thread: an edit of the chain shown, which keeps the view's scope
-const bypass = async (k, c) => {
+// an item of step k's ⋯ menu on the thread (label matching re) pressed: an edit of the chain shown, which keeps the view's scope
+const menuEdit = async (k, re, what, c) => {
   await clickSel(`#svStrip .sv-step[data-k="${k}"] .sv-more`);
   await settled({ until: `!!document.querySelector('#popHost .menu .mi')`, only: true });
-  const at = await ev(`(() => { const b = [...document.querySelectorAll('#popHost .menu .mi')].find((x) => /^(Bypass this step|Turn this step back on)$/.test(x.querySelector('.mi-label').textContent)); if (!b) return null; const r = b.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
-  ok(`f${k}'s menu offers Bypass (or Turn back on)`, !!at, at);
+  const at = await ev(`(() => { const b = [...document.querySelectorAll('#popHost .menu .mi')].find((x) => ${re}.test(x.querySelector('.mi-label').textContent)); if (!b) return null; const r = b.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
+  ok(`f${k}'s menu offers ${what}`, !!at, at);
   if (at) await click(at[0], at[1]);
-  await rest(`f${k} bypassed or back on`, chainIs(c));
+  await rest(`f${k} ${what}`, chainIs(c));
 };
+// step k bypassed, or turned back on
+const bypass = (k, c) => menuEdit(k, '/^(Bypass this step|Turn this step back on)$/', 'Bypass (or Turn back on)', c);
 const ON = 'pown,exp,pown', OFF = 'pown,exp-,pown';
 
 // a scope chosen by hand is no history entry: on a page with no edit yet, Undo stays off
@@ -73,6 +75,82 @@ let s = await scope();
 info['hand after an edit, Undo'] = { s, chain: await chain() };
 ok('Undo after a scope chosen by hand undoes the chain edit before it (the step back as it was) and keeps the scope chosen', isScope(s, 'in'), info['hand after an edit, Undo']);
 await press('redoBtn', after);
+
+// a step added as the palette adds it is an edit of the chain shown: the scope, the colour plane T and the surface stay, in each
+// scope; Undo and Redo keep the scope
+const place = () => ev(`(() => { const o = __cmwSteps(); return { scope: o.scope, T: o.T, last: o.planes[o.planes.length - 1], surf: o.surf }; })()`);
+for (const v of ['in', 'all']) {
+  await hand(v);
+  const was = await chain(), p0 = await place();
+  await ev(`(__cmwAddStep('sin'), 1)`);
+  await rest(`a step added in ${v}`, `__cmwP().steps.length === ${was.split(',').length + 1}`);
+  s = await scope();
+  const p1 = await place();
+  info[`add in ${v}`] = { s, p0, p1 };
+  ok(`a step added from the palette in ${v} leaves the scope ${v}`, isScope(s, v), s);
+  // (T shown on the last plane stays on the last plane, which the added step is now)
+  ok(`a step added in ${v} leaves T on the last plane and the surface`, p0.T === p0.last && p1.T === p1.last && p1.surf === p0.surf, { p0, p1 });
+  await press('undoBtn', was);
+  s = await scope();
+  ok(`Undo of a step added in ${v} keeps the scope ${v}`, isScope(s, v), s);
+  await press('redoBtn', was + ',sin');
+  s = await scope();
+  ok(`Redo of a step added in ${v} keeps the scope ${v}`, isScope(s, v), s);
+  await press('undoBtn', was);
+}
+
+// a step removed or duplicated from its ⋯ menu on the thread, and steps added as several from the palette (its Add as n steps), are
+// edits of the chain shown: the scope and the surface stay, in each scope; Undo and Redo keep the scope
+const PAL = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'palette_kit.js'), 'utf8'))({ ev, key, clickSel, settled, ok });
+const palAddAsSteps = async (q) => {
+  const offerAt = `[...document.querySelectorAll('#palList .pal-item .pal-label')].findIndex((e) => /^Add as \\d+ steps$/.test(e.textContent))`;
+  let w;
+  await PAL.open('#cmdBtn', { wait: () => settled({ until: `!!document.getElementById('palInput')`, only: true }) });
+  await PAL.type(q, { wait: async () => { w = await settled({ until: `${offerAt} >= 0`, only: true }); } });
+  ok('the palette offers Add as n steps for the formula', w.ok, w);
+  const rows = PAL.rowsOf(await PAL.read({ limit: 50 }));
+  const label = rows.find((x) => /^Add as \d+ steps$/.test(x));
+  if (!label) return false;
+  await PAL.highlight(rows, label);
+  await key('Enter');
+  return true;
+};
+const edits = [
+  ['removed', async (was) => {
+    const c = was.split(',').filter((_, i) => i !== 1).join(',');
+    await menuEdit(2, '/^Remove$/', 'Remove', c);
+    return c;
+  }],
+  ['duplicated', async (was) => {
+    const a = was.split(','), c = [...a.slice(0, 2), a[1], ...a.slice(2)].join(',');
+    await menuEdit(2, '/^Duplicate$/', 'Duplicate', c);
+    return c;
+  }],
+  ['added as several', async (was) => {
+    // (\sin(z^2+1) is 3 steps: z^2, +1, sin)
+    if (await palAddAsSteps('\\sin(z^2+1)')) await rest('steps added as several', `__cmwP().steps.length === ${was.split(',').length + 3}`);
+    return chain();
+  }],
+];
+for (const [what, edit] of edits) {
+  for (const v of ['in', 'all']) {
+    await hand(v);
+    const was = await chain(), p0 = await place();
+    const now = await edit(was);
+    s = await scope();
+    const p1 = await place();
+    info[`${what} in ${v}`] = { s, p0, p1, now };
+    ok(`a step ${what} in ${v} leaves the scope ${v}`, isScope(s, v), s);
+    ok(`a step ${what} in ${v} leaves the surface`, p1.surf === p0.surf, { p0, p1 });
+    await press('undoBtn', was);
+    s = await scope();
+    ok(`Undo of a step ${what} in ${v} keeps the scope ${v}`, isScope(s, v), s);
+    await press('redoBtn', now);
+    s = await scope();
+    ok(`Redo of a step ${what} in ${v} keeps the scope ${v}`, isScope(s, v), s);
+    await press('undoBtn', was);
+  }
+}
 
 // an edit that changed the scope: the example (Joukowski airfoil) opened from Everywhere brings Inside regions. Undo shows the
 // scope before it, Redo the scope after it; a scope chosen by hand in between does not change either
