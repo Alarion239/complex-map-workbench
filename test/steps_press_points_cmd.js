@@ -2,19 +2,19 @@
 // not drawn before (#3779). A glide's frame draws each shape's outline through the lines' map cache with no cache key
 // (GLR.drawLines, tmpEntry's point pass: the template points into an RG32F texture, as POINTS or, in tfRegion's line
 // mode, a full-pane triangle), a pipeline state of its own; a renderer that makes a draw's machine code at its first use
-// in a state (llvmpipe) holds the first frame that draws it. The warm-up's speck draws its outline in it once svWarmCarry's draw has run and the gauge reads ready
-// (19-steps-warm.js's svWarmLines: its build just before ready held ready back); Play's gauge does not wait for it, so
-// a press in the first moment after ready may still build it (#3932).
+// in a state (llvmpipe) holds the first frame that draws it. The warm-up's speck draws its outline in it once
+// svWarmCarry's draw has run and the gauge reads ready (19-steps-warm.js's svWarmLines: its build just before ready held
+// ready back); Play's gauge does not wait for it, so a press in the first moment after ready may still build it (#3932).
 // A recorder installed before the page's own scripts (Page.addScriptToEvaluateOnNewDocument) keys every draw,
-// framebuffer draws included (the program, by its fragment shader's source hashed; the draw framebuffer's colour
-// format; the write mask, blending, the mode and instancing), with the time of its first draw; GLR.drawLines is timed
-// in each call that no animation frame makes (the warm-up's). The Mountain King (example 15's saved state, loaded in a
-// fresh namespace as a first visit would), Inside regions, the thread on z, Play pressed in the first animation frame
-// that reads ready and at rest (the carried colour's fix-up in) with the outline made (__cmwSvWarm().lines), the click
-// in that frame: (1) a ready frame after the outline is made, or (2) the first ready frame, the outline made at or
-// before it (rvC 7890651455 on #3927, while #3937 stands: ready can fall back 0.1-0.6 s after it first comes and stay
-// so). A page with neither, no ready frame within NO_READY_MS of the outline made, is tried again, up to MAIN_PAGES
-// pages; if none is judged the row is a noCheck naming #3937, each page's trace ([ms, R ready, L made]) in info.main:
+// framebuffer draws included (the program, by its fragment shader's source hashed; the draw framebuffer's colour format;
+// the write mask, blending, the mode and instancing), with the time of its first draw; GLR.drawLines is timed in each
+// call that no animation frame makes (the warm-up's). The Mountain King (example 15's saved state, loaded in a fresh
+// namespace as a first visit would), Inside regions, the thread on z, Play pressed in the first animation frame that
+// reads ready and at rest (the carried colour's fix-up in) with the outline made (__cmwSvWarm().lines), the click in
+// that frame: (1) a ready frame after the outline is made, or (2) the first ready frame, the outline made at or before
+// it (rvC 7890651455 on #3927, while #3937 stands: ready can fall back 0.1-0.6 s after it first comes and stay so). A
+// page with neither, no ready frame within NO_READY_MS of the outline made, is tried again, up to MAIN_PAGES pages; if
+// none is judged the row is a noCheck naming #3937, each page's trace ([ms, R ready, L made]) in info.main:
 // - control: the press is made at ready, and the thread moves within REST_MS;
 // - timing (in ci/browser_suites.js' TIMING: reported, not gated; #3932 owns the window): the outline is made within
 //   LINES_AFTER_READY_MS of the first ready frame: from the first animation frame that reads ready and at rest with the

@@ -925,7 +925,8 @@
         // TEST-HOOK
         GLR.begin(pane.pw, pane.ph);
         const stroke = shapeStroke(SV_WARM, pane.dpr, { plane: 0 });
-        const outline = (m) => GLR.drawLines(r.lineRes, Object.assign({ map: m, view: pane.view, dpr: pane.dpr, cpu: () => cpuMap(m) }, stroke));
+        const outline = (m) => GLR.drawLines(r.lineRes, Object.assign(
+          { map: m, view: pane.view, dpr: pane.dpr, cpu: () => cpuMap(m) }, stroke));
         outline(map);
         // (a plane at rest draws its outlines under its own stage's map, a program of its own: drawn too, for each plane
         // whose programs have linked, so that the frame a glide lands in is not its first)
