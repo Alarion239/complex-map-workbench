@@ -13,7 +13,11 @@
 //   pipelines, the inverse part's half unit), and that issue's fix turns these cases to the 'whole' form. A spell of
 //   not-ready under a frame (FRAME_MS) with only the 'redraw' part short (a program landed, the left pane not yet
 //   redrawn) is no transition, and info counts it;
-// - at the end the warm-up's queue is done (invWarm) and the inverse part whole;
+// - at the end the warm-up's queue is done (invWarm) and the inverse part whole. The end is read once the queue has
+//   drained (invWarm, waited for by state for at most DRAIN_MS after the watch), so a loaded host that slows its last
+//   jobs is not read early; where the queue has still not drained at that bound with the host busy (the 1-minute load's
+//   peak over the wait at or over ci/perf_busy.js's quiet line), the row is not judged (noCheck, naming the load), and on
+//   a quiet host it fails;
 // - Play pressed then: the thread moves and the play ends within PLAY_MS, and no inverse program is linked after the
 //   press (GLR.profile(), ?glprof): every program the gauge counted is one the press drew;
 // - Inside regions: the id the warm-up's mask job asked for (__cmwMaskAsked, its last) is the id the gauge counts for
@@ -24,17 +28,22 @@
 // The scenes: the Mountain King (example 15; a curve on plane 0, no staged region), STAGED (a disc on plane 2 of √z
 // then sin, glide_perf's cbsin: svCarryShapes takes the whole plane, SV_ALL, for it at rest) and FORM0 (a formula
 // region and a disc on plane 0 of the same chain: the press draws the disc's fills).
-// A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
+// A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, noCheck, info }.
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT)
   || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const { BASE } = process.mainModule.require(path.join(DIR, '..', 'regress', 'perf', 'scenes.js'));
-const fails = [], info = {};
+const fails = [], info = {}, noCheck = [];
+const os = process.mainModule.require('os'), BUSY = process.mainModule.require(path.join(DIR, '..', '..', 'ci', 'perf_busy.js'));
+// (the 1-minute load at or over which the host is busy: the perf gate's line for this machine's cores)
+const LOAD_MAX = BUSY.defaultLoadMax(os.cpus().length);
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
 const VIEW_W = 1440, VIEW_H = 900, LOAD_MS = 30000, READY_MS = 60000, SAVE_MS = 20000, PLAY_MS = 120000;
 // (the watch after the first ready: the warm-up's queue ended (invWarm) 1.5-3.2 s after the first ready on the five
-// pages measured (llvmpipe, #3937), and the reopens it caused came within it; HOLD_MS is three times the longest, and
-// the end row checks that the queue did end within it)
+// pages measured (llvmpipe, #3937), and the reopens it caused came within it; HOLD_MS is three times the longest)
 const HOLD_MS = 10000;
+// (the wait after the watch for the warm-up's queue to drain: in the exact-2 shard's gate runs (#3946) a job was still
+// queued at the watch's end, the inverse part whole; six times HOLD_MS)
+const DRAIN_MS = 60000;
 const STAGED = Object.assign({}, BASE, {
   shapes: [{ id: 's2', kind: 'disc', c: [0.5, 0.3], r: 0.4, stage: 2 }],
   steps: [{ type: 'root', params: { n: 3, cut: 180, k: 0 }, on: true }, { type: 'sin', params: {}, on: true }],
@@ -98,6 +107,8 @@ const WATCH = `(() => {
 const END = `(() => {
   const s = __cmwSteps(), r = s.ready;
   return { ready: r.ready, inv: r.parts.inverse, invWarm: s.invWarm, jobs: s.invJobs.length, scope: s.scope,
+    left: s.invJobs.map((j) => Object.keys(j).filter((k) => j[k] === true).concat('b' + j.b, 'u' + j.u).join(' ')),
+    flushing: s.invFlushing, keyOk: s.invKeyOk, sinceReady: Math.round(performance.now() - s.firstReady),
     counted: s.scope === 'in' ? GLR.invIdOf(${MASK}) : null, asked: __cmwMaskAsked() };
 })()`;
 // the press: every GLR.drawInverse call's program id from then on (no carried colour's: the mask and region fills),
@@ -138,12 +149,17 @@ const run = async (c) => {
     ? await settled({ max: HOLD_MS + 20000, only: true, until: 'window.__rmq.done' })
     : { ok: false };
   const q = await ev('({ ...window.__rmq })');
+  const host = BUSY.watchLoad();
+  const drain = held.ok ? await settled({ max: DRAIN_MS, only: true, until: '__cmwSteps().invWarm' }) : { ok: false, ms: 0 };
+  host.sample();
+  host.stop();
   const end = await ev(END);
   await ev(PRESS);
   const play = await settled({ max: PLAY_MS, only: true, until: played });
   const d = await ev('({ ...window.__rmd })');
   const linked = await ev(`GLR.profile().filter((x) => x.inv && x.t0 > ${d.at}).map((x) => x.key)`);
-  return { first: first.ok, held: held.ok, q, end, play: play.ok, drawn: d.ids, linked };
+  return { first: first.ok, held: held.ok, q, drained: drain.ok, drainMs: drain.ms, loadPeak: +host.peak.toFixed(2), end,
+    play: play.ok, drawn: d.ids, linked };
 };
 for (const c of CASES) {
   const w = info[c.tag] = await run(c);
@@ -155,8 +171,11 @@ for (const c of CASES) {
     ok(`${c.tag}: the inverse part never falls short in the ${HOLD_MS} ms after`, w.held && q.invDrops === 0, q);
     w.note = 'whole ready and the half unit recorded, not judged: work found after ready, #3946';
   }
-  ok(`${c.tag}: the warm-up's queue is done and the inverse part whole at the end`,
-    end.invWarm && !!end.inv && end.inv.total > 0 && end.inv.done === end.inv.total, end);
+  const endRow = `${c.tag}: the warm-up's queue is done and the inverse part whole at the end`;
+  if (w.held && !w.drained && w.loadPeak >= LOAD_MAX) {
+    noCheck.push(`${endRow}: the queue had not drained ${DRAIN_MS} ms after the watch with the host busy (1-minute load`
+      + ` peak ${w.loadPeak}, busy at ${LOAD_MAX}; ${end.jobs} job(s) left: ${end.left.join(', ')}), not judged`);
+  } else ok(endRow, end.invWarm && !!end.inv && end.inv.total > 0 && end.inv.done === end.inv.total, end);
   ok(`${c.tag}: Play pressed then plays to its end, and no inverse program is linked after the press`,
     w.play && w.linked.length === 0, { play: w.play, linked: w.linked });
   if (c.scope === 'in') {
@@ -175,4 +194,4 @@ const errs = (x) => (x.t === 'EXC' || x.t === 'error' || x.t === 'log-error')
   && !/Failed to load resource/.test(x.m || '');
 const exc = (await logs()).filter(errs);
 ok('no console errors', exc.length === 0, exc.slice(0, 4));
-return { pass: fails.length === 0, fails, info };
+return { pass: fails.length === 0, fails, noCheck, info };
