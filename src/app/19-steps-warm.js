@@ -59,6 +59,9 @@
   // built again)
   let svInvWarmOff = false;
   const svInvWarmOffSet = (on) => { svInvWarmOff = !!on; svInvStates = null; if (on) svInvJobs = []; };
+  // (test hook, __cmwSteps({ holdLayer }): while set, the layer jobs (svLayerJob) stay queued and the other jobs go on;
+  // the queue, which looks again every SV_INV_WARM_AGAIN_MS while jobs are left, takes them once it is cleared)
+  let svLayerHold = false;
   // when an edit last changed the chain shown, as svPrestart sees it: 0 for the chain the page opened with, which no edit
   // made, so its warm draw (svWarmCarry's t0) waits for input alone
   let svChainSeen = null, svChainAt = 0;
@@ -250,6 +253,9 @@
     // (where links are slow, the half-resolution upsample links with the glides' programs, as no pane's yet: the glide's
     // half-resolution colour layer would link it in its first frame, GLR.layerDraw)
     if (GLR.slowLinks && GLR.slowLinks() && GLR.prestart && glides.length) GLR.prestart(['invUp'], true);
+    // (the bands' staged programs of every glide place, svBandStates, asked for at once as no pane's: their links run while
+    // the jobs ahead of their glide's go on, and that glide's own ask finds them begun)
+    if (glides.length && SV.surf !== 'sphere' && GLR.inverseWarmup) GLR.inverseWarmup(glides.flatMap((g) => svBandStates(g.b, g.u)).map((x) => Object.assign({}, x, { offView: true })), { start: true });
     svInvWarmNext();
   }
   // the places in step b's glide whose homotopy has ops of their own kinds (Inverse.homOps), {first, extra}: for a
@@ -288,12 +294,26 @@
   // the inverse programs the frame of step b's glide at u draws its carried colour with, on the globe or the plane: {h (its
   // paths, svInvPaths), sts (GLR.inverseState's arguments, one a path)}, or null when the frame has no inverse pass.
   // scope: the scope it is drawn in, the one shown by default; another one's programs are started as no pane's yet
-  // (GLR's offView: the Play gate's count leaves them out)
+  // (GLR's offView: the Play gate's count leaves them out). On the plane, in the scope shown, sts ends with the states of
+  // the frame's bands (svBandStates, also given alone as bands), which the glide job asks for with the colour's and
+  // svInvList counts with them
   function svInvFrame(b, u, globe, scope) {
     const h = svInvPaths(b, u, globe ? 'globe' : 'flat', { r: null }, null, false, scope);
     if (!h) return null;
     const carry = svCarryStyle(svT()), offView = !!scope && scope !== SV.scope;
-    return { h, sts: h.paths.map((p, i) => Object.assign(globe ? Object.assign({ viewKind: 'globe' }, svInvArg(paneL, p, h.list[i], carry), svGlideTie(b, u)) : svInvStateArg(h, i, b, u), { offView })) };
+    const sts = h.paths.map((p, i) => Object.assign(globe ? Object.assign({ viewKind: 'globe' }, svInvArg(paneL, p, h.list[i], carry), svGlideTie(b, u)) : svInvStateArg(h, i, b, u), { offView }));
+    const bands = globe || scope ? [] : svBandStates(b, u);
+    return { h, sts: sts.concat(bands), bands };
+  }
+  // The staged programs of the bands that svStagedLayer draws over the colour in the frame of step b's glide at u: one for
+  // each region of a later plane pulled back there (svStagedOf's own < 1), with that frame's look (svInvStateArg, as a
+  // hold asks for them, svHoldPathWaits). Their links are ready's (#3751): asked for when the warm-up queues its jobs
+  // (svPrestartInv), they run while the jobs ahead go on; a press at ready finds them linked, and the layer job's draw of
+  // the bands (svLayerJob) stays idle work after it. -> GLR.inverseState's arguments
+  function svBandStates(b, u) {
+    const q = svStagedOf(false, svBetween(svPlanes().indexOf(b) - 1 + u));
+    if (!q) return [];
+    return q.paths.flatMap((p, i) => (q.own(q.list[i]) < 1 ? [svInvStateArg(q, i, q.g.b, q.g.u, q.g.a)] : []));
   }
   // the inverse paths of plane b's carried colour at rest as svCarryExact draws it, and their programs' states (sts,
   // GLR.inverseState's arguments, with the rest's look: the slider's opacity, which picks the B class): {h, sts}; h null
@@ -379,15 +399,21 @@
   // not ready when the list was built, which its job will read again) keeps the list from being kept, and counts as one
   // unit not done (svInvCount). With G, the glides through G and the planes they land on, and the regions' mask, which
   // every glide's frames draw on the way to the colour plane
-  // (svInvSteps: the steps of the jobs' glides the list was built for, whose seed checks svInvCount counts)
-  let svInvStates = null, svInvStatesKey = null, svInvLate = [], svInvSteps = [];
+  // (svInvSteps: the steps of the jobs' glides the list was built for, whose seed checks svInvCount counts; svInvBands:
+  // the band states of each of those glide places that has any, [{b, u, sts}], which svBandJob looks at)
+  let svInvStates = null, svInvStatesKey = null, svInvLate = [], svInvSteps = [], svInvBands = [];
   const svInvListKey = () => `${svInvKey()}|${glideSeedGen()}|${svOpacity()}|${S.sheets ? 1 : 0}|${S.shapes.map((x) => `${x.id}:${x.kind}:${x.expr || ''}:${x.visible === false ? 0 : 1}:${shapeStage(x)}`).join(',')}`;
   function svInvList(G = null) {
     const key = svInvListKey();
     if (!svInvStates || svInvStatesKey !== key) {
       const globe = SV.surf === 'sphere', all = [], P = svPlanes(), G = svInvGlides();
       svInvSteps = [...new Set(G.map((g) => g.b))];
-      for (const g of G) { const f = svInvFrame(g.b, g.u, globe); if (f) for (const st of f.sts) all.push({ b: g.b, st }); }
+      svInvBands = [];
+      for (const g of G) {
+        const f = svInvFrame(g.b, g.u, globe);
+        if (f) for (const st of f.sts) all.push({ b: g.b, st });
+        if (f && f.bands.length) svInvBands.push({ b: g.b, u: g.u, sts: f.bands });
+      }
       const late = [], queued = (k) => svInvJobs.some((j) => j.land && j.u == null && !j.scope && j.b === k);
       for (const k of svRestWarmPlanes(svInvLandOffsets(G))) {
         const sts = svRestWarmFrame(k).sts;
@@ -404,7 +430,8 @@
   // svReady's inverse part for the glides through steps G: the programs svInvList counts, and one unit not done for
   // each plane they land on that is still late (svInvLate) and for each of their steps whose seed check is not done
   // (glideSeedLeft), which a seed job steps when no job would (svSeedJob, peek or not: a read of ready after a change of
-  // the window, which the check is keyed by and svInvKey is not, would otherwise wait for a job none queues)
+  // the window, which the check is keyed by and svInvKey is not, would otherwise wait for a job none queues); and, peek
+  // or not, a glide job again for each place whose bands' programs have not linked and that no job asks for (svBandJob)
   // M: the glide a press from rest starts: when it lands on a plane that draws the regions' mask (svMaskLanding), and that
   // program is linking though the list no longer names it, one more unit not done, so the glide waits for the link its landing
   // would otherwise wait for. mask: 1 while the regions' mask's program links and the list or the landing counts it: one unit
@@ -422,6 +449,7 @@
     const mask = (listed || landing) && GLR.inverseWarmup([SV_INV_MASK]).pending > 0 ? 1 : 0;
     const half = GLR.inverseHalfCold && GLR.inverseHalfCold() > 0 ? 1 : 0;
     if (seed) svSeedJob(steps);
+    svBandJob(G);
     if (half && !peek && inv.done === inv.total && !late && !seed && !mask) svHalfJob();
     return late || seed || mask || half ? { done: inv.done, total: inv.total + late + seed + (landing ? mask : 0) + half, mask, half } : inv;
   }
@@ -525,6 +553,25 @@
     svInvJobs.unshift(...left.map((b) => ({ seed: true, b })));
     if (idle) svInvWarmNext();
   }
+  // the glide jobs again, at the queue's front and the queue started when it was idle, for the places of the glides through
+  // steps G (all with no G) whose bands' programs (svInvBands) are not all done and that no glide job of the scope shown
+  // asks for: the shapes are not in svInvKey, so a change of them that keeps the key (a restored scene with other regions
+  // of later planes) builds svInvList again with band programs no job of the queue asked for, which ready would wait for
+  // with nothing to start them. The job asks for them with its colour's and waits for their links (svInvWarmNext). A queue
+  // of another key that has ended (its jobs dropped once the key moved on: a restored scene on another plane, which no
+  // prestart follows at rest) is made again whole for svInvKey's (svPrestartInv, as svReady's own read does), which asks
+  // for them; one of another key still going is left to drop its jobs and queue the new key's, and the page's first queue
+  // (no key yet) is its own prestart's
+  function svBandJob(G) {
+    if (svInvWarmOff || !svInvBands.length) return;
+    const asked = (g) => svInvJobs.some((j) => j.b === g.b && j.u === g.u && !j.scope && !j.layer);
+    const left = svInvBands.filter((g) => (!G || G.includes(g.b)) && !asked(g) && GLR.inverseWarmup(g.sts).done < g.sts.length);
+    if (!left.length) return;
+    const idle = !svInvJobs.length && !svInvFlushing;
+    if (svInvWarmKey !== svInvKey()) { if (idle && svInvWarmKey !== null) svPrestartInv(); return; }
+    svInvJobs.unshift(...left.map((g) => ({ b: g.b, u: g.u, asked: false })));
+    if (idle) svInvWarmNext();
+  }
   // whether job waits while a press waits behind the gate (SV.gate): the scope not shown's, a layer job (svLayerJob), a
   // plane's frame at rest that no glide the jobs make ready lands on (land), and, for a wait for the glides through steps G
   // (SV.gate.G, a step's press or a play's first), a job of a step outside G other than the regions' mask and the half job,
@@ -566,8 +613,9 @@
       if (!svReady().rest) { setTimeout(again, SV_INV_WARM_AGAIN_MS); return; }
       const wait = SV.gate ? 0 : svIdleWait(svInvQueuedAt);
       if (wait > 0) { setTimeout(again, Math.max(wait, SV_INV_WARM_AGAIN_MS)); return; }
-      // (the first job a press waiting behind the gate does not put off, svInvPutOff, ahead of those it does)
-      const at = svInvJobs.findIndex((j) => !svInvPutOff(j) && !(j.half && svInvLinking()));
+      // (the first job a press waiting behind the gate does not put off, svInvPutOff, ahead of those it does; no layer job
+      // while the test hook holds them, svLayerHold)
+      const at = svInvJobs.findIndex((j) => !svInvPutOff(j) && !(j.half && svInvLinking()) && !(j.layer && svLayerHold));
       if (at < 0) { setTimeout(again, SV_INV_WARM_AGAIN_MS); return; }
       const job = svInvJobs[at], globe = SV.surf === 'sphere', T = svT(), done = () => { const i = svInvJobs.indexOf(job); if (i >= 0) svInvJobs.splice(i, 1); };
       // (a job of the scope not shown, a late tier: put off until svLateOk holds. The jobs ahead of it are done, so a warming
