@@ -28,7 +28,7 @@ const READY_MS = 120000;     // the longest a cold page takes to read ready (lav
 const GLIDE_MS = 120000;     // the longest the glide to the last plane takes (lavapipe, a cold page)
 const REST_WAIT_MS = 60000;  // the longest the page takes to come to rest after the landing (lavapipe)
 const DRAIN_MS = 60000;      // the longest the held layer jobs take to leave the queue once released
-const FIRST_WAIT_MS = 16.7;  // a frame: a band's state first drawn in the glide takes less at its first draw
+const FIRST_WAIT_MS = 16.7;  // a frame's budget used as a ceiling on the draw call's main-thread ms (__firstKeys), not a GPU frame; a band's state first drawn in the glide takes less at its first draw
 const SMOKE_LOADS = 8;
 // (at rest after the landing: no glide, no link pending, the fixed frame drawn and the left pane's frame neither pending
 // nor compiling; every link the press's glide and landing set off has then started and finished, so GLR.profile() holds it)
