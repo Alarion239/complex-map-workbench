@@ -53,7 +53,7 @@
 // - the timing rows (the slices') are judged where the 1-min load is under ci/perf_busy.js's
 //   defaultLoadMax at the run's start (waiting up to QUIET_MS for it, quietWait) and at every sample up to its end; else they are listed in
 //   noCheck (ci/browser_no_check.js). Under 2 busy cores KEYED's slices reach 24.7 ms of CPU time, and the others 7.9
-//   (their runs' largest + 2 SD 9.53 ms, 0.47 ms under SLICE_MS): the cap and 1 % rows keep the guard with the
+//   (their runs' largest + 2 SD 9.53 ms, 0.47 ms under SLICE_CAP): the cap and 1 % rows keep the guard with the
 //   ceiling and count rows, which need it;
 // - at every case: no drawn leaf a boundary crosses lies farther than half a CSS px from its chord, with the
 //   publication's diagnostics on (__cmwSmDiag), a page of its own (info.tie: each mesh's tie leaves, and the share of
