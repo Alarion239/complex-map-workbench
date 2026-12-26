@@ -13,15 +13,16 @@
 // - at the press, layer jobs are still queued: ready waits for their programs, not for their draws;
 // - each band's draw state first drawn in the press's glide (its stack through svStagedLayer) takes less than a frame,
 //   FIRST_WAIT_MS, at its first draw (the warm draw is then the layer job's idle work, rvC's ruling on #3751), each one's
-//   time kept in info;
-// - control: the press's glide draws bands (a draw through svStagedLayer in the press's phase, __firstKeys.watchDraws,
-//   whatever the warm-up drew of them before it), and the press is made;
+//   time kept in info; with none first drawn there (each drawn before the press), not judged (noCheck);
+// - control: the press's glide draws bands (a draw through svStagedLayer in the 'press' phase, __firstKeys.watchDraws,
+//   whatever the warm-up drew of them before it), and the press is made.
+// The 'press' phase is the glide alone: from the press to the first animation frame that reads it landed ('landed').
 // - control: once the hold is lifted, the layer jobs leave the queue.
 // smoke (a shard of its own): pull, cbexp and cbsin (∛z then sin, a disc of plane 2, Inside regions), SMOKE_LOADS page
 // loads each, nothing held: each press's glide links no inverse program.
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shards ci/browser_shards.js names.
-// Prints {pass, fails, info}.
-const fails = [], info = {};
+// Prints {pass, fails, noCheck, info}.
+const fails = [], info = {}, noCheck = [];
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const { firstKeysSource } = process.mainModule.require(path.join(DIR, '..', 'lib', 'first_keys.js'));
@@ -52,13 +53,15 @@ const open = async (run, hold) => {
 // jobs queued then; then the glide to its landing and the rest after it (REST) -> { pressed, pressAt, layers, landed, rest,
 // late, bands, bandDraws }
 // late: the inverse programs whose links started after the press ([name, key, ms from the press]); bands: the draw
-// states first drawn after the press whose stack went through svStagedLayer ([ms of their first draw, key]); bandDraws:
-// the press's draws through svStagedLayer, first or not
+// states first drawn in the glide whose stack went through svStagedLayer ([ms of their first draw, key]); bandDraws:
+// the glide's draws through svStagedLayer, first or not
 const press = async () => {
   await ev(`(() => { const tick = () => { const s = __cmwSteps(); if (s.ready.ready && !s.moving) {
     window.__pb = { at: performance.now(), layers: s.invJobs.filter((j) => j.layer).length };
     __firstKeys.phase = 'press';
     __cmwSteps({ go: s.planes.length - 1 });
+    const last = s.planes.length - 1, land = () => { const n = __cmwSteps(); if (!n.moving && __cmwSvX() === last) __firstKeys.phase = 'landed'; else requestAnimationFrame(land); };
+    requestAnimationFrame(land);
   } else requestAnimationFrame(tick); }; requestAnimationFrame(tick); return 1; })()`);
   const pressed = await settled({ max: READY_MS, panes: false, until: '!!window.__pb' });
   const landed = pressed.ok && (await settled({ max: GLIDE_MS, panes: false, until: '!__cmwSteps().moving && __cmwSvX() === __cmwSteps().planes.length - 1' })).ok;
@@ -79,7 +82,8 @@ try {
       ok(`${run}: control: the press's glide draws the bands of regions pulled back`, r.rest && r.bandDraws > 0, r);
       ok(`${run}: the press's glide links no inverse program`, r.rest && r.late.length === 0, r.late);
       ok(`${run}: at the press, the layer jobs are still queued (ready waits for their programs, not their draws)`, r.layers > 0, r);
-      ok(`${run}: each band's state first drawn in the press's glide takes less than ${FIRST_WAIT_MS} ms at its first draw`,
+      if (!r.bands.length) noCheck.push(`${run}: no band's state was first drawn in the press's glide (each was drawn before the press), so its first draw's time is not judged`);
+      else ok(`${run}: each band's state first drawn in the press's glide takes less than ${FIRST_WAIT_MS} ms at its first draw`,
         r.rest && r.bands.every(([ms]) => ms < FIRST_WAIT_MS), r.bands);
       await ev('(__cmwSteps({ holdLayer: false }), 1)');
       const d = await settled({ max: DRAIN_MS, panes: false, until: '!__cmwSteps().invJobs.some((j) => j.layer)' });
@@ -101,4 +105,4 @@ try {
   fails.push({ name: 'the suite threw', got: String((e && e.stack) || e).slice(0, 600) });
 } finally { await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: keys.identifier }); }
 
-return { pass: fails.length === 0, fails, info };
+return { pass: fails.length === 0, fails, noCheck, info };
