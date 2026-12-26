@@ -94,6 +94,7 @@ const VIEWS = {
   'steps_warm_plots_ready_cmd.js': steps(),
   'steps_warm_idle_cmd.js': steps(),
   'steps_late_tiers_cmd.js': steps(),
+  'steps_slow_unused_cmd.js': steps(),
   'steps_mesh_warm_budget_cmd.js': steps(),
   'steps_pre_rest_frames_cmd.js': steps(),
   'steps_pre_ahead_cmd.js': steps({ pin: true }),   // (loadView('steps', …) asks for the view)
@@ -511,6 +512,7 @@ const VIEWS = {
   'figure_ticks_views_cmd.js': steps(),   // (the video's axes on the steps view's glide, and the Landscape figure's)
   'phone_plane_cmd.js': steps({ pin: true }),
   'deform_range_gl_cmd.js': steps({ pin: true }),
+  'steps_ready_draw_cmd.js': steps(),
 
   // to port: interact
   'a11y_axe_cmd.js': steps({ pin: true }),

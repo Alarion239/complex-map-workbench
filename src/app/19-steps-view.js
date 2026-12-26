@@ -3354,9 +3354,9 @@
     try {
       if (!GLR.ok) return;
       if (GLR.prestartModes) GLR.prestartModes(homAll() ? [3] : [1]);
-      // (the programs keyed by the map that a first glide would link synchronously; the colour plot and the pull-backs,
-      // drawn in mode 0 only, GLR plans in mode 0 alone)
-      if (GLR.prestartNames) GLR.prestartNames(['region0', 'regionC', 'regionP', 'line0', 'lineC', 'tfRegion', 'tfLine', 'color', 'pre'], [0, 1]);
+      // (the programs keyed by the map that a first glide would link synchronously, and where links are slow the graph
+      // paper: svPrestartMaps)
+      svPrestartMaps();
       if (GLR.prestart) GLR.prestart(['regionP', 'keepA', 'regionPKid']);
       // (the Landscape shown: its glide's carry, the moved grid (landCarryTF), its normals and surface, the copies' cull passes,
       // the sheets' places under All sheets and the floor's outlines (lineFC), where links are not parallel one an idle moment;
@@ -3414,8 +3414,8 @@
   // still compiling), the carried colour's warm draw made, the idle jobs finished, one part each (poles: the pole tracks, ring: the outer ring,
   // meshes: the regions' meshes), with M (the motion the gate is about to start) the frames it may draw ahead (svAheadPart), and the inverse
   // programs of the glides a press starts linked while the thread rests on a plane (inverse: svInvList, which
-  // svInvWarmNext's jobs ask for; their first draw is the jobs' own, and a cold program is drawn by the glide's frame,
-  // svLinkHold; no part while a frame is held between planes or a glide runs); while a pane's last frame had a REPT
+  // svInvWarmNext's jobs ask for, and drawn once, which the jobs' draws make: svInvCount's draw unit; no part while a
+  // frame is held between planes or a glide runs); while a pane's last frame had a REPT
   // draw still drawing its tiles (__cmwPaneStatus's rept), that draw as a part not done; while svRedrawDue, the left
   // pane's frame that draws with the program that landed, a part not done. The programs of a view no pane shows are no
   // part of it (GLR's offView). The warm draw, the REPT draw and the redraw are parts with nothing counted inside them,
@@ -3430,7 +3430,7 @@
   // series-reversion table whose jobs are done is taken into use first (glideRevWarmed: the jobs left plan with it, and so
   // does the part once it is in use), and the part is read again at the next frame
   // (test hooks: svJobsHold names what counts as unfinished: true, the three idle jobs, or a list of this gauge's part names, as __cmwSteps's
-  // holdJobs says; the warm draw also while svWarmHold is set; the Play gate's message names the first part not done, svGateMissing)
+  // holdJobs says ('draw' holds the jobs' frame draws instead, svDrawHeld); the warm draw also while svWarmHold is set; the Play gate's message names the first part not done, svGateMissing)
   let svJobsHold = null, svWarmHold = false;
   const svJobsHoldSet = (on) => { svJobsHold = Array.isArray(on) ? on : on ? true : null; };
   const svWarmHoldSet = (on) => { svWarmHold = !!on; };

@@ -4,7 +4,11 @@
 // each glide job asks for with its colour's (svBandStates), and not the layer jobs' draws, which stay idle work after it.
 // Each page is opened on a saved scene at rest on plane z, its first draws keyed (test/lib/first_keys.js) and its links
 // recorded (?glprof: GLR.profile()); Play's glide to the last plane is started in the first animation frame that reads
-// ready and at rest (the press).
+// ready and at rest (the press), on the steps view's fixed glide clock (__cmwSteps({ clock }), CLOCK_MS of glide time an
+// animation frame, set in the press's frame and cleared at the landing): the glide has the same frames between two planes
+// at any load, which the wall clock would not give it (a frame longer than the whole glide lands it with none between
+// planes, where no band is drawn and no band program is asked for), while ready and the links still run on the page's
+// own time.
 // gate (the exact shard): pull (tools/glide_perf.js's: shapes on planes 1-3 of z² → +1 → exp, Everywhere) and cbexp
 // (∛z then exp, a disc of plane 2, Inside regions), the layer jobs held from the load (the hook's holdLayer):
 // - the press's glide links no inverse program (GLR.profile()'s records that start after the press: none). This is what
@@ -13,9 +17,13 @@
 // - at the press, layer jobs are still queued: ready waits for their programs, not for their draws;
 // - each band's draw state first drawn in the press's glide (its stack through svStagedLayer) takes less than a frame,
 //   FIRST_WAIT_MS, at its first draw (the warm draw is then the layer job's idle work, rvC's ruling on #3751), each one's
-//   time kept in info; with none first drawn there (each drawn before the press), not judged (noCheck);
+//   time kept in info; with none first drawn there (each drawn before the press, or no frame drawn between two planes),
+//   not judged (noCheck);
 // - control: the press's glide draws bands (a draw through svStagedLayer in the 'press' phase, __firstKeys.watchDraws,
-//   whatever the warm-up drew of them before it), and the press is made.
+//   whatever the warm-up drew of them before it), and the press is made. Should the glide draw no frame between two
+//   planes all the same (mid: the animation frames that read the thread between two planes), neither this control nor the
+//   row that the glide links no inverse program (which needs such a frame to ask for the bands' programs) is judged
+//   (noCheck), with the longest wait between two of the glide's animation frames (gapMs) and the glide's length (ms).
 // The 'press' phase is the glide alone: from the press to the first animation frame that reads it landed ('landed').
 // - control: once the hold is lifted, the layer jobs leave the queue.
 // smoke (a shard of its own): pull, cbexp and cbsin (∛z then sin, a disc of plane 2, Inside regions), SMOKE_LOADS page
@@ -34,6 +42,7 @@ const REST_WAIT_MS = 60000;  // the longest the page takes to come to rest after
 const DRAIN_MS = 60000;      // the longest the held layer jobs take to leave the queue once released
 const FIRST_WAIT_MS = 16.7;  // a frame's budget used as a ceiling on the draw call's main-thread ms (__firstKeys), not a GPU frame; a band's state first drawn in the glide takes less at its first draw
 const SMOKE_LOADS = 8;
+const CLOCK_MS = 225;        // the press's glide clock: ms of glide time an animation frame (its 1800 ms in 8 frames)
 // (at rest after the landing: no glide, no link pending, the fixed frame drawn and the left pane's frame neither pending
 // nor compiling; every link the press's glide and landing set off has then started and finished, so GLR.profile() holds it)
 const REST = `!__cmwSteps().moving && GLR.pendingLinks === 0 && __cmwSvFixed() && (() => { const g = __cmwPaneStatus('L'); return !!g && !g.pending && !g.compiling; })()`;
@@ -51,16 +60,24 @@ const open = async (run, hold) => {
 };
 // the press: in the first animation frame that reads ready and at rest, Play's glide to the last plane, with the layer
 // jobs queued then; then the glide to its landing and the rest after it (REST) -> { pressed, pressAt, layers, landed, rest,
-// late, bands, bandDraws }
+// late, bands, bandDraws, mid, gapMs, ms }
 // late: the inverse programs whose links started after the press ([name, key, ms from the press]); bands: the draw
 // states first drawn in the glide whose stack went through svStagedLayer ([ms of their first draw, key]); bandDraws:
-// the glide's draws through svStagedLayer, first or not
+// the glide's draws through svStagedLayer, first or not; mid: the glide's animation frames that read the thread between two
+// planes (farther than restU from each); gapMs: the longest time between two of its animation frames; ms: the glide's length
 const press = async () => {
   await ev(`(() => { const tick = () => { const s = __cmwSteps(); if (s.ready.ready && !s.moving) {
-    window.__pb = { at: performance.now(), layers: s.invJobs.filter((j) => j.layer).length };
+    const pb = window.__pb = { at: performance.now(), layers: s.invJobs.filter((j) => j.layer).length, mid: 0, gapMs: 0, ms: null, t: performance.now() };
     __firstKeys.phase = 'press';
+    __cmwSteps({ clock: ${CLOCK_MS} });
     __cmwSteps({ go: s.planes.length - 1 });
-    const last = s.planes.length - 1, land = () => { const n = __cmwSteps(); if (!n.moving && __cmwSvX() === last) __firstKeys.phase = 'landed'; else requestAnimationFrame(land); };
+    pb.ms = __cmwSteps().anim ? __cmwSteps().anim.ms : null;
+    const last = s.planes.length - 1, land = () => {
+      const n = __cmwSteps(), x = __cmwSvX(), now = performance.now();
+      pb.gapMs = Math.max(pb.gapMs, now - pb.t); pb.t = now;
+      if (Math.abs(x - Math.round(x)) > n.restU) pb.mid++;
+      if (!n.moving && x === last) { __firstKeys.phase = 'landed'; __cmwSteps({ clock: 0 }); } else requestAnimationFrame(land);
+    };
     requestAnimationFrame(land);
   } else requestAnimationFrame(tick); }; requestAnimationFrame(tick); return 1; })()`);
   const pressed = await settled({ max: READY_MS, panes: false, until: '!!window.__pb' });
@@ -70,7 +87,8 @@ const press = async () => {
     return { pressed: ${pressed.ok}, pressAt: window.__pb ? Math.round(t) : null, layers: window.__pb ? window.__pb.layers : null, landed: ${landed}, rest: ${rest},
       late: GLR.profile().filter((r) => r.inv && r.t0 >= t).map((r) => [r.name, r.key, Math.round(r.t0 - t)]),
       bands: __firstKeys.first.filter((e) => e.phase === 'press' && e.in.includes('svStagedLayer')).map((e) => [e.ms, e.k]),
-      bandDraws: ((__firstKeys.watchDraws || {}).press || {}).svStagedLayer || 0 }; })()`);
+      bandDraws: ((__firstKeys.watchDraws || {}).press || {}).svStagedLayer || 0,
+      mid: window.__pb ? window.__pb.mid : 0, gapMs: window.__pb ? Math.round(window.__pb.gapMs) : null, ms: window.__pb ? window.__pb.ms : null }; })()`);
 };
 try {
   await view(1200, 800, false, false);
@@ -79,10 +97,14 @@ try {
       await open(run, true);
       const r = info[run] = await press();
       ok(`${run}: control: Play is pressed at ready, glides to the last plane and comes to rest there`, r.pressed && r.landed && r.rest, r);
-      ok(`${run}: control: the press's glide draws the bands of regions pulled back`, r.rest && r.bandDraws > 0, r);
-      ok(`${run}: the press's glide links no inverse program`, r.rest && r.late.length === 0, r.late);
+      if (r.rest && !r.mid) noCheck.push(`${run}: the press's glide drew no frame between two planes (its animation frames up to ${r.gapMs} ms apart, the glide ${r.ms} ms long), so neither whether it draws the bands nor whether it links an inverse program is judged`);
+      else {
+        ok(`${run}: control: the press's glide draws the bands of regions pulled back`, r.rest && r.bandDraws > 0, r);
+        ok(`${run}: the press's glide links no inverse program`, r.rest && r.late.length === 0, r.late);
+      }
       ok(`${run}: at the press, the layer jobs are still queued (ready waits for their programs, not their draws)`, r.layers > 0, r);
-      if (!r.bands.length) noCheck.push(`${run}: no band's state was first drawn in the press's glide (each was drawn before the press), so its first draw's time is not judged`);
+      if (!r.bands.length) noCheck.push(r.mid ? `${run}: no band's state was first drawn in the press's glide (each was drawn before the press), so its first draw's time is not judged`
+        : `${run}: no band's state was first drawn in the press's glide, which drew no frame between two planes, so no first draw's time is judged`);
       else ok(`${run}: each band's state first drawn in the press's glide takes less than ${FIRST_WAIT_MS} ms at its first draw`,
         r.rest && r.bands.every(([ms]) => ms < FIRST_WAIT_MS), r.bands);
       await ev('(__cmwSteps({ holdLayer: false }), 1)');
@@ -95,7 +117,7 @@ try {
       for (let k = 0; k < SMOKE_LOADS; k++) {
         await open(run, false);
         const r = await press();
-        loads.push({ pressed: r.pressed, landed: r.landed, rest: r.rest, late: r.late });
+        loads.push({ pressed: r.pressed, landed: r.landed, rest: r.rest, late: r.late, mid: r.mid });
       }
       ok(`${run}: control: each of ${SMOKE_LOADS} loads presses at ready, lands and comes to rest`, loads.every((x) => x.pressed && x.landed && x.rest), loads);
       ok(`${run}: no press's glide of ${SMOKE_LOADS} loads links an inverse program`, loads.every((x) => x.rest && x.late.length === 0), loads);
