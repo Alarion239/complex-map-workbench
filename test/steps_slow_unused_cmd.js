@@ -13,7 +13,7 @@
 //   inside a glide);
 // - exp(sin z) with the colour plane at z (plane w past it, not coloured), on the slow path: the grid is linked at rest,
 //   before the glide to plane w, which draws it;
-// - the fast path (?slowlinks=0), as before: the grid at start-up and tfRegion in mode 0 at the prestart, on the
+// - the fast path (?slowlinks=0): the grid at start-up and tfRegion in mode 0 at the prestart, on the
 //   Mountain King too.
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names.
 // Prints {pass, fails, info}.
@@ -103,7 +103,7 @@ try {
     ok('a plane past the colour plane, slow path: the grid is linked at rest, before the glide that draws it, not inside it', ids(atRest).includes('grid:0') && info.pastColour.inGlide.length === 0, info.pastColour);
   }
 
-  // the fast path, as before
+  // the fast path: the grid at start-up and tfRegion in mode 0 at the prestart
   {
     const on = await mountainKing(false);
     const w = await warmed();
@@ -113,7 +113,7 @@ try {
     const def = ids(await links());
     info.fast = { on, warm: [w.ok, w2.ok], mountainKing: mk, defaultExample: def };
     ok('control: the fast path is off (?slowlinks=0), and its warm-ups end', on === false && w.ok && w2.ok, info.fast);
-    ok('fast path: the grid and tfRegion in mode 0 are linked as before, on the Mountain King and on the default example', ['grid:0', 'tfRegion:0'].every((s) => mk.includes(s) && def.includes(s)), info.fast);
+    ok('fast path: the grid and tfRegion in mode 0 are linked, on the Mountain King and on the default example', ['grid:0', 'tfRegion:0'].every((s) => mk.includes(s) && def.includes(s)), info.fast);
   }
   const exc = (await logs()).filter((x) => (x.t === 'EXC' || x.t === 'error' || x.t === 'log-error') && !/Failed to load resource/.test(x.m || ''));
   ok('no console errors', exc.length === 0, exc.slice(0, 4));

@@ -342,7 +342,7 @@
   //   regions, with a region shown) and the Cauchy style's carried colour at rest (its regionKCNZ in mode 0, asked for with
   //   it). Everywhere in another style, or with curves alone (the Mountain King), no frame of the views draws them, and a
   //   frame at rest the carried meshes draw in mode 0 links them with their colour (regionKCN in mode 0, which no prestart
-  //   asks for): no glide waits on them. Mode 1, which the carried meshes' glide draws, is asked for as before;
+  //   asks for): no glide waits on them. Mode 1, which the carried meshes' glide draws, is asked for on every path;
   // - the grid (GL's start-up leaves it out there, PRESTART_2D_SLOW), which the steps view draws only on a plane that
   //   is not coloured (svColoured): asked for when the chain has such a plane, so a glide to it does not link it.
   function svPrestartMaps() {

@@ -16,7 +16,7 @@
       const dri = gl.getExtension('WEBGL_debug_renderer_info');
       swiftShader = /SwiftShader/i.test(String(gl.getParameter(dri ? dri.UNMASKED_RENDERER_WEBGL : gl.RENDERER)));
       ok = true;
-      if (slowLinks()) prestart(PRESTART_2D_SLOW); else prestart(PRESTART_2D);
+      prestart(prestart2d());
       canvas.addEventListener('webglcontextlost', (e) => {
         // a GPU reset: the browser may give the context back (webglcontextrestored); until then the app shows
         // a "restoring" state rather than the unsupported message
@@ -55,7 +55,7 @@
         ok = true; lost = false;
         // (the copies' cull holds textures of the lost context too: cullLost forgets them)
         cullLost();
-        if (slowLinks()) prestart(PRESTART_2D_SLOW); else prestart(PRESTART_2D);
+        prestart(prestart2d());
         if (api.onRestore) api.onRestore();
       });
     } catch (e) {
