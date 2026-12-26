@@ -21,11 +21,18 @@
 // - guards, frames at rest to the byte against the same frame under __cmwSteps({ restStaged: false }) (drawPreimage's
 //   layer on every plane): Everywhere on the first scene, and z² then exp Inside (a chain plane 0 reaches whole);
 // - cost, ∛z then exp at dpr 1, on llvmpipe or a renderer that gives no name (recorded elsewhere, info.cost), judged
-//   where the 1-min load average is below the cores at the rounds' start (after waiting up to QUIET_MS for it) and end:
-//   in COST_ROUNDS rounds, the least of COST_N redraws at rest over the least of COST_N under restStaged false; the
-//   rounds' median at most COST_MED, and each round at most COST_TAIL, so that one slow round cannot hide behind the
-//   median (18 rounds, lavapipe, locally: mean 1.004, SD 0.060, largest 1.088; COST_TAIL is the largest plus 2 SD,
-//   rounded up). costJudge's own rows check that each bound goes red alone;
+//   where the 1-min load is under LOAD_MAX (ci/perf_busy.js's defaultLoadMax) at the rounds' start (after waiting up to
+//   QUIET_MS for it, quietWait) and at every sample to their end (sectionLoad); else the two cost rows are noCheck with
+//   their readings. COST_ROUNDS rounds, each timing the two sides in COST_SLICES slices a side of COST_N / COST_SLICES
+//   redraws, in the order on, off, off, on (ABBA: restStaged true, false, false, true), a switch and settled() between
+//   slices, so that a drift of the machine's speed over a round falls on both sides alike; a round's ratio is the least
+//   redraw at rest of its on slices over the least of its off slices. Rows: the rounds' median at most COST_MED (CONTRIBUTING's
+//   "median of exactly n", n COST_ROUNDS), and the largest round at most COST_TAIL (its "ratio of two scenes in the same
+//   run", judged on the largest), so that one slow round cannot hide behind the median. The bars' derivation from the
+//   rounds of at least 6 quiet runs is tools/rest_cost_bars.js's (beside the constants). The order row, on every
+//   renderer and load: each round's slices drew the layers on, off, off, on, read from the page after each slice
+//   (restLayer.path), which info.cost lists per round with the round's ratio. costJudge's own rows check that each bound
+//   goes red alone;
 // - work, ∛z then exp and ∛z then sin at dpr 1: a redraw at rest (one frame, after a change of scale) makes exactly
 //   WORK's draws of the inverse pass (GLR.drawInverse) and of drawPreimage (GLR.drawPreimage), with the layer the inverse
 //   pass's and under restStaged false;
@@ -49,21 +56,34 @@
 // the whole pulled-back region, past the reach). Red without the records packed for the layer: the redraw's. Red with
 // the layer drawn cold in the live frame (no warm-up first): the cold landings' single switch (n 0). Red with the plane's
 // job at rest not drawing the layer: the jump once warm (n 1). Red with COST_MED under the rounds' median: the median
-// row; with COST_TAIL under the largest round and COST_MED left: the tail row alone. Red without the crossfade (the
+// row; with COST_TAIL under the largest round and COST_MED left: the tail row alone. Red with the slices in a fixed order
+// (CMW_RR_ORDER=fixed: on, on, off, off): the order row. Red without the crossfade (the
 // switch in one frame): the two fade rows. Red with the fade left running over a later frame at rest: the mid-fade rows
 // (the pane left on the frame before the new view).
 // Each page is opened in the steps view (carry_kit's openSteps: test.html?view=steps).
-// A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
+// A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, noCheck, info }.
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT)
   || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
-const fails = [], info = {};
+const fails = [], info = {}, noCheck = [];
 const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }); return pass; };
 const { DRAWN, openSteps } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'carry_kit.js'), 'utf8'));
 const { grab, compare } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
-const MARGIN = 3, BAND = 4, INK_OUT = 4, INK_IN = 20, COST_N = 10, COST_ROUNDS = 4, COST_MED = 1.10, COST_TAIL = 1.21, LONG_MS = 300, OUT_TOL = 24, WAIT = 120000, SW_STEP_MAX = 0.5, SW_GRID = 4, MIDFADE_OFF = 0.005;
+const MARGIN = 3, BAND = 4, INK_OUT = 4, INK_IN = 20, LONG_MS = 300, OUT_TOL = 24, WAIT = 120000, SW_STEP_MAX = 0.5, SW_GRID = 4, MIDFADE_OFF = 0.005;
+// The cost rows (the header's cost): COST_N redraws a side in each of COST_ROUNDS rounds, in COST_SLICES slices a side.
+// COST_MED and COST_TAIL hold from 18 rounds of one side after the other (lavapipe, locally: mean 1.004, SD 0.060,
+// largest 1.088; COST_TAIL the largest plus 2 SD, rounded up), not yet from the interleaved rounds; their forms (the header's)
+// on at least 6 quiet runs' info.cost give them: node tools/rest_cost_bars.js <the runs' results or logs> (#4093).
+const COST_N = 10, COST_SLICES = 2, COST_ROUNDS = 8, COST_MED = 1.10, COST_TAIL = 1.21;
+// (slice i of a round is on, restStaged true, when i mod 4 is 0 or 3: on, off, off, on, ...)
+const ABBA = (i) => i % 4 === 0 || i % 4 === 3;
+// (the order the rounds run: ABBA; CMW_RR_ORDER=fixed, set by hand to check the order row, runs a side's slices
+// together, all on and then all off)
+const ORDER = process.env.CMW_RR_ORDER === 'fixed' ? (i) => i < COST_SLICES : ABBA;
 const STAGED = `__cmwSteps().restLayer.path === 'staged'`;
 // (the rest frame's fade over: ended, or cut by a later frame at rest)
 const FADE_OVER = `(() => { const f = __cmwSteps().restLayer.fade; return !!f && (f.end != null || f.cut != null); })()`;
+// (no fade of the rest frame running: none, or over)
+const FADE_DONE = `(() => { const f = __cmwSteps().restLayer.fade; return !f || f.end != null || f.cut != null; })()`;
 // (the scenes whose leaving row is left out: ∛z then sin's glide frames from x 1.002 carry red patches over both sin
 // members, about a tenth of the pane changing at every early step, on base too (#3745, whose fix adds the row))
 const LEAVE_OUT = ['∛z then sin'];
@@ -240,27 +260,32 @@ const costJudge = (rs) => {
   return { med: +med.toFixed(3), max: v[m - 1], medOk: med <= COST_MED, tailOk: v[m - 1] <= COST_TAIL };
 };
 {
-  const hi = costJudge([1, 1.15, 1.15, 1.2]), tail = costJudge([1, 1, 1.05, 1.25]), fine = costJudge([0.98, 1, 1.04, 1.09]);
-  ok(`cost judge: a median over ${COST_MED} is red, with every round within ${COST_TAIL}`, !hi.medOk && hi.tailOk, hi);
-  ok(`cost judge: one round over ${COST_TAIL} is red, with the median within ${COST_MED}`, tail.medOk && !tail.tailOk, tail);
-  ok('cost judge: rounds within both bounds are green', fine.medOk && fine.tailOk, fine);
+  // (COST_ROUNDS rounds: k of them at a, the rest at b)
+  const rs = (k, a, b) => Array.from({ length: COST_ROUNDS }, (_, i) => (i < k ? a : b));
+  const hi = costJudge(rs(COST_ROUNDS / 2 - 1, 1, COST_MED + 0.01)), tail = costJudge(rs(COST_ROUNDS - 1, 1, COST_TAIL + 0.01));
+  const fine = costJudge(rs(COST_ROUNDS / 2 - 1, 1, COST_MED).slice(0, -1).concat([COST_TAIL]));
+  ok(`cost judge: a median over ${COST_MED} of ${COST_ROUNDS} rounds is red, with every round within ${COST_TAIL}`, !hi.medOk && hi.tailOk, hi);
+  ok(`cost judge: one round of ${COST_ROUNDS} over ${COST_TAIL} is red, with the median within ${COST_MED}`, tail.medOk && !tail.tailOk, tail);
+  ok(`cost judge: ${COST_ROUNDS} rounds within both bounds, the median and the largest on them, are green`, fine.medOk && fine.tailOk && fine.med === COST_MED && fine.max === COST_TAIL, fine);
 }
-// (the 1-min load average, after waiting up to QUIET_MS for it to fall below the cores)
-const os = process.mainModule.require('os'), CORES = os.cpus().length, QUIET_MS = 60000;
-async function quietLoad() {
-  const t0 = Date.now();
-  while (os.loadavg()[0] >= CORES && Date.now() - t0 < QUIET_MS) await sleep(1000);
-  return +os.loadavg()[0].toFixed(2);
-}
-// (the least of COST_N redraws at rest after a camera change, ms: each one's longest frame callback)
-const cost = async (sc) => {
+// (the 1-min load under which the cost rows are judged, and the wait for it: ci/perf_busy.js's)
+const os = process.mainModule.require('os'), BUSY = process.mainModule.require(path.join(DIR, '..', '..', 'ci', 'perf_busy.js'));
+const LOAD_MAX = BUSY.defaultLoadMax(os.cpus().length), QUIET_MS = 60000;
+const quietLoad = async () => +(await BUSY.quietWait({ limit: LOAD_MAX, maxWaitMs: QUIET_MS, pollMs: 1000, sleep, log: () => {} })).after.toFixed(2);
+// (restStaged on or off, and the rest frame drawn with that side's layer, its switch's fade over)
+const side = async (on) => {
+  await ev(`__cmwSteps({ restStaged: ${on} }); 1`);
+  await settled({ max: WAIT, until: `__cmwSteps().restLayer.path === '${on ? 'staged' : 'preimage'}' && ${FADE_DONE} && ${DRAWN}` });
+};
+// (n redraws at rest after a camera change, ms: each one's longest frame callback)
+const cost = async (sc, n) => {
   const ms = [];
-  for (let i = 0; i < COST_N; i++) {
+  for (let i = 0; i < n; i++) {
     await ev('window.__rrLong = 0; 1');
     await redraw(sc);
     ms.push(+(await ev('window.__rrLong')).toFixed(1));
   }
-  return { least: Math.min(...ms), ms };
+  return ms;
 };
 for (const dpr of [1, 3]) {
   await setDpr(dpr);
@@ -302,19 +327,29 @@ for (const dpr of [1, 3]) {
       await ev(TIMER);
       const rounds = info.cost = [], load0 = await quietLoad();
       for (let k = 0; k < COST_ROUNDS; k++) {
-        const on = await cost(sc);
-        await ev(`__cmwSteps({ restStaged: false }); 1`);
-        const off = await cost(sc);
-        await ev(`__cmwSteps({ restStaged: true }); 1`);
-        await settled({ max: WAIT, until: `${STAGED} && ${DRAWN}` });
-        rounds.push({ r: +(on.least / off.least).toFixed(3), on: on.ms, off: off.ms });
+        // (each slice: its side as the page drew it (restLayer.path after the slice) and its redraws' ms)
+        const slices = [];
+        for (let i = 0; i < 2 * COST_SLICES; i++) {
+          await side(ORDER(i));
+          const ms = await cost(sc, COST_N / COST_SLICES);
+          slices.push({ side: (await ev('__cmwSteps().restLayer.path')) === 'staged' ? 'on' : 'off', ms });
+        }
+        const least = (s) => Math.min(...slices.filter((x) => x.side === s).flatMap((x) => x.ms));
+        rounds.push({ r: +(least('on') / least('off')).toFixed(3), sides: slices.map((x) => x.side), ms: slices.map((x) => x.ms) });
       }
-      const load1 = +os.loadavg()[0].toFixed(2), j = info.costJudge = Object.assign(costJudge(rounds.map((x) => x.r)), { load: [load0, load1, CORES] });
-      if (info.renderer && !/llvmpipe/i.test(info.renderer)) j.note = `not judged here: ${info.renderer}`;
-      else if (load0 >= CORES || load1 >= CORES) j.note = `not judged here (load ${load0} / ${load1}, cores ${CORES})`;
+      await side(true);
+      const load1 = +BUSY.sectionLoad().toFixed(2), j = info.costJudge = Object.assign(costJudge(rounds.map((x) => x.r)), { load: [load0, load1, LOAD_MAX] });
+      const abba = Array.from({ length: 2 * COST_SLICES }, (_, i) => (ABBA(i) ? 'on' : 'off')).join();
+      ok(`${at}: each cost round's slices drew the layers ${abba}`, rounds.length === COST_ROUNDS && rounds.every((x) => x.sides.join() === abba), rounds.map((x) => x.sides.join()));
+      const medRow = `${at}: the rounds' median least redraw at rest takes at most ${COST_MED} of drawPreimage's`;
+      const tailRow = `${at}: each round's least redraw at rest takes at most ${COST_TAIL} of drawPreimage's`;
+      const why = info.renderer && !/llvmpipe/i.test(info.renderer) ? `the bars are llvmpipe's, the pane draws with ${info.renderer}`
+        : load0 < LOAD_MAX && load1 < LOAD_MAX ? '' : `load ${load0} / ${load1}, under ${LOAD_MAX}`;
+      j.judged = !why;
+      if (why) { noCheck.push(`${medRow}: ${j.med} (${why})`); noCheck.push(`${tailRow}: ${j.max} (${why})`); }
       else {
-        ok(`${at}: the rounds' median least redraw at rest takes at most ${COST_MED} of drawPreimage's`, j.medOk, { j, rounds });
-        ok(`${at}: each round's least redraw at rest takes at most ${COST_TAIL} of drawPreimage's`, j.tailOk, { j, rounds });
+        ok(medRow, j.medOk, { j, rounds });
+        ok(tailRow, j.tailOk, { j, rounds });
       }
     }
   }
@@ -362,4 +397,4 @@ await ev(`__cmwSteps({ go: 1, now: true }); 1`);
 await settled({ max: WAIT, until: `__cmwSteps().restLayer.a === 1 && !__cmwSteps().moving && ${DRAWN}` });
 const jump = info['∛z then exp, a jump to plane 1 once warm'] = { warm: warm.ok, layer: await ev('Object.assign({}, __cmwSteps().restLayer)') };
 ok('∛z then exp, a jump to plane 1 once the jobs are done: its first frame at rest draws the inverse pass\'s layer', warm.ok && jump.layer.first === 'staged' && jump.layer.n === 0, jump);
-return { pass: fails.length === 0, fails, info };
+return { pass: fails.length === 0, fails, noCheck, info };
