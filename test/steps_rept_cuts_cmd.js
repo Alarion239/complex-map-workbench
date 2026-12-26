@@ -31,10 +31,12 @@
 //   outside it at both neighbours, or the reverse), and the cuts move with the plane: the lines at u − GLIDE_DU and
 //   u + GLIDE_DU differ (control). The frames are read once the canvas holds still (grab).
 // Must-fail: on the base (no forced cuts drawn) (c), the two listed and the glide's presence and seam rows fail (and the
-// flicker row's control). By hand (once each, the readings beside the bars): reptCuts keeping the rays across which any
-// root jumps (the ray from 1 at 0° too) fails (a), with the image of the square's edge Re z = 2 (the ray from 2 at 90°
-// carried by the step's map) added fails (b); a frame's step rays drawn in its plane uncarried fails the seam row; reptCuts
-// keeping rays that are not exact (the completeness and the step's map left unchecked) draws a cut for z³ − i.
+// flicker row's control). By hand (once each, 2026-12-26): reptCuts keeping the rays across which any root jumps (the
+// ray from 1 at 0° too) fails (a) (785 and 787 pixels off the rays at ×3 and ×5); drawReptCuts with the image of the
+// square's edge Re z = 2 (the ray from 2 at 90° carried by the step's map) added fails (b) (246 and 183 on the edge
+// image); a frame's step rays drawn in its plane uncarried fails the seam row (SEAM_SHARE_MIN's must-fail); reptCuts
+// keeping rays that are not exact (the completeness and the step's map left unchecked) draws a cut for z³ − i (530
+// pixels). The ×1 row's guard rests on how the code is built: a step that is not repeated plans no REPT op.
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the steps view (ci/suite_views.js). Prints
 // {pass, fails, info}.
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];

@@ -591,10 +591,10 @@
   }
   // The cuts' image curves with no handle, in the picture mapFor describes: mapFor(j - 1) is the map from the plane the
   // cut of step j lives in to the picture (null: that cut has no image there); proj lifts a plane point to the screen (a
-  // globe's), the plane's own scale without it; step thins the samples (cutBank). pre = { k, jMin, H }: the cuts of the
+  // globe's), the plane's own scale without it; step thins the samples (cutBank). pre = { k, jMin, H, bt }: the cuts of the
   // steps from jMin on, which live in planes after the picture's, drawn as their preimages in plane k (the exact curves
   // the plane k at rest draws) carried by H (a map of plane k to the picture; none: the identity). The banks are stroked
-  // as drawCarriedCuts draws them, and the picture's forced cuts after them (drawReptCuts, its dots with look). look = { own, marks } makes the picture the cut's look at rest as well: with own(j0) true for the plane j0 a cut lives in, the hatches on the closed side of each
+  // as drawCarriedCuts draws them, and the picture's forced cuts after them (drawReptCuts: bt, a glide frame's, reptOpOf; their dots with look). look = { own, marks } makes the picture the cut's look at rest as well: with own(j0) true for the plane j0 a cut lives in, the hatches on the closed side of each
   // cut's solid bank and the dot at the image of its branch point (the marks of the plane the cut lives in); marks, an array (or null: no handles), takes the editable cuts' handles
   // ({ x, y, step, deg, p, q, F, from }, for drawCutHandles: the branch point p, the handle's point q on the ray, F and the cut's plane from, which a drag of the handle pulls the
   // pointer back through, cutPull)
