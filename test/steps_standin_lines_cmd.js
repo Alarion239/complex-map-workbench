@@ -32,8 +32,9 @@ const OFF = 48, WIN = 200, BORDER = 150, LINE_Y = 200, SEARCH = 12;
 // each. LINES_MAX is the t1 frame's own worst window (rvC's ruling on #3861); base 10f93fb86, whose pass bounds the
 // chords alone, reads 278, 270, 272 and 181. Grid 2x's bar is new: the head reads 160 in each of its 6 runs, so the
 // bar is the measured value, and its must-fail is base's 181 against it. In the window where the t2 frame is
-// farthest off (t1inT2, info) the head's t1 frame reads 53, 102, 78 and 30. Grid 2x's SWITCH_MAX is null, info: base 9192c548a, whose pass had no bound
-// for a leaf no boundary crosses, switched its lines by 1 px there as #3861's head did, so no bar could be red on it)
+// farthest off (t1inT2, info) the head's t1 frame reads 53, 102, 78 and 30. Grid 2x's SWITCH_MAX is null, info:
+// base 9192c548a, whose pass had no bound for a leaf no boundary crosses, switched its lines by 1 px there as #3861's
+// head did, so no bar could be red on it)
 const CASES = [['modulus', 1.5], ['modulus', 2], ['grid', 1.5], ['grid', 2]];
 const LINES_MAX = { modulus: { 1.5: 225, 2: 270 }, grid: { 1.5: 215, 2: 160 } };
 const SWITCH_MAX = { modulus: { 1.5: 2, 2: 1.42 }, grid: { 1.5: 1.42, 2: null } };
