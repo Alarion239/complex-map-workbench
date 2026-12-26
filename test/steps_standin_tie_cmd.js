@@ -216,15 +216,15 @@ async function scene1(w, h, mobile, s, setup, measured) {
 const TRACE_TOL = 0.3;
 // (#3883's keyed exception to the cap row: the pass slices of a finer job (+: __svRing+, __svAll+), in the mesher's
 // phase 0 at the slice's start, among the job's first `first` slices (its index among all its slices, from 1): a finer
-// job's early refinement slices run past the cap. From 44 runs at no added load with the trace on (22 at each dpr; 12
-// of them recorded only the slices over SLICE_MS): first, the largest index a slice over the cap reached (11 ms of CPU
-// time at 338, __svAll+, desk, scale 90; 15 at 85 and 15.8 at 213, __svRing+, desk, scale 360); a finer job's pass
-// slices end in phase 0 past it (to 448), so it bounds the key. ceiling, a regression ceiling (the cap of SLICE_CAP
-// stays the target): each run's longest KEYED slice (in the 12, a run with none over SLICE_MS taken as min(6, its
-// longest)), largest 15.8 + 2 SD (2.70) = 21.2, rounded down to 5. count: the excepted slices over a run, 0 in 41 runs
-// and 1 in 3, max(L + 2 SD, 2 L) = max(1.51, 2), rounded up. The PR that fixes the mesher removes KEYED, and the cap row
-// is then the plain cap)
-const KEYED = { job: '+', phase: 0, first: 338, ceiling: 20, count: 2 };
+// job's early refinement slices run past the cap. From 56 runs at no added load with the trace on (28 at each dpr; 12
+// of them recorded only the slices over SLICE_MS): first, the largest index a slice over the cap reached (10.7 ms of CPU
+// time at 358 and 11 at 338, __svAll+, desk, scale 90; 15 at 85 and 15.8 at 213, __svRing+, desk, scale 360); a finer
+// job's pass slices end in phase 0 past it (to 448), so it bounds the key. ceiling, a regression ceiling (the cap of
+// SLICE_CAP stays the target): each run's longest KEYED slice (in the 12, a run with none over SLICE_MS taken as min(6,
+// its longest)), largest 15.8 + 2 SD (2.52) = 20.8, rounded down to 5. count: the excepted slices over a run, 0 in 52
+// runs and 1 in 4, max(L + 2 SD, 2 L) = max(1.52, 2), rounded up. The PR that fixes the mesher removes KEYED, and the cap
+// row is then the plain cap)
+const KEYED = { job: '+', phase: 0, first: 358, ceiling: 20, count: 2 };
 const keyed = (x) => x.job.endsWith(KEYED.job) && x.phase === KEYED.phase && x.i <= KEYED.first;
 const runQueue = () => {
   // (each renderer process's main thread: [CPU ns, run-queue wait ns, time slices], /proc/<pid>/task/<pid>/schedstat; {}
