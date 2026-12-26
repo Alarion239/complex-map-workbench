@@ -310,7 +310,9 @@ if (main) {
 // the renderer's own unresolved pixels: the grey no-value hatch over the plane canvas (#1444's measure)
 // what the left pane says of its picture: the note's box, the LED's class and tip, and the description a screen reader reads
 const HATCHED_NOTE = 'Where the plane is hatched, the exact image could not be found.';
-const HATCH_SAID = "(document.getElementById('overlayLSay') || { textContent: '' }).textContent === " + JSON.stringify(HATCHED_NOTE);   // a page condition: the pane has said it (the hatch's answer comes a frame after its draw)
+// (the note is the description's first part, the plane's cuts after it: hatchSaid(said) reads whether the description says it)
+const hatchSaid = (said) => (said || '').startsWith(HATCHED_NOTE);
+const HATCH_SAID = "(document.getElementById('overlayLSay') || { textContent: '' }).textContent.startsWith(" + JSON.stringify(HATCHED_NOTE) + ')';   // a page condition: the pane has said it (the hatch's answer comes a frame after its draw)
 const paneSaid = () => ev(`(() => { const led = document.getElementById('leftLed'), say = document.getElementById('overlayLSay'); return { note: __cmwNoteBox('L'), led: led && led.className, tip: led && led.getAttribute('data-tip'), said: say ? say.textContent : '' }; })()`);
 const hatchCount = () => ev(`(() => {
   const cs = [...document.querySelectorAll('#plotL canvas')].sort((p, q) => q.width * q.height - p.width * p.height), c = cs[0], d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
@@ -328,14 +330,14 @@ const hatchCount = () => ev(`(() => {
   const h0 = await hatchCount();
   ok('gallery square: the plane draws no unresolved hatch', h0.hatch === 0, h0);
   const s0 = await paneSaid();
-  ok('gallery square: no note on the pane, the LED up to date, nothing said of a hatch', !s0.note && !/\berr\b/.test(s0.led || '') && s0.tip !== HATCHED_NOTE && s0.said !== HATCHED_NOTE, s0);
+  ok('gallery square: no note on the pane, the LED up to date, nothing said of a hatch', !s0.note && !/\berr\b/.test(s0.led || '') && s0.tip !== HATCHED_NOTE && !hatchSaid(s0.said), s0);
   const hooked = await ev('typeof __cmwRept === "function"');
   if (hooked) { await ev(`__cmwRept({ nodes: ${STARVED_NODES} }); 1`); await settled({ max: SETTLE_LONG, panes: true, until: HATCH_SAID }); }
   const h1 = await hatchCount(), s1 = await paneSaid();
   if (hooked) { await ev('__cmwRept({ nodes: 0 }); 1'); await settled({ max: SETTLE_LONG, panes: true }); }
   const s2 = await paneSaid();
-  ok('control: the starved plane says it is hatched: a note on the pane, the LED red with the sentence as its tip, and the sentence as the pane\'s description', hooked && !!s1.note && /\berr\b/.test(s1.led || '') && s1.tip === HATCHED_NOTE && s1.said === HATCHED_NOTE, s1);
-  ok('control: the note goes with the hatch (the search restored, nothing is hatched or said)', hooked && !s2.note && !/\berr\b/.test(s2.led || '') && s2.said !== HATCHED_NOTE, s2);
+  ok('control: the starved plane says it is hatched: a note on the pane, the LED red with the sentence as its tip, and the sentence as the pane\'s description', hooked && !!s1.note && /\berr\b/.test(s1.led || '') && s1.tip === HATCHED_NOTE && hatchSaid(s1.said), s1);
+  ok('control: the note goes with the hatch (the search restored, nothing is hatched or said)', hooked && !s2.note && !/\berr\b/.test(s2.led || '') && !hatchSaid(s2.said), s2);
   info['starved search'] = Object.assign({ nodes: STARVED_NODES, hooked }, h1);
   ok(`control: a search starved to ${STARVED_NODES} root solves hatches at least ${STARVED_MIN_SHARE * 100} % of the plane`, hooked && h1.hatch >= STARVED_MIN_SHARE * h1.pixels, h1);
   for (const poison of ['nan', 'inf']) {
@@ -424,7 +426,7 @@ const hatchCount = () => ev(`(() => {
   ok('gallery square, Landscape: the region mask counts no unresolved pixel', !!l0 && l0.unresolved === 0, l0);
   ok('gallery square, Landscape: the surface draws no unresolved hatch', lh0.hatch === 0, lh0);
   const ls0 = await paneSaid();
-  ok('gallery square, Landscape: no note on the pane, the LED up to date, nothing said of a hatch', !ls0.note && !/\berr\b/.test(ls0.led || '') && ls0.tip !== HATCHED_NOTE && ls0.said !== HATCHED_NOTE, ls0);
+  ok('gallery square, Landscape: no note on the pane, the LED up to date, nothing said of a hatch', !ls0.note && !/\berr\b/.test(ls0.led || '') && ls0.tip !== HATCHED_NOTE && !hatchSaid(ls0.said), ls0);
   if (hooked) { await ev(`__cmwRept({ nodes: ${STARVED_NODES} }); 1`); await settled({ max: SETTLE_LONG, panes: true }); }
   const l1 = hooked ? await ev('__cmwRept({ land: true })') : null, lh1 = await hatchCount(), ls1 = await paneSaid();
   if (hooked) { await ev('__cmwRept({ nodes: 0 }); 1'); await settled({ max: SETTLE_LONG, panes: true }); }
