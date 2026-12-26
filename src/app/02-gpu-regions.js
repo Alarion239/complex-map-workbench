@@ -966,9 +966,10 @@
   // such a line by up to that, which shows as corners at 1:1 (#3908); the leaves a line crosses are a tenth or so of
   // the pane's, and the pass takes them last, after its interim publication)
   const SM_LINK_PANE_LINE_DEV = 0.5;
+  // the page's line style: Contours' sectors and Grid's step (smPaneLines's and the chords hook's)
+  function smLineStyle() { return { style: S.dc, sectors: S.sectors || 12, grid: dcGridStep() }; }
   // the colour plane's lines a steps view's linking mesh of map m bounds in its pane pass (cfg.paneLines): Contours'
   // and Grid's, where the mesh's source plane is the colour plane, so they are lines of its source point; else null
-  function smLineStyle() { return { style: S.dc, sectors: S.sectors || 12, grid: dcGridStep() }; }
   function smPaneLines(role, m) {
     if (role !== 'SV' || (m.a || 0) !== svT() || (S.dc !== 'modulus' && S.dc !== 'grid')) return null;
     return smLineStyle();
@@ -1238,7 +1239,8 @@
     // (a linking stand-in's finer mesh, fk, replaces its coarse one once it can draw (carriedFineReady), and is asked
     // for once the coarse one is drawn; the parked whole plane's deeper mesh, dk, likewise: 02-sm-deep.js. fk names
     // the lines its pane pass bounds, smPaneLines)
-    const pl = why === 'linking' && v.kind === 'flat' && smPaneLines(role, m), plk = pl ? `|L${pl.style},${pl.sectors},${pl.grid}` : '';
+    const pl = why === 'linking' && v.kind === 'flat' && smPaneLines(role, m);
+    const plk = pl ? `|L${pl.style},${pl.sectors},${pl.grid}` : '';
     const fk = why === 'linking' ? ck + SM_LINK_FINE_KEY + plk : null, dk = smDeepKey(s, role, ck, why, linkOf);
     let best = null, fine = null, old = null;
     for (const e of sm.entries.values()) {
