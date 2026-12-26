@@ -24,7 +24,8 @@
 //   infinite, which the wheel drew at their argument before: 5 and 86 at dpr 1 and 2). The window's next surface lies
 //   16 CSS pixels below yb.
 // Plain's hard columns are a ratchet (RIM_PLAIN_HARD, llvmpipe at dpr 1 and 2 only): at most 84 of 205 at dpr 1 and 123 of
-// 410 at dpr 2, the measured values (a deterministic frame, 3 runs, no spread), never written as met and only going down.
+// 410 at dpr 2, the measured values (a deterministic frame, 6 runs, no spread), never written as met and only going down. With #4121's cover
+// off (rimTri answering 0 for every triangle, so no pixel takes the four-sample mix) Plain reads 174 at dpr 1 and 205 at dpr 2: red.
 // The remaining steps are the cover's reach: #4121's cover reaches about 82 of 205 (a build that draws the finite wall one
 // grey reads 82 hard at dpr 1 in Tiles and in Plain alike, so Tiles' 30 owes its margin to its own wall colours by the
 // rim), and #4155 extends the cover toward #4142's at most 25 %. Without the albedo fix Plain reads 124 at dpr 1.
@@ -33,7 +34,8 @@
 // (Tiles: 54 or 55 of 205 at dpr 1, 121 of 410 at dpr 2); hardWall, the columns whose pixel above yb is still
 // wall-coloured (saturated or dark: a mix with a saturated colour counts too).
 // Plain's control, region, white pixels and specks are judged on every renderer and ratio: none reads a timing or an
-// MSAA edge, and the region's colour does not depend on the renderer. Tiles' control and hard columns are judged on
+// MSAA edge, and the region's colour does not depend on the renderer (the specks are a count of 0, and the control before
+// them finds the rim in the window's columns on any renderer, so a window that missed it fails there, not the specks row). Tiles' control and hard columns are judged on
 // llvmpipe at dpr 1 and 2; other renderers and ratios return noCheck with their name.
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names. Prints {pass, fails, noCheck, info}.
 const fails = [], info = {}, noCheck = [];
