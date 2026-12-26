@@ -12,7 +12,9 @@
 // - window.__firstKeys: { phase (set by the suite), first: [{ k, phase, t, by }] (each key the first time it is drawn; by:
 //   the function that called the draw, the first named one on the stack past the wrappers; ms: how long that first draw
 //   call took, as the page called it; in: those of the names in watch (set by the suite: [] by default) on the draw's
-//   stack), draws: { phase: count }, watch }.
+//   stack), draws: { phase: count }, watch, watchDraws }. With watchDraws set to {} by the suite, every draw (not only a
+//   key's first) whose stack passes a name in watch is counted there per phase and name, { phase: { name: count } }: a
+//   suite that needs a path drawn in a phase whatever was drawn before it reads that, at a stack's cost per draw.
 function install() {
   const P = WebGL2RenderingContext.prototype;
   const ids = new WeakMap();
@@ -102,7 +104,7 @@ function install() {
     const parts = [id(gl), prog, fbKey(gl), 'm' + mode, 'caps' + caps, blend, 'cm' + s.cmask, depth, 'va[' + va + ']'];
     return parts.filter(Boolean).join('|');
   };
-  const K = window.__firstKeys = { phase: 'load', seen: new Set(), first: [], draws: {}, watch: [] };
+  const K = window.__firstKeys = { phase: 'load', seen: new Set(), first: [], draws: {}, watch: [], watchDraws: null };
   // (the caller: the first named function on the stack past the prototype's wrappers, this kit's and any other's)
   const caller = () => {
     for (const l of String(new Error().stack).split('\n').slice(2)) {
@@ -117,6 +119,10 @@ function install() {
     P[k] = function () {
       const kk = key(this, arguments[0]);
       K.draws[K.phase] = (K.draws[K.phase] || 0) + 1;
+      if (K.watchDraws && K.watch.length) {
+        const stack = String(new Error().stack), w = K.watchDraws[K.phase] || (K.watchDraws[K.phase] = {});
+        for (const n of K.watch) if (stack.includes(n)) w[n] = (w[n] || 0) + 1;
+      }
       if (K.seen.has(kk)) return o.apply(this, arguments);
       K.seen.add(kk);
       const stack = K.watch.length ? String(new Error().stack) : '';
