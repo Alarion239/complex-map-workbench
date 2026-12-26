@@ -15,7 +15,11 @@
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const fails = [], info = {};
 const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }); };
-const STEP_K = 13, STEP_T = 8, STEP_SIDE = 0.1, DISC = [503, 311], DISC_R = 64, CUT_R = 3;   // -, levels, -, px, px, px
+const STEP_K = 13, STEP_T = 8, CUT_R = 3;   // -, levels, px
+// (#3936's measure, test/lib/one_px_steps.js: a frame's one-pixel steps, the new ones of a against b, and STEP_SIDE;
+// DISC and DISC_R, the certificate disc in #canvasL, its centre and its rim's reach, in px)
+const ONE_PX = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'one_px_steps.js'), 'utf8'));
+const { steps1, newSteps, STEP_DISC: DISC, STEP_DISC_R: DISC_R } = ONE_PX;
 // (the bars: 2L of the readings, a deterministic frame's: 9 runs of this fix merged with #3936's blended start front
 // (e68764b4b) on 6034bc47b, 6 at 46ac351dc and 3 at 89a105f5e (the same code), on llvmpipe, Vulkan 1.4.318, 26 Dec,
 // read 0 / 0 / 0 / 9 / 18 / 7 / 14 / 5 / 0 / 2 / 0 / 1 / 0
@@ -52,38 +56,6 @@ const frame = async (x) => {
   const s = await ev(`(() => { const q = __cmwSteps(), g = q.glide || {}; return { win: q.win, u: g.u, png: document.getElementById('canvasL').toDataURL('image/png') }; })()`);
   return { ok: w.ok, u: s.u, win: s.win, img: decode(s.png) };
 };
-// the frame's one-pixel steps at threshold T: a mask over the pairs (i, i + 1) across (bit 1) and down (bit 2), set where
-// the pair is more than T levels apart and the pixel beyond each side of it moves at most STEP_SIDE of that, off CUT_R
-// rows about the axis row
-const steps1 = (f, T) => {
-  const { w: W, h: H, data: b, ch } = f.img, ay = Math.round(H / 2 + f.win[1] * f.win[2]), m = new Uint8Array(W * H);
-  const d = (i, j) => Math.max(Math.abs(b[i] - b[j]), Math.abs(b[i + 1] - b[j + 1]), Math.abs(b[i + 2] - b[j + 2]));
-  const off = (y) => Math.abs(y - ay) > CUT_R;
-  for (let y = 0; y < H; y++) {
-    for (let x = 0; x < W; x++) {
-      const i = ch * (y * W + x);
-      if (!off(y)) continue;
-      if (x >= 1 && x + 2 < W) { const J = d(i, i + ch); if (J > T && d(i - ch, i) <= STEP_SIDE * J && d(i + ch, i + 2 * ch) <= STEP_SIDE * J) m[y * W + x] |= 1; }
-      if (off(y + 1) && y >= 1 && y + 2 < H) { const J = d(i, i + ch * W); if (J > T && d(i - ch * W, i) <= STEP_SIDE * J && d(i + ch * W, i + 2 * ch * W) <= STEP_SIDE * J) m[y * W + x] |= 2; }
-    }
-  }
-  return { m, W, H };
-};
-// the steps of mask a that mask b has none of (the same direction) within 1 px: {disc, all}, those within DISC_R px of
-// DISC and in the whole frame
-const newSteps = (a, b) => {
-  const { m, W, H } = a, n = b.m, c = { disc: 0, all: 0 };
-  for (let y = 0; y < H; y++) {
-    for (let x = 0; x < W; x++) {
-      const k = y * W + x, v = m[k];
-      if (!v) continue;
-      const near = n[k] | (x > 0 ? n[k - 1] : 0) | (x + 1 < W ? n[k + 1] : 0) | (y > 0 ? n[k - W] : 0) | (y + 1 < H ? n[k + W] : 0);
-      const inDisc = Math.hypot(x + 0.5 - DISC[0], y + 0.5 - DISC[1]) <= DISC_R;
-      for (const bit of [1, 2]) if (v & bit && !(near & bit)) { c.all++; if (inDisc) c.disc++; }
-    }
-  }
-  return c;
-};
 // the pixels within DISC_R px of DISC where two frames differ by more than STEP_T levels
 const differ = (f, g) => {
   const { w: W, h: H, data: a, ch } = f.img, b = g.img.data;
@@ -117,9 +89,14 @@ try {
     return out;
   };
   const xs = K.map((k) => xOf(k / 54));
-  const keep = (f) => ({ st: steps1(f, STEP_T), img: f.img });
+  const keep = (f) => ({ st: steps1(f, STEP_T, CUT_R), img: f.img });
   const st = await run('start', xs, keep), nf = await run(false, xs, keep);
-  const rows = info.steps = K.map((k, i) => Object.assign({ k }, newSteps(st[i].st, nf[i].st), { differ: differ(st[i], nf[i]) }));
+  // (each frame's new steps within DISC_R px of DISC, those in the whole frame, and its pixels apart from the no-fade one)
+  const rowOf = (k, i) => {
+    const c = newSteps(st[i].st, nf[i].st, DISC, DISC_R);
+    return { k, disc: c.disc, all: c.disc + c.out, differ: differ(st[i], nf[i]) };
+  };
+  const rows = info.steps = K.map(rowOf);
   ok(`×1: the start key's front at u k/54, k ≤ ${STEP_K}, has at most ${STEP_MAX.join(' / ')} one-pixel steps within ${DISC_R} px of the certificate disc's centre that the frame without the fading poles has none of within 1 px`,
     rows.length === STEP_K && rows.every((r, i) => r.disc <= STEP_MAX[i]), rows.map((r) => `${r.k}: ${r.disc} (all ${r.all})`).join(', '));
   ok('control: each frame is held at its u, and the start front differs from the no-fade frame within the disc', held.every(Boolean) && rows.some((r) => r.differ > 0), { held, differ: rows.map((r) => r.differ) });
