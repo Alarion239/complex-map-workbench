@@ -671,8 +671,13 @@
       const failed = svReady(null, true).failed;
       if (failed) { svInvJobs = []; requestRender('L'); return; }
       if (key !== svInvKey()) { svInvJobs = []; svReady(null); svInvRequeue(); return; }
-      // (the scope jobs held, svScopeHeld, all that is left: they leave the queue, which ends as an empty one does)
+      // (the scope jobs held, svScopeHeld, all that is left: they leave the queue, which ends as an empty one does. svReady
+      // is read first, not peek, as the step below reads it while jobs are left: a part short of programs no job asks for
+      // (a change of the seed check, an evicted program) queues the warm-up again (svPrestartInv, a new gen) while the jobs
+      // left are the held ones alone, which no later step would read once the queue has ended)
       if (svInvJobs.every(svScopeHeld)) {
+        svReady(null);
+        if (gen !== svInvGen) return;
         svScopeLater = { key, jobs: svScopeLater.jobs.concat(svInvJobs) };
         svInvJobs = [];
         end();
