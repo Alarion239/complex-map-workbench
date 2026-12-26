@@ -18,8 +18,17 @@
 //   it): at its start the glide's programs of the typed formula are all started and linked (but for the last links
 //   landing), as on the fast path, and the glide runs to its plane. The fast path's glide is the control: on a machine
 //   too loaded for it to be ready, a failure of those rows is a software-renderer one (SOFTWARE);
+// - on the slow path, the 10-term sum typed and left in the field (no commit): its colour plot's program links only at a
+//   pause in the typing (TYPED_LINK_PAUSE_MS, in the app), so at most MAX_TYPED_COLOR color links begin between the first
+//   keystroke and the last; before each next key the plane draws the prefix just applied, its own program or its CPU
+//   stand-in (colourStandIn, its first level at least), never an earlier prefix's picture; and with the links queued
+//   one after another, as FXC queues them (late_links.js's __lateLinkSerial, QUEUE_LINK_MS each), the final formula's
+//   colour program lands within the pause and that one link (LAND_SLACK_MS more) of the last keystroke;
+// - on the slow path, a commit within the pause starts the typed formula's colour link at once (within COMMIT_START_MS),
+//   not before it: Enter (the field's change, the field keeping focus) and leaving the field by a focus change alone;
 // - on the fast path (?slowlinks=0) the prestart and the warm-up run in the pauses of the typing (more links than on the
-//   slow path), and the Landscape is warmed for the typed formula without being drawn.
+//   slow path), and the Landscape is warmed for the typed formula without being drawn; the 10-term sum typed links its
+//   colour plot's program at each new prefix as before (more than MAX_TYPED_COLOR) and draws no stand-in for it.
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names.
 // Prints {pass, fails, info}.
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
@@ -37,6 +46,11 @@ const { installLateLinks } = process.mainModule.require(path.join(DIR, '..', 'li
 // not started). Without the commit, the prestart waits for the commit's wait: COMMIT_MS - BLUR_AFTER_MS after the focus
 // change
 const BLUR_AFTER_MS = 650, BLUR_START_MS = 200;
+// the hold of the colour plot's link while a formula is typed (TYPED_LINK_PAUSE_MS); the color links that may begin while
+// the 10-term sum is typed; a queued link's ms (FXC's for a program of the 10-term sum on an Iris Xe); the ms over the
+// pause and that link the final colour program may land in (a frame, the status poll); a commit's moment after the last
+// keystroke (within the pause), and the most ms from it to the colour link's start
+const PAUSE_MS = 600, MAX_TYPED_COLOR = 4, QUEUE_LINK_MS = 2500, LAND_SLACK_MS = 300, COMMIT_AFTER_MS = 200, COMMIT_START_MS = 200;
 const READY_MS = 60000, QUIET_MS = 90000;
 const START = 'z^2+1';
 const SUM10 = 'sin(z)+cos(2z)+exp(z/3)+log(z+2)+z^5+1/(z-1)+sqrt(z)+tan(z/2)+sinh(z)+z^2*exp(-z)';
@@ -44,7 +58,7 @@ const SUM10 = 'sin(z)+cos(2z)+exp(z/3)+log(z+2)+z^5+1/(z-1)+sqrt(z)+tan(z/2)+sin
 const FORMULAS = [{ label: 'z^3-2z+1', expr: 'z^3-2z+1', short: true }, { label: 'exp(sin z)', expr: 'exp(sin(z))', short: true }, { label: 'a 10-term sum', expr: SUM10 }];
 const state = { shapes: [{ id: 's1', kind: 'disc', c: [0, 0], r: 0.9, ci: 0, visible: true }], steps: [{ type: 'custom', params: { expr: START, cut: 180 }, on: true }] };
 const FIELD = `document.querySelector('input[data-pkey="expr"]')`;
-const setField = (text, change) => `(() => { const i = ${FIELD}; if (!i) return false; i.focus(); i.value = ${JSON.stringify(text)}; i.dispatchEvent(new Event('input', { bubbles: true })); window.__tlKeyAt = performance.now();${change ? " i.dispatchEvent(new Event('change', { bubbles: true })); i.blur();" : ''} return true; })()`;
+const setField = (text, change) => `(() => { const i = ${FIELD}; if (!i) return false; i.focus(); i.value = ${JSON.stringify(text)}; i.dispatchEvent(new Event('input', { bubbles: true })); (window.__tlKeys || (window.__tlKeys = [])).push(window.__tlKeyAt = performance.now());${change ? " i.dispatchEvent(new Event('change', { bubbles: true })); i.blur();" : ''} return true; })()`;
 // (nothing links, the warm-up has gone through its groups, and a glide of the chain is ready)
 const QUIET = '__cmwWarm().phase === "done" && GLR.pendingLinks === 0 && !GLR.compiling && __cmwSteps().ready.ready';
 // the Landscape's programs started for the current chain (landTF, land, floor in any map mode) and its static one
@@ -64,6 +78,40 @@ const WATCH = `(() => {
   return 1;
 })()`;
 const UNWATCH = '(() => { const w = window.__tlWatch; clearInterval(w.timer); const by = {}; for (const n of w.list) by[n] = (by[n] || 0) + 1; return { by, early: w.early }; })()';
+// in the page, while a formula is typed: each program that begins linking (n: its name and map mode, key: its chain's
+// structure key, t), and the time each leaves the pending list (landed, by id); the keystrokes from now on (__tlKeys)
+const TYPEWATCH = `(() => {
+  window.__tlKeys = [];
+  if (window.__tlType) clearInterval(window.__tlType.timer);
+  const w = window.__tlType = { seen: new Map(), list: [], landed: {} };
+  const look = () => {
+    const now = performance.now(), ids = new Set();
+    for (const p of GLR.pending()) { ids.add(p.id); if (!w.seen.has(p.id)) { const f = p.id.split('|'); w.seen.set(p.id, now); w.list.push({ id: p.id, n: f[0] + (f.length > 2 ? '|' + f[2] : ''), key: f[1], t: now }); } }
+    for (const id of w.seen.keys()) if (!ids.has(id) && w.landed[id] == null) w.landed[id] = now;
+  };
+  w.timer = setInterval(look, 4);
+  return 1;
+})()`;
+// what the plane drew last (GLR.plotLast: kind 'own', 'hist' (an earlier chain version's program), 'standIn' or 'none';
+// key, the current chain's then) and the current chain's key
+const DRAWN = '({ d: GLR.plotLast(), cur: GLR.chainKey, value: ' + FIELD + '.value })';
+// the formula typed (no commit), with TYPEWATCH running: -> { drawn: what the plane drew before each next key and, with
+// tail, CHAR_MS after the last (each prefix's: DRAWN), keys: the keystrokes' times, gap }
+const typeDrawn = async (expr, tail = true) => {
+  await settled({ max: 30000, only: true, until: `!!${FIELD}` });
+  await ev(setField('', false));
+  await ev(TYPEWATCH);
+  const drawn = [];
+  let t = Date.now(), gap = 0;
+  for (let n = 1; n <= expr.length + (tail ? 1 : 0); n++) {
+    await sleep(CHAR_MS);
+    drawn.push(await ev(n <= expr.length ? `(() => { const r = ${DRAWN}; ${setField(expr.slice(0, n), false)}; return r; })()` : DRAWN));
+    gap = Math.max(gap, Date.now() - t); t = Date.now();
+  }
+  return { drawn: drawn.slice(1), keys: await ev('window.__tlKeys'), gap };
+};
+// the color links begun between the first keystroke and the last (TYPEWATCH's list)
+const typedColour = (keys) => `window.__tlType.list.filter((p) => p.n === 'color|m0' && p.t >= ${keys[0]} && p.t <= ${keys[keys.length - 1]}).length`;
 const loaded = 'typeof __cmwSteps === "function" && typeof __cmwWarm === "function" && !!window.GLR && GLR.ok && __cmwSteps().on';
 
 const inj = await installLateLinks(send, LINK_MS);
@@ -187,6 +235,64 @@ try {
     ok(`slow path: ${GLIDE_AFTER_MS} ms after the last keystroke, the glide's programs of the typed formula are all started`, s.at.total > 1 && s.at.left === 0, { at: s.at, control });
     ok(`slow path: the glide ${GLIDE_AFTER_MS} ms after the last keystroke finds its programs linked, as the fast path does (at most two still landing)`, s.at.done >= s.at.total - 2, { at: s.at, control });
     ok('slow path: that glide runs to its plane and draws its frames', s.wait && !!s.glide, { slow: s, fastRan: f.wait && !!f.glide });
+  }
+  // the slow path: the 10-term sum typed and left in the field. Its color links between the first and the last keystroke,
+  // and before each next key what the plane drew: the prefix just applied (its own program or its stand-in), never an
+  // earlier prefix's picture nor nothing
+  const drewOwn = (x) => !!x.d && (x.d.kind === 'own' || x.d.kind === 'standIn') && x.d.key === x.cur;
+  {
+    await open(true);
+    const r = await typeDrawn(SUM10);
+    const colour = await ev(typedColour(r.keys));
+    const bad = r.drawn.map((x, i) => Object.assign({ i }, x)).filter((x) => !drewOwn(x));
+    info.typedSum = { colour, gap: r.gap, kinds: r.drawn.map((x) => (x.d ? x.d.kind[0] : '-')).join(''), bad: bad.slice(0, 6), nBad: bad.length, commitMs: COMMIT_MS };
+    ok(`slow path, the 10-term sum typed at ${CHAR_MS} ms per character: at most ${MAX_TYPED_COLOR} color links begin between the first keystroke and the last`, colour <= MAX_TYPED_COLOR, info.typedSum);
+    ok('slow path, the 10-term sum typed: before each next key the plane draws the prefix just applied (its program or its stand-in), never an earlier prefix\'s picture', bad.length === 0, info.typedSum);
+    await ev(setField(SUM10, true));
+    await settled({ max: QUIET_MS, only: true, until: QUIET });
+  }
+  // the slow path, the links queued one after another: from the last keystroke to the final formula's colour program landed
+  {
+    await open(true);
+    await ev(`window.__lateLinkMs = ${QUEUE_LINK_MS}, window.__lateLinkSerial = true, 1`);
+    const r = await typeDrawn(SUM10);
+    const last = r.keys[r.keys.length - 1];
+    const id = `(window.__tlType.list.find((p) => p.n === 'color|m0' && p.key === GLR.chainKey) || {}).id`;
+    const w = await settled({ max: QUIET_MS, only: true, until: `(() => { const id = ${id}; return !!id && window.__tlType.landed[id] != null; })()` });
+    const landed = await ev(`(() => { const id = ${id}; return id ? window.__tlType.landed[id] : null; })()`);
+    info.typedQueued = { ms: landed == null ? null : Math.round(landed - last), colour: await ev(typedColour(r.keys)), gap: r.gap, wait: w.ok, commitMs: COMMIT_MS };
+    ok(`slow path, the 10-term sum typed with the links queued (${QUEUE_LINK_MS} ms each): its colour program lands within the pause and that one link of the last keystroke`, info.typedQueued.ms != null && info.typedQueued.ms <= PAUSE_MS + QUEUE_LINK_MS + LAND_SLACK_MS, info.typedQueued);
+    await ev(`window.__lateLinkMs = ${LINK_MS}, window.__lateLinkSerial = false, 1`);
+    await ev(setField(SUM10, true));
+    await settled({ max: QUIET_MS, only: true, until: QUIET });
+  }
+  // the slow path: a commit COMMIT_AFTER_MS after the last keystroke, within the pause, starts the typed formula's colour
+  // link: Enter (the change event, the field keeping focus), then, for a second formula, a focus change alone
+  {
+    await open(true);
+    await send('Emulation.setFocusEmulationEnabled', { enabled: true });
+    info.commit = {};
+    for (const [how, expr] of [['Enter', 'z^3-2z+1'], ['blur', 'exp(sin(z))']]) {
+      const r = await typeDrawn(expr, false);
+      const t = await ev(`new Promise((done) => setTimeout(() => { const t = performance.now(), i = ${FIELD}; ${how === 'Enter' ? "i.dispatchEvent(new Event('change', { bubbles: true }))" : 'i.blur()'}; done(t); }, Math.max(0, window.__tlKeyAt + ${COMMIT_AFTER_MS} - performance.now())))`);
+      const id = `(window.__tlType.list.find((p) => p.n === 'color|m0' && p.key === GLR.chainKey) || {}).id`;
+      await settled({ max: 10 * COMMIT_MS, only: true, until: `!!${id}` });
+      const at = await ev(`(() => { const id = ${id}; return id ? window.__tlType.seen.get(id) : null; })()`);
+      info.commit[how] = { ms: at == null ? null : Math.round(at - t), after: Math.round(t - r.keys[r.keys.length - 1]), gap: r.gap, commitMs: COMMIT_MS };
+      ok(`slow path, ${expr} typed: ${how} within the pause starts its colour link at once (within ${COMMIT_START_MS} ms), not before`, info.commit[how].ms != null && info.commit[how].ms >= 0 && info.commit[how].ms <= COMMIT_START_MS, info.commit[how]);
+      await settled({ max: QUIET_MS, only: true, until: QUIET });
+    }
+    await send('Emulation.setFocusEmulationEnabled', { enabled: false });
+  }
+  // the fast path: the 10-term sum typed links its colour plot's program at each new prefix and draws no stand-in for it
+  {
+    await open(false);
+    const r = await typeDrawn(SUM10);
+    const colour = await ev(typedColour(r.keys));
+    info.fastSum = { colour, kinds: r.drawn.map((x) => (x.d ? x.d.kind[0] : '-')).join('') };
+    ok(`fast path, the 10-term sum typed: its colour plot links at each new prefix (more than ${MAX_TYPED_COLOR} color links) and draws no stand-in`, colour > MAX_TYPED_COLOR && r.drawn.every((x) => !x.d || x.d.kind !== 'standIn'), info.fastSum);
+    await ev(setField(SUM10, true));
+    await settled({ max: QUIET_MS, only: true, until: QUIET });
   }
   // the fast path: the prestart and the warm-up run in the typing's pauses
   {

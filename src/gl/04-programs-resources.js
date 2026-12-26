@@ -421,8 +421,10 @@ float wabs(vec2 w) {
     const id = progId(name, ch, map);
     let e = progs.get(id);
     if (!e) {
-      if (!start) return null;
+      if (!start || colourHeld(name, ch, id)) return null;
       e = { id, name, key, mode, chain: !!d.chain, ch: d.chain ? ch : null, state: 'pending', used: ++useClock, side: !!(sideMode && d.chain), born: performance.now(), offView: !!offView };
+      // (a link the typing's hold deferred: counted from its first ask, and nothing earlier stands in for it while it links)
+      if (heldAt.has(id)) { e.born = heldAt.get(id); e.wasHeld = true; heldAt.delete(id); }
       progs.set(id, e);
       e.rt = d.tf === 'rt' && rtOK;
       try { const [vs, fs] = sources(name, ch, mode); startLink(e, vs, failedOf(e) ? fs + '\n#error forced to fail' : fs, d.tf === 'rt' ? !rtOK : d.tf); } catch (err) { e.state = 'error'; e.error = String(err.message || err); lastError = e.error; }
@@ -789,12 +791,30 @@ float wabs(vec2 w) {
     if (e.state !== 'pending' || heldOf(e)) return false;
     return !pcExt || syncDepth > 0 || syncFwd > 0 || (gl.getProgramParameter(e.p, pcExt.COMPLETION_STATUS_KHR) && (!e.chain || groupDone(e)));
   }
+  // Where links are slow, the app holds the colour plot's link while a formula is typed (api.colourHold, the app's
+  // typedLinkHold: the ms left of the pause after the last keystroke, 0 when nothing is held). colourHeld: the current
+  // chain's color program `name` (id: its progId), not started, is not started now; it records its first ask in heldAt
+  // (id -> ms). While it waits (until a draw starts it, the hold over), and while that link runs (e.wasHeld), no earlier
+  // chain version stands in for it (noEarlier): the app draws its CPU stand-in (colourStandIn) of the formula as typed,
+  // which bareMs counts from that ask
+  const heldAt = new Map();
+  function colourHeld(name, ch, id) {
+    if (name !== 'color' || ch !== cur || sideMode || progs.has(id) || !(api.colourHold && api.colourHold() > 0)) return false;
+    if (!heldAt.has(id)) { heldAt.clear(); heldAt.set(id, performance.now()); }
+    return true;
+  }
+  const noEarlier = (e, name, map) => (e ? !!e.wasHeld && e.state === 'pending' : heldAt.has(progId(name, cur, map)));
+  // whether the colour plot's program `name` for map is one the typing's hold deferred, or its link since (colourStandIn
+  // draws its stand-in at once, with no SM_LINKING_MS wait)
+  const linkHeld = (map, name = 'color') => !!cur.info && !sideMode && noEarlier(progs.get(progId(name, cur, map)), name, map);
   function bareMs(map, names = AREA_PROGS) {
     if (!ok || lost || sideMode || !cur.info) return 0;
     const maps = modeOf(map) ? [map, startOf(map)] : [map];
     const own = maps.flatMap((m) => names.map((n) => progs.get(progId(n, cur, m)))).filter(Boolean);
+    const held = maps.flatMap((m) => names.map((n) => { const id = progId(n, cur, m); colourHeld(n, cur, id); return progs.has(id) ? null : heldAt.get(id); })).filter((t) => t != null);
+    if (held.length) return Math.max(1e-3, performance.now() - Math.min(...held));
     if (!own.length || own.some((e) => e.state === 'error' || drawable(e))) return 0;
-    for (const h of hist) for (const n of names) { const q = progs.get(progId(n, h, map)); if (q && q.state === 'ready') return 0; }
+    if (!own.some((e) => e.wasHeld)) for (const h of hist) for (const n of names) { const q = progs.get(progId(n, h, map)); if (q && q.state === 'ready') return 0; }
     return performance.now() - Math.min(...own.map((e) => e.born || performance.now()));
   }
   // (tests) holdLinks(true): the current chain's forward programs stay linking (COMPLETION_STATUS held false, and no
@@ -882,7 +902,7 @@ float wabs(vec2 w) {
     if (!cur.info) return null;
     framePending = true;
     if (e && e.state === 'pending') standIn(e.id);
-    if (exact || sideMode) return null;   // a side chain draws only with its own programs
+    if (exact || sideMode || noEarlier(e, name, map)) return null;   // a side chain draws only with its own programs
     for (const h of hist) { const Q = getProg(name, h, false, map); if (Q) return Q; }
     return modeOf(map) ? getProg(name, cur, false, startOf(map)) : null;
   }
@@ -891,7 +911,7 @@ float wabs(vec2 w) {
   // started); exact: the current chain's own program or null, as program()'s
   function programLinked(name, map, exact) {
     const P = getProg(name, cur, false, map);
-    if (P || exact || !DEFS[name].chain || !cur.info || sideMode) return P;
+    if (P || exact || !DEFS[name].chain || !cur.info || sideMode || noEarlier(progs.get(progId(name, cur, map)), name, map)) return P;
     for (const h of hist) { const Q = getProg(name, h, false, map); if (Q) return Q; }
     return modeOf(map) ? getProg(name, cur, false, startOf(map)) : null;
   }

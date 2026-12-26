@@ -1247,7 +1247,7 @@
   // Cauchy style's look are drawn only where there is none to hold. -> true when the plot or its stand-in was drawn
   // whether the last colour plot of the frame since begin was drawn from a hold (st.hold): true, or false when it was not; null
   // when no colour plot was drawn in the frame (colourHeld)
-  let plotHeld = null;
+  let plotHeld = null, plotLast = null;
   function drawColorPlot(st) {
     if (!ok) return false;
     plotHeld = false;
@@ -1261,8 +1261,10 @@
       if (st.hold && (P = programLinked('color', st.hold.map, st.exact))) { st = Object.assign({}, st, st.hold); cp = cz = null; pname = 'color'; plotHeld = true; }
       else if ((P = programLinked('color', st.map, st.exact))) { cp = cz = null; pname = 'color'; }
     }
+    // (tests: what the last plot that may stand in drew, plotLast: its chain's own program, an earlier version's, the stand-in, or nothing)
+    const last = st.standIn === undefined ? null : (plotLast = { kind: P ? (P.ch === cur ? 'own' : 'hist') : 'standIn', key: cur.key, t: performance.now() });
     if (!P) {
-      if (!st.standIn || st.noValue || !(P = program('colorStandIn'))) return false;
+      if (!st.standIn || st.noValue || !(P = program('colorStandIn'))) { if (last) last.kind = 'none'; return false; }
       use(P);
       standInUniforms(P, st, dpr);
       return colorPass(P, st, dpr);

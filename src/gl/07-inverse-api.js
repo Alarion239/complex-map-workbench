@@ -1815,9 +1815,10 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     // view's no pane shows, e.offView)
     pending() { const out = []; for (const e of progs.values()) if (e.state === 'pending') out.push({ id: e.id, key: e.key, offView: !!e.offView }); return out; },
     // bareMs(map, names): ms the current chain's draws of programs names (default its area draws) for map have had
-    // nothing to draw (0: they draw), and the tests' hold on its links; slowLinks: whether links are slow on this renderer
+    // nothing to draw (0: they draw); linkHeld(map, name): the colour plot's link the typing holds, or its link since;
+    // plotLast (tests): what the last colour plot that may stand in drew; and the tests' hold on its links; slowLinks: whether links are slow on this renderer
     // (ANGLE's Direct3D 11), and forceSlowLinks the tests' override of that (null: the renderer decides)
-    bareMs, holdLinks, failLinks, holdInverse, colourHeld: () => plotHeld, chainProgs, colorProgName, slowLinks, forceSlowLinks,
+    bareMs, linkHeld, plotLast: () => plotLast, holdLinks, failLinks, holdInverse, colourHeld: () => plotHeld, chainProgs, colorProgName, slowLinks, forceSlowLinks,
     // the app drew a stand-in for programs still linking (a SphereMesh for bareMs): the frame stays pending, so what
     // waits for the final picture (the quality harness's settle, onReady's redraw) still waits
     markPending() { framePending = true; },
@@ -1956,7 +1957,8 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     // TEST-HOOK
     // no program of chain structure key is still compiling (the ones its draws asked for landed or failed)
     ready(key) { for (const e of progs.values()) if (e.key === key && e.state === 'pending') return false; return true; },
-    onRestore: null, onLost: null, onReady: null, onReptPending: null,
+    // colourHold: the app's hold of the colour plot's link while a formula is typed (-> ms left, 0: none; heldAt)
+    onRestore: null, onLost: null, onReady: null, onReptPending: null, colourHold: null,
   };
   // a half-resolution batch is upsampled before any other draw (drawInverse flushes it itself)
   for (const k of ['begin', 'viewport', 'blit', 'drawGrid', 'drawRegion', 'drawPreMapped', 'drawLines', 'drawColorPlot', 'drawLandscape', 'drawSphere', 'drawPreimage']) {

@@ -40,9 +40,11 @@
   // (the plot's program draws, or has waited less than SM_LINKING_MS; not the screen's left pane). It also tells the LEDs
   // whether the left pane's plot is still waiting on its program (setColourWaiting). The frame past SM_LINKING_MS comes
   // from waitNotes (#3847): the plot's frames are not quiet; in the steps view the plot's program is made at the load
+  // A link the typing holds (GLR.linkHeld, where links are slow: typedLinkHold), and that link once it runs, have no earlier
+  // chain version to stand in for them: the stand-in starts at once, with no SM_LINKING_MS wait (its slices and budget as above)
   function colourStandIn(pane, map, name = 'color') {
     const waited = pane === paneL && !offRender && !artMode && !sideDraw ? GLR.bareMs(map, [name]) : 0;
-    if (!(waited > SM_LINKING_MS)) { standInStop(); return leftAsked(pane, waited, null); }
+    if (!(waited > SM_LINKING_MS) && !(waited > 0 && GLR.linkHeld(map, name))) { standInStop(); return leftAsked(pane, waited, null); }
     const v = pane.view, vkey = `${v.cx},${v.cy},${v.s},${pane.w},${pane.h}`;
     return leftAsked(pane, waited, standInOf({ vkey, name, map, x0: v.cx - pane.w / (2 * v.s), y0: v.cy - pane.h / (2 * v.s), s: v.s, w: pane.w, h: pane.h }));
   }
