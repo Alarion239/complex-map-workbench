@@ -574,6 +574,13 @@
     },
     {
      "keys": [
+      "cbsinall uni"
+     ],
+     "why": "#3954: the staged exclusion engages with every copy at once, so a band draw of cbsinall sets its uniforms (uStJ, uStK, uStY, uStPre, uStSec, uStBox, uStT, uStC): about 1.4 uniform calls a frame",
+     "made": "732c0ea8da5e961c727ba213fe16810e8a81e40e"
+    },
+    {
+     "keys": [
       "land draws50",
       "land draws",
       "land verts",

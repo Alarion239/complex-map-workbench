@@ -68,6 +68,7 @@ const VIEWS = {
   'steps_polar_behind_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
   'steps_fix_cap_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
   'steps_glide_far_marks_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
+  'steps_glide_all_skip_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
   'steps_glide_cut_entry_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
   'steps_rim_inverse_cmd.js': steps(),
   'steps_fill_points_cmd.js': steps(),
@@ -90,6 +91,7 @@ const VIEWS = {
   'steps_glide_negpow_cmd.js': steps(),
   'steps_glide_warm_cmd.js': steps(),
   'steps_glide_first_key_cmd.js': steps(),
+  'steps_warm_plots_ready_cmd.js': steps(),
   'steps_warm_idle_cmd.js': steps(),
   'steps_late_tiers_cmd.js': steps(),
   'steps_mesh_warm_budget_cmd.js': steps(),
@@ -153,6 +155,7 @@ const VIEWS = {
   'steps_glide_trig_first_cmd.js': steps({ pin: true }),
   'steps_glide_half_cmd.js': steps({ pin: true }),
   'steps_half_warm_cmd.js': steps(),
+  'steps_prestart_bands_cmd.js': steps(),
   'steps_half_engage_cmd.js': steps(),
   'steps_glide_cut_line_cmd.js': steps({ pin: true }),
   'steps_glide_arrive_cmd.js': steps({ pin: true }),
@@ -715,7 +718,9 @@ const VIEWS = {
   'warm_bar_cmd.js': steps({ pin: true }),
   'steps_key_fade_lens_cmd.js': steps(),
   'steps_key_fade_play_cmd.js': steps(),
+  'steps_key_fade_dots_cmd.js': steps(),
   'steps_tie_cross_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
+  'steps_cert_rim_cmd.js': steps(),
 };
 
 // the entries' faults against the runnable suites: a suite with no entry, an entry for no runnable suite, a bad entry,
