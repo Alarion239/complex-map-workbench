@@ -99,10 +99,11 @@
     return !!smKeep;
   };
   // the chords of the kept finer mesh drawn now for each slot matching re (SphereMesh's chords: crossed and other, n and
-  // max, device px; with lines, the lines' offsets of the page's style, Contours or Grid, as the colour plane is z's own);
-  // a slot whose kept mesh is not its published one reads null
+  // max, device px; with lines, the lines' offsets of the page's style, Contours or Grid, as the colour plane is z's
+  // own); a slot whose kept mesh is not its published one reads null
   window.__cmwSmChords = (re, lines) => {
-    const ln = lines && (S.dc === 'modulus' || S.dc === 'grid') ? { style: S.dc, sectors: S.sectors || 12, grid: dcGridStep() } : null;
+    const st = lines && (S.dc === 'modulus' || S.dc === 'grid');
+    const ln = st ? { style: S.dc, sectors: S.sectors || 12, grid: dcGridStep() } : null;
     return [...(smKeep || new Map()).entries()].filter(([slot]) => new RegExp(re).test(slot))
       .map(([slot, x]) => ({ slot, key: x.key, chords: sm.entries.has(x.key) ? x.mesh.chords(ln) : null }));
   };

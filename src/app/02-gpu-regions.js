@@ -960,6 +960,18 @@
   // goes on (SphereMesh's paneResume): the picture without the expiry's wedges comes as soon as it would at 2 px, and
   // its chords at the pass's bound after it (#3837))
   const SM_LINK_PANE_DEV = 0.5, SM_LINK_PANE_LATE_DEV = 1, SM_LINK_PANE_MID_DEV = 2, SM_LINK_PANE_WORK = 85000;
+  // (SM_LINK_PANE_LINE_DEV: the pass's bound, CSS px, on a line of the colour plane drawn across a leaf no boundary
+  // crosses, Contours' and Grid's where the plane is the mesh's own source (smPaneLines): its offset from its true
+  // place, the value's error over its gradient (SphereMesh's lineDev). A chord within SM_LINK_PANE_LATE_DEV still bends
+  // such a line by up to that, which shows as corners at 1:1 (#3908); the leaves a line crosses are a tenth or so of
+  // the pane's, and the pass takes them last, after its interim publication)
+  const SM_LINK_PANE_LINE_DEV = 0.5;
+  // the colour plane's lines a steps view's linking mesh of map m bounds in its pane pass (cfg.paneLines): Contours'
+  // and Grid's, where the mesh's source plane is the colour plane, so they are lines of its source point; else null
+  function smPaneLines(role, m) {
+    if (role !== 'SV' || (m.a || 0) !== svT() || (S.dc !== 'modulus' && S.dc !== 'grid')) return null;
+    return { style: S.dc, sectors: S.sectors || 12, grid: dcGridStep() };
+  }
   // (test hooks: the pane pass's budget in evaluations, __cmwSmPaneWork; the meshes' diagnostics, cfg.diag, __cmwSmDiag;
   // the finer meshes kept after their pane passes, by slot, __cmwSmKeep)
   let smPaneWork = SM_LINK_PANE_WORK, smDiag = false, smKeep = null;
@@ -1223,8 +1235,10 @@
     // (the stand-in during a rebuild may come from another meshing window: a left pan re-centred clipWin, which
     // changes the mesh's sheet order but not the image: still far nearer to it than the direct GPU draw)
     // (a linking stand-in's finer mesh, fk, replaces its coarse one once it can draw (carriedFineReady), and is asked
-    // for once the coarse one is drawn; the parked whole plane's deeper mesh, dk, likewise: 02-sm-deep.js)
-    const fk = why === 'linking' ? ck + SM_LINK_FINE_KEY : null, dk = smDeepKey(s, role, ck, why, linkOf);
+    // for once the coarse one is drawn; the parked whole plane's deeper mesh, dk, likewise: 02-sm-deep.js. fk names
+    // the lines its pane pass bounds, smPaneLines)
+    const pl = why === 'linking' && smPaneLines(role, m), plk = pl ? `|L${pl.style},${pl.sectors},${pl.grid}` : '';
+    const fk = why === 'linking' ? ck + SM_LINK_FINE_KEY + plk : null, dk = smDeepKey(s, role, ck, why, linkOf);
     let best = null, fine = null, old = null;
     for (const e of sm.entries.values()) {
       if (e.ck0 !== ck0) continue;
@@ -1292,6 +1306,8 @@
         paneLateDev: why === 'linking' && v.kind === 'flat' ? SM_LINK_PANE_LATE_DEV * (v.dpr || 1) : undefined,
         paneMidDev: why === 'linking' && v.kind === 'flat' ? SM_LINK_PANE_MID_DEV * (v.dpr || 1) : undefined,
         paneWork: why === 'linking' && fine ? smPaneWork : undefined, diag: smDiag,
+        paneLines: why === 'linking' && fine && v.kind === 'flat' ? smPaneLines(role, m) : null,
+        paneLineDev: SM_LINK_PANE_LINE_DEV * (v.dpr || 1),
         budgetMs: SM_MS_CAP * xw, maxNodes: SM_NODES * xn,
       };
       const ck0 = smContent(s, role, kind, m, false) + (why === 'linking' ? '|link' : '');
@@ -1452,7 +1468,9 @@
     const refines = smRefines(sm.entries.values(), e);
     // one mesh per slot: its older meshes (another content or view) go now, but a linking stand-in's coarse mesh,
     // kept until its finer one can draw (smFor); the new one is the stand-in of the slot's next rebuild
-    for (const x of [...sm.entries.values()]) if (x.slot === e.slot && !(job.fine && x.ck + SM_LINK_FINE_KEY === e.ck)) smDrop(x);
+    for (const x of [...sm.entries.values()]) {
+      if (x.slot === e.slot && !(job.fine && e.ck.startsWith(x.ck + SM_LINK_FINE_KEY))) smDrop(x);
+    }
     sm.entries.set(e.key, e); sm.cpuBytes += bytes;
     sm.stats.built++; if (data.partial) sm.stats.partial++;
     // memory: the least recently drawn published meshes go first
