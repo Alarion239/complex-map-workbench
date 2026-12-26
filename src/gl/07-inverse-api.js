@@ -1756,7 +1756,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     get inverseColdWaiting() { return inverseColdWaiting(); },
     inverseColdState, inverseHalfCold,
     // the colour plot's pipelines for the states a glide draws it in, built at a quiet moment (the steps view's svWarmPlots)
-    warmColorPlot,
+    warmColorPlot, colorPlotCold,
     // the current chain's inverse program for shapes of own (undimmed) alpha alphaOwn and a view kind, with the
     // frame's formula bundle (packShapes), without starting a compile: 'ready' | 'pending' | 'error' | 'none' (no
     // program for this chain, or its compile not started). pathOf's GLR.inverseReady(...) is status === 'ready'.
@@ -1862,6 +1862,8 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     // TEST-HOOK (dropped from the published page by build.py)
     // (tests, #3685) the staged exclusion's switches and its float64 twin (02-glsl-inverse-staged.js)
     stSkipTest, stSkipTwin, stSpec, stTUni, stSkipProbe, stSkipStats: () => Object.assign({}, stTally), invIdOf, coarseReached: (on) => coarseReachLog(on),
+    // (tests, #3628) PLOT_ONE_BLEND's switch: on false off, null back to PLOT_ONE_BLEND -> the switch as it is now
+    plotOneBlend: (on) => { if (on !== undefined) plotOneBlend = on === null ? PLOT_ONE_BLEND : !!on; return plotOneBlend; },
     // (tests, SPEC 13.3) the points pts ([[x, y], ...]) through the current chain's mapPoint under map, read back by
     // transform feedback: a Float32Array of pairs, or null while the program compiles or without WebGL
     evalMap(map, pts) {

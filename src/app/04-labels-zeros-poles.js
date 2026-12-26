@@ -591,10 +591,10 @@
   }
   // The cuts' image curves with no handle, in the picture mapFor describes: mapFor(j - 1) is the map from the plane the
   // cut of step j lives in to the picture (null: that cut has no image there); proj lifts a plane point to the screen (a
-  // globe's), the plane's own scale without it; step thins the samples (cutBank). pre = { k, jMin, H }: the cuts of the
+  // globe's), the plane's own scale without it; step thins the samples (cutBank). pre = { k, jMin, H, bt }: the cuts of the
   // steps from jMin on, which live in planes after the picture's, drawn as their preimages in plane k (the exact curves
   // the plane k at rest draws) carried by H (a map of plane k to the picture; none: the identity). The banks are stroked
-  // as drawCarriedCuts draws them. look = { own, marks } makes the picture the cut's look at rest as well: with own(j0) true for the plane j0 a cut lives in, the hatches on the closed side of each
+  // as drawCarriedCuts draws them, and the picture's forced cuts after them (drawReptCuts: bt, a glide frame's, reptOpOf; their dots with look). look = { own, marks } makes the picture the cut's look at rest as well: with own(j0) true for the plane j0 a cut lives in, the hatches on the closed side of each
   // cut's solid bank and the dot at the image of its branch point (the marks of the plane the cut lives in); marks, an array (or null: no handles), takes the editable cuts' handles
   // ({ x, y, step, deg, p, q, F, from }, for drawCutHandles: the branch point p, the handle's point q on the ray, F and the cut's plane from, which a drag of the handle pulls the
   // pointer back through, cutPull)
@@ -646,7 +646,30 @@
         }
       }
     }
+    drawReptCuts(pane, reptOpOf(pre), pre ? stageWin(pre.k) : null, proj, step, !!look);
     pane.ctx.restore();
+  }
+  // the REPT op that draws the picture drawCutCurvesAt's pre describes, or null: at rest (no H) plane pre.k's from plane 0
+  // (invPlan); a frame of one step's glide (pre.bt, svBetween's), the whole plane's path at its u (invHomPath). Only a
+  // picture that carries a Repeat block (repeatIn) is planned for it
+  function reptOpOf(pre) {
+    const bt = pre && pre.H ? pre.bt : null;
+    if (!pre || (pre.H && (!bt || bt.all)) || !repeatIn({ mode: 0, a: 0, b: bt ? bt.b : pre.k })) return null;
+    const plan = bt ? invHomPath(SV_ALL, 0, bt.b, bt.u, () => svSheetKeyAt(bt.b, bt.u).sing).plan : invPlan(0, pre.k);
+    return plan && plan.ok && plan.ops.length === 1 && plan.ops[0].kind === 'REPT' ? plan.ops[0] : null;
+  }
+  // The forced cuts of a Repeat chain's picture drawn by the REPT op op (Inverse.reptCuts: where the root order's first
+  // root jumps, the colour's seams), each ray carried to the screen by its map (cutBank; win sizes the bank, step thins
+  // its samples) and stroked as a carried cut's clockwise bank is, dashed, so the seam shows between the dashes; dot: the
+  // dot at the image of its branch point too
+  function drawReptCuts(pane, op, win, proj, step, dot) {
+    if (!op || svCutsHiddenTest) return;
+    for (const c of Inverse.reptCuts(op.p)) {
+      const F = c.F || ((z) => z), { pts, ws } = cutBank(pane, c, F, 1, win, proj, step);
+      strokeCurves(pane, [pts], [6, 4]);
+      if (dot) branchDot(pane, F(c.p), proj);
+      carriedCuts.push({ step: 0, rept: true, solid: false, w: ws, s: pts });
+    }
   }
   let carriedCuts = [];
   const CUT_COINCIDE_PX = 1;   // screen px: samples of a cut's two banks this close are one point
@@ -744,7 +767,8 @@
   // dashed, and for the editable cuts a handle on the solid curve (the ray's handle point carried the same way, pulled in
   // along the ray until it is in view and clear of the branch point's image). The handle is on that bank because a drag from
   // it into the picture, as the log's line Im w = θ − 2π moving up, stays inside the image where the pull-back exists; from
-  // the other bank the same drag would leave the image. Pushes into handles
+  // the other bank the same drag would leave the image. Pushes into handles. Then the forced cuts of plane k's REPT op
+  // (drawReptCuts)
   function drawCarriedCuts(pane, k, handles) {
     carriedCuts = [];
     const ctx = pane.ctx;
@@ -768,6 +792,7 @@
       }
     }
     drawCutPreimages(pane, k, handles);
+    drawReptCuts(pane, reptOpOf({ k }), stageWin(k), null, 1, true);
     ctx.restore();
   }
   // The exact preimages in plane k of the ray c of step j's cut (Inverse.pointPre; the samples of one branch joined to the

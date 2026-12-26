@@ -125,6 +125,22 @@ await palType('globe'); rows = await palRows();
 ok('ru: "globe" finds the Sphere row, named as the head names it', rows.some((r) => r.label === ruSphere), { ruSphere, rows: rows.map((r) => r.label) });
 await key('Enter'); await settled({ until: "/Sphere|Сфера/.test(document.querySelector('.sv-surf1').getAttribute('aria-label'))", max: 8000, only: true });
 ok('ru: the plane head reads the row it ran', (await surfLabel()) === ruSphere, { head: await surfLabel(), ruSphere });
+// the kit's pick (test/lib/palette_kit.js): a label that is not among the rows fails the row and presses neither ArrowDown nor Enter
+await openApp('test.html', { shapes: [DISC, LINE], steps: CHAIN });
+{
+  const pressed = [], misses = [];
+  const PAL = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'palette_kit.js'), 'utf8'))({ ev, key: (k, m) => { pressed.push(k); return key(k, m); }, clickSel, settled, ok: (name, cond, got) => { if (!cond) misses.push({ name, got }); } });
+  const n0 = (await P()).steps.length;
+  const miss = await PAL.pick('sin z', 'No such row');
+  info.kitMiss = { miss, pressed: pressed.slice(), misses: misses.length };
+  ok('palette kit: a label that is not among the rows is not found, and the row fails', miss.found === false && miss.rows.length > 0 && misses.length === 1, info.kitMiss);
+  ok('palette kit: a label that is not among the rows presses neither ArrowDown nor Enter', pressed.length === 0 && (await P()).steps.length === n0 && (await ev(`!!document.getElementById('palInput')`)), { pressed, steps: (await P()).steps.length, n0 });
+  pressed.length = 0;
+  const hit = await PAL.pick('sin z', 'Formula');
+  await settled({ until: `__cmwP().steps.length === ${n0 + 1}`, max: 8000, only: true });
+  info.kitHit = { hit, pressed: pressed.slice() };
+  ok('palette kit: a label among the rows is picked by ArrowDown as many times as its index, then Enter (the open palette closed first)', hit.found && hit.index === 3 && pressed.join() === 'Escape,ArrowDown,ArrowDown,ArrowDown,Enter' && (await P()).steps.length === n0 + 1 && misses.length === 1, info.kitHit);
+}
 await grab();
 ok('no page errors', errs.length === 0, errs.slice(0, 5));
 return { pass: fails.length === 0, fails, info, shots: shots.map((s) => s.replace(/^.*\/shots\//, '')) };

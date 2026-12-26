@@ -369,6 +369,37 @@ for (const t of TYPES) {
   check('carried program: staged names only under IX_STAGED', !STAGED_NAMES.test(live(plain)) && !STAGED_NAMES.test(plain.replace(/#ifdef IX_STAGED[\s\S]*?(?:#else|#endif)/g, '')));
   check('staged carried program declares the staged uniforms', /uniform int uShStage;/.test(staged) && /uniform float uStageGrow;/.test(staged));
 }
+// ---- a carried program declares each global name once, after the preprocessor: the start front's names (IX_FADE_*,
+// 02-glsl-inverse-fade.js) beside a REPT op's search stack (Newton's map repeated twenty times), on the plane and the
+// globe, plain and staged ----
+{
+  // the names declared outside every function and struct: each statement at brace depth 0 that is no prototype
+  const globalsOf = (text) => {
+    const t = text.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/\/\/.*$/gm, '').replace(/^\s*#.*$/gm, ''), names = [];
+    let depth = 0, st = '';
+    for (const ch of t) {
+      if (ch === '{' || ch === '}') { depth += ch === '{' ? 1 : -1; st = ''; continue; }
+      if (depth) continue;
+      if (ch !== ';') { st += ch; continue; }
+      const s = st.trim(), eq = s.indexOf('='), par = s.indexOf('(');
+      st = '';
+      if (!s || /^(precision|struct)\b/.test(s) || (par >= 0 && (eq < 0 || par < eq))) continue;
+      let d = 0, cur = '';
+      const parts = [];
+      for (const c of s) { d += '(['.includes(c) ? 1 : ')]'.includes(c) ? -1 : 0; if (c === ',' && !d) { parts.push(cur); cur = ''; } else cur += c; }
+      parts.push(cur);
+      for (const p of parts) { const m = p.split('=')[0].replace(/\[[^\]]*\]/g, '').trim().match(/(\w+)$/); if (m) names.push(m[1]); }
+    }
+    return names;
+  };
+  const steps = [Object.assign(St('custom', { expr: 'z-(z^3-1)/(3*z^2)', cut: 180 }), { repeat: { n: 20, len: 1 } })];
+  const info = GLChain.build(steps, Funcs.applyRepeats(steps, steps.map(Funcs.build))), dups = {};
+  for (const [name, extra, globe] of [['plane', GLR._src.INV_CARRY, false], ['globe', GLR._src.INV_CARRY, true], ['staged', GLR._src.INV_CARRY_STAGED, false]]) {
+    const g = globalsOf(preprocess(GLR._src.invSources(GLR.inverseB(1), globe, [], extra, info)[1]).text), seen = new Set();
+    dups[name] = { n: g.length, fade: g.includes('ixSD'), twice: g.filter((x) => seen.has(x) || !seen.add(x)) };
+  }
+  check('a REPT op\'s carried programs (plane, globe, staged) declare each global name once, the start front\'s among them', info.inverse.rept && Object.values(dups).every((r) => r.fade && !r.twice.length), dups);
+}
 // ---- the leaf reaches each heavy helper from one call site: a shader compiler inlines every call, so a second call site
 // of the chain (chainRange), the carried colour (dcolorD), the admission's shading (ixShadeAdm) or a formula's level
 // (ixFormLevel) puts a second copy of it in the program (FXC's compile time grows faster than the inlined size) ----
