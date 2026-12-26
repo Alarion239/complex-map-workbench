@@ -471,8 +471,8 @@
   }
   let resOn = 0, resBand = 0, resOrd = 0, resKeep = [0, 0], srcOn = 0;   // srcOn: the source readback's hook mode (1 while a test's api._srcRead is on: drawRegionCarry orders by the key in its target; 0 on the published page); carryResolve's pass (1, 2; 0 outside it), its band in units of the key's s, the rotation's order its last frame tested the orbit of (0: none; the tests read it: carryResolveOrd), and a glide's keep band and orbit tolerance ([0, 0]: none)
   let kposBad = false;   // the source points' float target cannot be drawn into here: the resolve ties by the band alone
-  // EXT_color_buffer_half_float: the source points' target is RG16F where RG32F cannot be drawn into. Asked for there
-  // alone, the first time (null: not yet), so a context that draws into RG32F enables no extension for it
+  // EXT_color_buffer_half_float: the source points' target is RGBA16F where RGBA32F cannot be drawn into. Asked for there
+  // alone, the first time (null: not yet), so a context that draws into RGBA32F enables no extension for it
   let halfOK = null;
   const halfOn = () => halfOK ?? (halfOK = !!gl.getExtension('EXT_color_buffer_half_float'));
   let resFrames = 0;   // the frames carryResolve drew (the tests read it: carryResolveFrames)
@@ -545,9 +545,9 @@
   }
   // pass 1 of the resolve into target T: draw() with the key alone into T.kmin (made here, a 32-bit float depth of T's size),
   // which each pixel's smallest key is left in, and with a rotation's order ord > 1 each fragment's source point, less the
-  // key window's centre, into T.kpos (made here: RG32F, or RG16F with half floats alone, whose 11 bits are then relative
-  // to the window wherever the centre is; carryProbe.kpos 'half' or 'none' takes the lesser path), which keeps the front
-  // one's; with no float target
+  // key window's centre, and its errors (PRE_KEY_RES's vKErr and |vKDz|) into T.kpos (made here: RGBA32F, or RGBA16F with
+  // half floats alone, whose 11 bits are then relative to the window wherever the centre is; carryProbe.kpos 'half' or
+  // 'none' takes the lesser path), which keeps the front one's; with no float target
   // there (kposBad), ord is dropped and the band alone ties; -> draw()'s result
   /** @param {number | { n: number, w: number, tau: number }} [ord] */
   function resMin(T, band, draw, ord = 0) {
@@ -559,7 +559,7 @@
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     }
     resBand = band;
-    const fmt = carryProbe.kpos === 'none' || kposBad ? 0 : rtOK && carryProbe.kpos !== 'half' ? gl.RG32F : halfOn() ? gl.RG16F : 0;
+    const fmt = carryProbe.kpos === 'none' || kposBad ? 0 : rtOK && carryProbe.kpos !== 'half' ? gl.RGBA32F : halfOn() ? gl.RGBA16F : 0;
     // (ord: the order, or a glide's ties { n, w, tau } (the steps view's svCarryTies), whose keep band w and
     // tolerance tau pass 2's partner test takes, Inverse.orbit's)
     const g = typeof ord === 'object' ? ord : { n: ord || 0, w: 0, tau: 0 };
@@ -591,7 +591,7 @@
       gl.activeTexture(gl.TEXTURE0 + KMIN_UNIT); gl.bindTexture(gl.TEXTURE_2D, T.dep[0]);
       gl.activeTexture(gl.TEXTURE0 + PEEL_UNIT); gl.bindTexture(gl.TEXTURE_2D, T.dep[1]);
       gl.activeTexture(gl.TEXTURE0 + KPOS_UNIT); gl.bindTexture(gl.TEXTURE_2D, null);
-      colorMask(!!resOrd, !!resOrd, false, false);
+      colorMask(!!resOrd, !!resOrd, !!resOrd, !!resOrd);
       if (resOrd) { gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); }
       resOn = 1;
       return draw();
@@ -1301,9 +1301,10 @@
     else if (fade) { gl.blendColor(0, 0, 0, st.alpha); gl.blendFunc(gl.CONSTANT_ALPHA, gl.ONE_MINUS_CONSTANT_ALPHA); }
     else if (under) gl.blendFunc(gl.ONE_MINUS_DST_ALPHA, gl.ONE);
     // (otherwise source-over what the frame holds: st.noValue's edge pixels premultiplied by their share with no value and, with
-    // PLOT_ONE_BLEND, the plain plot, whose alpha 1 (every program it is drawn with writes 1) leaves its own colour as blending off does)
-    else if (st.noValue || (PLOT_ONE_BLEND && maskA)) gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    // plotOneBlend, the plain plot, whose alpha 1 (every program it is drawn with writes 1) leaves its own colour as blending off does)
+    else if (st.noValue || (plotOneBlend && maskA)) gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     else gl.disable(gl.BLEND);
+    plotSeen(P, st);
     gl.bindVertexArray(empty());
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.bindVertexArray(null);
@@ -1314,11 +1315,32 @@
   // the colour plot's blend states a steps view's glide draws its plots in (the fields of st that choose colorPass's branch); a
   // renderer that builds a pipeline per blend state (ANGLE's Vulkan and Metal back ends, llvmpipe) builds one for each (#3531).
   // PLOT_ONE_BLEND: the plain plot is drawn in the no-value colour's state, so one is warmed; false (off): it is drawn with blending off, both warmed
+  // (plotOneBlend: the switch as drawn, PLOT_ONE_BLEND, or a test's, GLR.plotOneBlend; plotWarm: the states warmed under it)
   const PLOT_ONE_BLEND = true;
-  const PLOT_WARM = PLOT_ONE_BLEND ? [{}] : [{}, { noValue: true }];
+  let plotOneBlend = PLOT_ONE_BLEND;
+  const plotWarm = () => (plotOneBlend ? [{}] : [{}, { noValue: true }]);
+  // The states each colour plot program has drawn in (plotStates: a Set of plotCode's per program, colorPass's draws; a
+  // renderer that builds a pipeline per state has built those). plotCode: the state colorPass draws st in under the
+  // write mask (rgb, a), its blend as colorPass's branches choose it
+  const plotStates = new WeakMap();
+  const plotCode = (st, rgb, a) => {
+    const fade = !st.dstAlpha && st.alpha != null && st.alpha < 1, under = !st.dstAlpha && !fade && !!st.under;
+    return `${st.dstAlpha ? 'd' : fade ? 'f' : under ? 'u' : st.noValue || (plotOneBlend && a) ? 'o' : 'x'}${rgb ? 1 : 0}${a ? 1 : 0}`;
+  };
+  const plotSeen = (P, st) => { let s = plotStates.get(P); if (!s) plotStates.set(P, (s = new Set())); s.add(plotCode(st, maskRGB, maskA)); };
+  // whether st's program has a state of plotWarm's still to draw in, drawn with the alpha written or not (a: false where a
+  // glide draws the plot under a mask of the regions, as the frame at rest does): true, false when it has drawn in every
+  // one, null while that program is not linked (nothing to warm yet; no compile is started)
+  function colorPlotCold(st, a = true) {
+    if (!ok) return null;
+    const P = programLinked(colorProgName(st), st.map, st.exact);
+    if (!P) return null;
+    const s = plotStates.get(P);
+    return plotWarm().some((v) => !s || !s.has(plotCode(Object.assign({}, st, v), true, a)));
+  }
   // (the texture units warmColorPlot puts back: the LUT's 0, the Cauchy nodes' 4, the palette's 14 and those between)
   const PLOT_WARM_UNITS = 16;
-  // st's colour plot drawn once in each of PLOT_WARM's states into one pixel of the frame (the scissor), every channel
+  // st's colour plot drawn once in each of plotWarm's states into one pixel of the frame (the scissor), every channel
   // written and blending on, as a glide's frame draws it, so that the pipelines are built now, at a quiet moment, not in
   // the first frame that draws them; the next begin() clears the pixel. The program, the vertex array, the blending, the
   // write mask, the scissor and the textures bound are put back, and the blend function is the frames' own (ONE,
@@ -1340,7 +1362,7 @@
       // (the frame's first pixel, whatever scissor is set: one set elsewhere would leave no pixel to draw)
       gl.disable(gl.SCISSOR_TEST);
       scissored([[0, 0, 1, 1]], () => {
-        for (const v of PLOT_WARM) drew = drawColorPlot(Object.assign({}, st, v, { standIn: null })) && drew;
+        for (const v of plotWarm()) drew = drawColorPlot(Object.assign({}, st, v, { standIn: null })) && drew;
       });
     } finally {
       setScissor(box[0], box[1], box[2], box[3]);

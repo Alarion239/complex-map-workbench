@@ -1056,7 +1056,7 @@ ${clip ? glsl`  // the polygon: (grid x, grid y in 16ths of a cell, height), nor
   emitV(Q[vi], Nn[vi], vi < 3 ? Wv[vi] : vec2(0.0), boxE, k, c, s0, L, combo);
 ` : ''}}
 `;
-  const LAND_COMMON = glsl`
+  const LAND_COMMON = NO_FIN + glsl`
 uniform int uMaterial; uniform vec3 uPlaster; uniform vec3 uModLine; uniform vec3 uArgLine; uniform vec3 uFogCol; uniform float uSea;
 uniform vec3 uEye; uniform float uFogNear; uniform float uFogFar;
 // (the steps view's Inside regions, uMaskOn 1: the points of the surface's plane in its carried region set, the
@@ -1078,7 +1078,7 @@ float noValueAt(vec2 z) {
 }
 vec3 albedo(vec2 w) {
   if (uMaterial == 2) return uPlaster;
-  if (uMaterial == 1) return dcolor(w);
+  if (uMaterial == 1 || noFin(w)) return dcolor(w);
   float th = wang(w);
   float r = wabs(w);
   float t = hueW(w, r);
