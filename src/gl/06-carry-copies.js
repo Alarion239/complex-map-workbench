@@ -74,6 +74,76 @@
       far: cp.seam ? farPatches.map(seamFar).filter(Boolean) : farPatches.map((p, k) => patch(p, CARRY_POLES + k)),
     };
   }
+  // the carried relief's sides drawn by cover at opacity 1 (uClipCov 1, alpha to coverage, and carryOpaqueA's pass after
+  // it): false, the off switch, keeps or drops a fragment at the box's sides (uClipCov 0) and draws no alpha pass
+  const CARRY_OPAQUE_A = true;
+  // carryMark: 0x80 while the carried relief at opacity 1 is drawn by alpha to coverage (drawLandscape), else 0. Every
+  // opaque carried draw then writes that stencil bit in the samples it covers (with alpha to coverage, those its
+  // fragment's cover keeps), the patches' and far rings' tests read the bits below it (0x7f), and their clears keep it,
+  // so that carryOpaqueA can set the alpha of exactly those samples to 1 after the last of them
+  let carryMark = 0;
+  // whether the canvas has a stencil (its context's attributes, read once a context): carryMark needs one
+  let stencilGl = null, stencilOn = false;
+  function canvasStencil() {
+    if (stencilGl !== gl) { stencilGl = gl; stencilOn = !!(gl.getContextAttributes() || {}).stencil; }
+    return stencilOn;
+  }
+  // whether the carried relief at opacity 1 draws its sides by cover: CARRY_OPAQUE_A on a canvas with a stencil
+  const carryCover = () => CARRY_OPAQUE_A && canvasStencil();
+  // cells drawn without patches: the mark alone, every fragment passing
+  function markCells(cells) {
+    if (!carryMark) { cells(); return; }
+    gl.enable(gl.STENCIL_TEST); gl.stencilMask(carryMark); gl.stencilFunc(gl.ALWAYS, carryMark, 0xff); gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE);
+    cells();
+    gl.disable(gl.STENCIL_TEST);
+  }
+  // px either side of carryOpaqueA's rect past the box's projection: a fragment within half a pixel past a side keeps
+  // its cover, and a pixel's samples lie within it
+  const OPAQUE_A_PAD = 2;
+  // the window rect [x, y, w, h] (device px, the pane's viewport, inside the scissor where it is on) over the projection
+  // by MVP M of the box the carried draws are clipped at (carryDepth: |x| <= aspect[0], |y| <= aspect[1]) between the
+  // heights -1.25 H and 1.25 H (the carried heights' bound, HEIGHT's clamp with uHClip 0), grown by OPAQUE_A_PAD; every
+  // sample a carried draw marks lies in it. null: a corner at or behind the eye, the whole frame
+  function opaqueRect(M, aspect, H) {
+    let u0 = Infinity, v0 = Infinity, u1 = -Infinity, v1 = -Infinity;
+    for (let k = 0; k < 8; k++) {
+      const x = k & 1 ? aspect[0] : -aspect[0], y = k & 2 ? aspect[1] : -aspect[1], z = (k & 4 ? 1.25 : -1.25) * H;
+      const w = M[3] * x + M[7] * y + M[11] * z + M[15];
+      if (!(w > 1e-6)) return null;
+      const u = (M[0] * x + M[4] * y + M[8] * z + M[12]) / w, v = (M[1] * x + M[5] * y + M[9] * z + M[13]) / w;
+      u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v);
+    }
+    const at = (n, o, s) => Math.min(o + s, Math.max(o, o + (n + 1) * 0.5 * s));
+    let x0 = Math.floor(at(u0, vpX, fw)) - OPAQUE_A_PAD, y0 = Math.floor(at(v0, vpY, fh)) - OPAQUE_A_PAD;
+    let x1 = Math.ceil(at(u1, vpX, fw)) + OPAQUE_A_PAD, y1 = Math.ceil(at(v1, vpY, fh)) + OPAQUE_A_PAD;
+    const c = gl.isEnabled(gl.SCISSOR_TEST) ? scissorBox() : [vpX, vpY, fw, fh];
+    x0 = Math.max(x0, c[0]); y0 = Math.max(y0, c[1]); x1 = Math.min(x1, c[0] + c[2]); y1 = Math.min(y1, c[1] + c[3]);
+    return [x0, y0, Math.max(0, x1 - x0), Math.max(0, y1 - y0)];
+  }
+  // after the last opaque carried draw, before anything blended: alpha 1 in the samples carryMark's bit marks (program
+  // Q, landOpaqueA, a full-frame triangle in the viewport and scissor of opaqueRect(M, aspect, H), none when that rect is
+  // empty), where alpha to coverage wrote the fragment's cover as the alpha; the canvas is premultiplied, and a sample
+  // the surface covers is opaque. The pane's viewport and the scissor in place are restored. Answers the rect drawn,
+  // null for the whole frame
+  function carryOpaqueA(Q, M, aspect, H) {
+    let r = opaqueRect(M, aspect, H);
+    // TEST-HOOK (dropped from the published page by build.py)
+    // (api._lw.opaqueFull: the pass over the whole frame, unscissored, steps_land_clip_edge's reference for the rect)
+    if (api._lw && api._lw.opaqueFull) r = null;
+    // TEST-HOOK
+    if (r && (r[2] === 0 || r[3] === 0)) return r;
+    const cut = r && { on: gl.isEnabled(gl.SCISSOR_TEST), box: scissorBox().slice() };
+    if (r) { gl.viewport(r[0], r[1], r[2], r[3]); gl.enable(gl.SCISSOR_TEST); setScissor(r[0], r[1], r[2], r[3]); }
+    use(Q);
+    gl.enable(gl.STENCIL_TEST); gl.stencilMask(0); gl.stencilFunc(gl.EQUAL, carryMark, carryMark);
+    gl.disable(gl.BLEND); gl.depthFunc(gl.ALWAYS); gl.depthMask(false); colorMask(false, false, false, maskA);
+    gl.bindVertexArray(empty());
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.bindVertexArray(null);
+    colorMask(maskRGB, maskRGB, maskRGB, maskA); gl.depthFunc(gl.LEQUAL); gl.depthMask(true); gl.stencilMask(0xff); gl.disable(gl.STENCIL_TEST);
+    if (cut) { gl.viewport(vpX, vpY, fw, fh); setScissor(...cut.box); if (!cut.on) gl.disable(gl.SCISSOR_TEST); }
+    return r;
+  }
   // one carried surface with program P: its box's cells (cells, drawn by the function), then its patches ps (pole and
   // branch point patches) and fs (far patches), each drawn by drawPatch, at the polygon offset (f, u) behind them. The
   // stencil marks the pixels the box's cells and the pole patches drew (bit 0), so a branch point's patch (polar.hole,
@@ -87,13 +157,14 @@
   // front of the patch's points (its throat behind the funnel's front wall) it would leave those points out of every
   // layer, which the layers show through (#3045)
   function stencilPatches(marked, P, drawPatch, cells, ps, fs, f, u, far = null, layered = false) {
-    gl.enable(gl.STENCIL_TEST); gl.stencilMask(0xff); gl.clearStencil(0); gl.clear(gl.STENCIL_BUFFER_BIT);
-    gl.stencilFunc(gl.ALWAYS, 1, 0xff); gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE);
+    // (the clear keeps bit 7, carryMark's; every draw here writes it with its own bits)
+    gl.enable(gl.STENCIL_TEST); gl.stencilMask(0x7f); gl.clearStencil(0); gl.clear(gl.STENCIL_BUFFER_BIT);
+    gl.stencilMask(0x7f | carryMark); gl.stencilFunc(gl.ALWAYS, 1 | carryMark, 0xff); gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE);
     marked(P, cells);
     gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(f, u);
     for (const p of ps) if (!p.polar.hole) marked(P, () => drawPatch(p));
     // (bit 0 clear passes, or every fragment when layered; REPLACE writes the reference's bit 1 alone, through the mask)
-    gl.stencilMask(0x02); gl.stencilFunc(layered ? gl.ALWAYS : gl.EQUAL, 2, 0x01); gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE);
+    gl.stencilMask(0x02 | carryMark); gl.stencilFunc(layered ? gl.ALWAYS : gl.EQUAL, 2 | carryMark, 0x01); gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE);
     for (const p of ps) if (p.polar.hole) marked(P, () => drawPatch(p));
     if (far) far();
     else drawFarRings(P, null, fs, drawPatch, { noAlone: true });
@@ -104,7 +175,7 @@
   // (patched: stencilPatches) at full alpha and for the depth; under the colour pass's own stencil, which lets each pixel
   // blend once, in the same order, so a patch blends only where the copy's cells did not
   function copySurface(pass, patched, drawPatch, cells, h, f, u) {
-    if (pass !== 'colour') { if (h.pp.length || h.far.length) patched(cells, h.pp, h.far, f, u); else cells(); return; }
+    if (pass !== 'colour') { if (h.pp.length || h.far.length) patched(cells, h.pp, h.far, f, u); else markCells(cells); return; }
     cells();
     gl.polygonOffset(f, u);
     for (const p of h.pp) if (!p.polar.hole) drawPatch(p);
