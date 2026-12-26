@@ -58,13 +58,72 @@
   // no motion
   const svPlayG = (M, q) => (M && !M.span
     ? svGlideSteps(q.from, Math.min(q.end, Math.floor(q.from + SV_REST_U) + 1)) : null);
+  // the colour plot of map m in pane as the steps view draws it (GLR.drawColorPlot's st), with more's fields
+  const svPlotSt = (pane, m, more) => Object.assign({ map: m, view: pane.view, dpr: pane.dpr, style: S.dc, sectors: S.sectors || 12,
+    grid: dcGridStep(), plane: TH.planeRGB, ink: TH.inkRGB, dark: TH.dark, cauchy: null, alpha: 1, exact: true }, more);
+  // The colour plots of the planes a glide from the rest plane draws (the plane and the two next to it, those coloured),
+  // drawn once in the state a glide draws them in, which the plane at rest draws its own plot in only Everywhere
+  // (GLR.warmColorPlot: into one pixel of the GL canvas, which no pane shows until a frame copies it): a renderer that builds
+  // a pipeline at its first draw in a state builds it then, not in the glide's first frame, whose copy would wait for it
+  // (#3531). Made once GLR.gpuDone's fence has passed (svWarmPlotsSig; svWarmPlotsFlushing while it waits for it); once a
+  // chain, place, colour plane, look and pane. Two ways, and svReady counts neither:
+  // - with no press waiting, idle work in an idle moment as svWarmCarry's (svWarmPlots), once the page has read ready
+  //   (svWarmPlotsReady), never while the view moves or a program links (the links ready waits for go first);
+  // - a press waiting behind the gate when all else is ready draws it at once, and its glide starts once the fence has
+  //   passed (svGatePlots): the build waits under the gate's ring, not in the glide's first frame. The idle way waits while
+  //   a press waits (neither wait a try).
+  // Either way only a state not drawn yet is drawn (svWarmPlotsDraw), so where the frame at rest has drawn them all there is
+  // no draw and no fence, and a press goes when ready does
+  let svWarmPlotsSig = null, svWarmPlotsReady = false, svWarmPlotsFlushing = null;
+  const svWarmPlotsKey = () => JSON.stringify([chainSig[nSteps()], SV.g.x, svT(), S.dc, S.sectors, dcGridStep(), TH.dark,
+    paneL ? [paneL.pw, paneL.ph, paneL.dpr] : 0]);
+  // (still to make for the place shown)
+  const svWarmPlotsLeft = () => SV.surf === 'plane' && GLR.ok && !!GLR.warmColorPlot && svWarmPlotsSig !== svWarmPlotsKey();
+  function svWarmPlots(n, t0) {
+    if (!svWarmPlotsLeft() || n > SV_WARM_TRIES) return;
+    svWarmWhenIdle(svWarmPlots, n, t0, () => {
+      if (svMoving() || GLR.pendingLinks > 0) return false;
+      if (!svGateWaiting() && !svWarmPlotsReady) svWarmPlotsReady = svReady(null, true).ready;
+      if (svGateWaiting() || !svWarmPlotsReady) { setTimeout(() => svWarmPlots(n, t0), SV_WARM_RETRY_MS); return true; }
+      return svWarmPlotsDraw();
+    });
+  }
+  // the warm draw for the place shown, now, of the plots whose program has a state still to draw in as a glide draws it
+  // (GLR.colorPlotCold, the alpha not written under the regions' mask, svMaskOn; with PLOT_ONE_BLEND on, the frame at rest
+  // draws the plain plot in the glide's state, so none): made at once with none to draw, else when its fence passes ->
+  // true once drawn, or with nothing to draw; false while a plot's program links
+  function svWarmPlotsDraw() {
+    const key = svWarmPlotsKey(), P = svPlanes(), x = Math.round(SV.g.x);
+    if (svWarmPlotsFlushing === key) return true;
+    if (SV.surf !== 'plane' || !paneL || !paneL.view) return false;
+    const sts = [P[x - 1], P[x], P[x + 1]].filter((k) => k !== undefined && svColoured(k)).map((k) => svPlotSt(paneL, svColourMap(k)));
+    const cold = sts.map((st) => GLR.colorPlotCold(st, !svMaskOn()));
+    if (cold.includes(null)) return false;
+    const ks = sts.filter((st, i) => cold[i]);
+    if (ks.length) GLR.begin(paneL.pw, paneL.ph);
+    if (ks.length && !ks.map((st) => GLR.warmColorPlot(st)).every(Boolean)) return false;
+    // (kick: made in a task of its own, the fence's, where a press waiting on it starts at once, not at the gate's next poll)
+    const made = (kick) => {
+      if (svWarmPlotsFlushing === key) svWarmPlotsFlushing = null;
+      if (svWarmPlotsKey() === key) svWarmPlotsSig = key;
+      if (kick && SV.gate) { clearTimeout(SV.gate.timer); svGateTick(); }
+    };
+    svWarmPlotsFlushing = key;
+    if (ks.length && GLR.gpuDone) GLR.gpuDone().then(() => made(true), () => made(true)); else made(false);
+    return true;
+  }
+  // A press's wait for the colour plots' warm draw once all else is ready (svGated, svGateTick): drawn now if still to make
+  // -> true while its fence has not passed. A plot that does not draw (its program links) holds no glide: the glide's frame
+  // draws it as it can. None with the gate off (the test hook's svGateOff), nor under reduced motion, which draws no glide
+  // frame (a plane at a time)
+  const svGatePlots = () => !svGateOff && !svReduced() && svWarmPlotsLeft() && svWarmPlotsDraw() && svWarmPlotsLeft();
   // start() now, or once the chain is prepared; btn is the control the wait shows on, M the motion start() starts from
   // rest (its frames drawn ahead, svAheadPart), or none; was: the wait this one starts again (Retry), whose ring it keeps
   // (svWaitLook's fill and said, and the frames' start, aheadFrom); G: the steps of the glides start() starts (svReady's
   // G; a Play's first step), null for all
   function svGated(btn, start, M, was = null, G = null) {
     if (SV.gate) return;
-    if (!svGateNeeded(M, G)) { start(); return; }
+    if (!svGateNeeded(M, G) && !svGatePlots()) { start(); return; }
     SV.gate = { btn, start, M, G, t0: performance.now(), timer: 0, hung: false, shown: false, toast: null, keep: null };
     GLR.carryHold(true);
     if (was) Object.assign(SV.gate, { fill: was.fill, said: was.said, aheadFrom: was.aheadFrom });
@@ -257,7 +316,7 @@
     const g = SV.gate;
     if (!g) return;
     if (svPlanes().length < 2) { svGateEnd(); return; }
-    if (!svGateNeeded(g.M, g.G)) { svGateEnd(true); g.start(); return; }
+    if (!svGateNeeded(g.M, g.G) && !svGatePlots()) { svGateEnd(true); g.start(); return; }
     // (all else ready: the motion's frames are drawn ahead)
     const fill = !!(g.M && svAheadPart(g.M) && svReady(null, false, g.G).ready);
     if (fill) svAheadRun(g.M);

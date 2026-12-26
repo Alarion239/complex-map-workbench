@@ -4,7 +4,11 @@
 // kept walk, and a bending one whose image lies out of the shape's box beyond its five images' reach and the band's leaves
 // its pixel to the coarse draw's band. Scene: ∛z (cut 180) then sin, a disc on plane 2, Everywhere, srcView s 240, the
 // thread parked at x = 1 + u, each frame drawn with the lever (head) and without it (GLR.stSkipTest({ farOff: true }), the old
-// marking: base), on llvmpipe or a renderer whose name cannot be read (elsewhere the readings go in noCheck):
+// marking: base), every frame with the staged exclusion off and the members unreduced (stSkipTest's off and noReduce: the
+// walk the lever was made for; with every copy at once the exclusion leaves the far members out before they are walked,
+// #3954, and the lever has little left to mark): these rows judge the lever alone, and steps_glide_all_skip judges the
+// lever and the exclusion together, as the page ships them; on llvmpipe or a renderer whose name cannot be read (elsewhere
+// the readings go in noCheck):
 // - counts at U_COUNT, dpr 1 and 2: the kept walk's marked pixels (GLR.bandWalkMarked, the most over the frame's keeps) and
 //   the coarse draw's texels its band reaches (GLR.coarseReached) at most their measured values (BAR: deterministic), and
 //   without the lever more than twice those (the must-fail: the old marking);
@@ -102,7 +106,7 @@ const open = async (dpr, view = null) => {
 // (the frame at x = 1 + u, the lever off or on: its counts, and its pixels kept as tag)
 const frame = async (u, off, tag) => {
   const c0 = await ev('GLR.inverseCoarseDraws');
-  await ev(`(() => { GLR.stSkipTest({ farOff: ${off} }); GLR.coarseReached(true); __fmK = []; __cmwSteps({ x: 1 + ${u} }); __cmwSteps({ bare: false }); return 1; })()`);
+  await ev(`(() => { GLR.stSkipTest({ farOff: ${off}, off: true, noReduce: true }); GLR.coarseReached(true); __fmK = []; __cmwSteps({ x: 1 + ${u} }); __cmwSteps({ bare: false }); return 1; })()`);
   // (the frame at the new place drawn: the glide's record at u, a coarse draw and a kept walk made for it; then no
   // program pending, the frame not held, and no coarse draw or keep made over two animation frames)
   const at = `(() => { const g = __cmwSteps().glide; return !!g && Math.abs(g.u - ${u}) < 1e-9 && GLR.inverseCoarseDraws > ${c0} && __fmK.length > 0; })()`;
@@ -158,7 +162,7 @@ for (const dpr of [1, 2]) {
   const play = async (off) => {
     // (the page quiet first: no draw over two animation frames)
     await steady('__fmD');
-    await ev(`(() => { GLR.stSkipTest({ farOff: ${off} }); window.__fr = []; let last = performance.now(); const tick = () => { const n = performance.now(); __fr.push([n - last, __cmwSvX()]); last = n; if (window.__frOn) requestAnimationFrame(tick); }; window.__frOn = true; requestAnimationFrame(tick); __cmwSteps({ play: true }); return 1; })()`);
+    await ev(`(() => { GLR.stSkipTest({ farOff: ${off}, off: true, noReduce: true }); window.__fr = []; let last = performance.now(); const tick = () => { const n = performance.now(); __fr.push([n - last, __cmwSvX()]); last = n; if (window.__frOn) requestAnimationFrame(tick); }; window.__frOn = true; requestAnimationFrame(tick); __cmwSteps({ play: true }); return 1; })()`);
     // (the Play started and its first frame past plane 1 drawn, the frame after it recorded: then the Play stopped)
     await settled({ max: 180000, panes: false, until: '__fr.findIndex((e) => e[1] > 1) >= 0 && __fr.findIndex((e) => e[1] > 1) < __fr.length - 1' });
     await ev('__cmwSteps({ play: false }), 1');
