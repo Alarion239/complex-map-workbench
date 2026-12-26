@@ -1,11 +1,11 @@
 'use strict';
 // The colour plot's blend states (#4027, src/gl/05-frames-2d-draws.js, no GPU): the plain plot and the no-value colour
 // are drawn in one blend state, ONE, ONE_MINUS_SRC_ALPHA with blending on, so that a renderer that builds a pipeline per
-// state (ANGLE's Vulkan and Metal back ends, llvmpipe) builds one for both, and the warm draw (PLOT_WARM) draws one.
+// state (ANGLE's Vulkan and Metal back ends, llvmpipe) builds one for both, and the warm draw (plotWarm) draws one.
 //   (a) colorPass, run on a GL stub that records the blend state of each draw: the plain plot's state is the no-value
 //       colour's; it leaves the frames' state (blending on, ONE, ONE_MINUS_SRC_ALPHA) as it found it, also after a
 //       faded plot; with the alpha not written (Inside regions' mask) the plain plot is drawn with blending off;
-//   (b) PLOT_WARM has one entry, and its entries and the no-value colour draw one state;
+//   (b) plotWarm has one entry, and its entries and the no-value colour draw one state;
 //   (c) that state is exact for the plain plot because every program drawColorPlot draws it with (color, cauchy,
 //       cauchyF, colorStandIn) writes alpha 1.0 outside the no-value branch: source + destination x (1 - 1) = source.
 // Run: node test/t_color_blend_state.js
@@ -30,14 +30,15 @@ function stub() {
   });
   return s;
 }
-// colorPass and PLOT_WARM as the source has them, in a closure with the stub and a write mask whose alpha is maskA
-const plotWarm = /\n {2}const PLOT_WARM = ([^;\n]+);/.exec(text);
-check('PLOT_WARM is found in the GPU layer', !!plotWarm);
+// colorPass and plotWarm as the source has them, in a closure with the stub, a write mask whose alpha is maskA and the
+// switch as the source sets it (plotOneBlend, PLOT_ONE_BLEND's)
+const plotWarm = /\n {2}const plotWarm = ([^;\n]+);/.exec(text);
+check('plotWarm is found in the GPU layer', !!plotWarm);
 const oneBlend = /\n {2}const PLOT_ONE_BLEND = (true|false);/.exec(text);
 check('PLOT_ONE_BLEND is found in the GPU layer', !!oneBlend);
 const ONE_BLEND = !oneBlend || oneBlend[1] === 'true';
-const make = new Function('gl', 'maskA', 'const PLOT_ONE_BLEND = ' + ONE_BLEND + ', u4f = () => {}, dcUniforms = () => {}, empty = () => null, vpX = 0, vpY = 0, fw = 8, fh = 8;\n'
-  + fnText(text, 'colorPass') + `\nreturn { colorPass, PLOT_WARM: ${plotWarm ? plotWarm[1] : 'null'} };`);
+const make = new Function('gl', 'maskA', 'const PLOT_ONE_BLEND = ' + ONE_BLEND + ', plotOneBlend = PLOT_ONE_BLEND, plotSeen = () => {}, u4f = () => {}, dcUniforms = () => {}, empty = () => null, vpX = 0, vpY = 0, fw = 8, fh = 8;\n'
+  + fnText(text, 'colorPass') + `\nreturn { colorPass, plotWarm: ${plotWarm ? `(${plotWarm[1]})()` : 'null'} };`);
 const drawn = (sts, maskA = true) => {
   const s = stub(), G = make(s.gl, maskA);
   for (const st of sts) G.colorPass(null, st, 1);
@@ -66,11 +67,11 @@ const ON = 'on ' + FRAMES.fn.join(','), FRAMES_AFTER = ON;
 // ---- (b) ----
 {
   const { G } = drawn([]);
-  const W = G.PLOT_WARM;
-  check(`PLOT_WARM has ${ONE_BLEND ? 'one entry' : 'two entries'}`, Array.isArray(W) && W.length === (ONE_BLEND ? 1 : 2), W);
+  const W = G.plotWarm;
+  check(`plotWarm has ${ONE_BLEND ? 'one entry' : 'two entries'}`, Array.isArray(W) && W.length === (ONE_BLEND ? 1 : 2), W);
   const all = drawn([...(W || []), { noValue: true }]).draws;
-  if (ONE_BLEND) check('PLOT_WARM\'s entries and the no-value colour draw one blend state', new Set(all).size === 1, all);
-  else check('PLOT_WARM\'s entries and the no-value colour draw the plain plot\'s state and the no-value colour\'s', new Set(all).size === 2, all);
+  if (ONE_BLEND) check('plotWarm\'s entries and the no-value colour draw one blend state', new Set(all).size === 1, all);
+  else check('plotWarm\'s entries and the no-value colour draw the plain plot\'s state and the no-value colour\'s', new Set(all).size === 2, all);
 }
 // ---- (c) ----
 {
