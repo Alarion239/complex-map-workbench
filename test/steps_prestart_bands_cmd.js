@@ -7,7 +7,9 @@
 // ready and at rest (the press).
 // gate (the exact shard): pull (tools/glide_perf.js's: shapes on planes 1-3 of z² → +1 → exp, Everywhere) and cbexp
 // (∛z then exp, a disc of plane 2, Inside regions), the layer jobs held from the load (the hook's holdLayer):
-// - the press's glide links no inverse program (GLR.profile()'s records that start after the press: none);
+// - the press's glide links no inverse program (GLR.profile()'s records that start after the press: none). This is what
+//   ready's wait for the bands' links buys: about 1.2 s later ready on pull (lavapipe, rvC's trade on #4156), against
+//   a link made inside the first glide without it;
 // - at the press, layer jobs are still queued: ready waits for their programs, not for their draws;
 // - each band's draw state first drawn in the press's glide (its stack through svStagedLayer) takes less than a frame,
 //   FIRST_WAIT_MS, at its first draw (the warm draw is then the layer job's idle work, rvC's ruling on #3751), each one's
