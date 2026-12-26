@@ -27,7 +27,8 @@
 //   16 CSS pixels below yb.
 // - Plain's hard columns: at most HARD_MAX of the columns, as Tiles' (llvmpipe at dpr 1 and 2 only; now 21 of 205 and
 //   81 of 410, and Tiles 1 and 35: a deterministic frame, 6 runs, no spread). With the cover's four points at the
-//   pixel's own sample spacing (RIM_O halved, 03-glsl-3d-rim.js) Plain reads 84 at dpr 1 and 123 at dpr 2 (a build that draws the finite wall one grey reads 82 at dpr 1 in Tiles and in
+//   pixel's own sample spacing (RIM_O halved, 03-glsl-3d-rim.js) Plain reads 84 at dpr 1 and 123 at dpr 2 (a build
+//   that draws the finite wall one grey reads 82 at dpr 1 in Tiles and in
 //   Plain alike): red at both ratios. With the cover off (rimTri answering 0 for every triangle, so no pixel takes the
 //   four-point mix) Plain reads 174 at dpr 1 and 205 at dpr 2.
 // Reported, in info: the wall's
@@ -101,6 +102,7 @@ for (const [name, plain] of [['tiles', false], ['plain', true]]) {
     ok(`the overflow region under the rim (Plain, dpr ${r.dpr}): no wall-coloured speck`, r.speck === 0, r);
     if (!judged) { noCheck.push(`${name} hard columns: not judged (${renderer || 'renderer unknown'}, dpr ${r.dpr})`); continue; }
   }
+  // standards-ok: Plain's and Tiles' hard-column rows are this one ok() over both scenes, each judged where it was
   ok(`the rim against the overflow region (${plain ? 'Plain' : 'Tiles'}, dpr ${r.dpr}): at most ${HARD_MAX * 100} % of its columns step from the wall's colour to the overflow colour with no mixed pixel`, r.hard <= HARD_MAX * r.cols, r);
 }
 return { pass: fails.length === 0, fails, noCheck, info };
