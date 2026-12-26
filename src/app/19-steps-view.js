@@ -3425,8 +3425,10 @@
   // G: the steps of the glides the wait is for (svGlideSteps; a Play's first step), null for all: with G, the
   // inverse part counts those glides and the planes they land on alone (svInvList's G). Programs counted that no job
   // left asks for (the jobs were dropped when what svInvKey names changed, a program was evicted after its job, a job
-  // ran before its paths were ready, or every job left is one a press behind the gate puts off) are queued again,
-  // unless peek (a read that starts no work: the test hook's)
+  // ran before its paths were ready, or every job left is one that waits for ready, the scope not shown's (svLateOk), or one
+  // a press behind the gate puts off) are queued again, unless peek (a read that starts no work: the test hook's); a warming
+  // series-reversion table whose jobs are done is taken into use first (glideRevWarmed: the jobs left plan with it, and so
+  // does the part once it is in use), and the part is read again at the next frame
   // (test hooks: svJobsHold names what counts as unfinished: true, the three idle jobs, or a list of this gauge's part names, as __cmwSteps's
   // holdJobs says; the warm draw also while svWarmHold is set; the Play gate's message names the first part not done, svGateMissing)
   let svJobsHold = null, svWarmHold = false;
@@ -3455,11 +3457,11 @@
       let inv = { done: 0, total: 0 };
       try { inv = GLR.inverseWarmup ? svInvCount(G, M, peek) : inv; } catch (e) { svInvStates = []; }
       parts.inverse = inv;
-      if (!peek && !(parts.programs.failed > 0) && inv.done + (inv.half || 0) < inv.total && !svInvFlushing && (svInvJobs.every(svInvPutOff) || svInvWarmKey !== svInvKey())) svPrestartInv();
+      if (!peek && !(parts.programs.failed > 0) && inv.done + (inv.half || 0) < inv.total && !svInvFlushing && (svInvJobs.every((j) => j.scope || svInvPutOff(j)) || svInvWarmKey !== svInvKey()) && !glideRevWarmed()) svPrestartInv();
       done += inv.done;
       total += inv.total;
     }
-    return { done, total, parts, ready: total > 0 && done === total, rest, failed: parts.programs.failed > 0 };
+    return { done, total, parts, ready: svReadyMark(total > 0 && done === total, G), rest, failed: parts.programs.failed > 0 };
   }
   // The glide's carried colour drawn once on a speck (SV_WARM's mesh, at x = 1/2 of the first step) into the GL canvas,
   // which no pane shows until a frame copies it: a renderer that makes a program's machine code at its first draw
@@ -3484,7 +3486,7 @@
   // lands), else again(n + 1, t0). A wait for input or a fade calls again(n, t0) after at least SV_WARM_POLL_MS
   function svWarmWhenIdle(again, n, t0, step) {
     const sig = chainSig[nSteps()];
-    const wait = () => Math.max(t0, lastInputT) + SV_WARM_IDLE_MS - performance.now();
+    const wait = () => svIdleWait(t0);
     const waitMore = () => { setTimeout(() => { if (chainSig[nSteps()] === sig) again(n, t0); }, Math.max(wait(), SV_WARM_POLL_MS)); };
     if (wait() > 0 || interacting() || svHandFading()) { waitMore(); return; }
     svIdle(() => {
