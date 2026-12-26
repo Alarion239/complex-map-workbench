@@ -21,7 +21,8 @@
   // - svPatMove is the median of the points' changes, 0 where it is a quarter cell or less (the weight is 1 there).
   // So a frame drawn live, one drawn ahead and an export's frame (its steps the video's own, svPatSteps) at the same place
   // and pace weigh the pattern alike. Held, parked and rest frames, a scrub's, a frame the inverse pass does not draw, the
-  // Phase and Cauchy styles and a frame whose points give no change read 0: the exact picture.
+  // Phase and Cauchy styles, a frame whose plan has a Newton op (NEWT) and a frame whose points give no change read 0:
+  // the exact picture.
   const SV_PAT_PTS = [[0.5, 0.5], [0.25, 0.25], [0.75, 0.25], [0.25, 0.75], [0.75, 0.75]], SV_PAT_WIN = 8, SV_PAT_RAMP = 6, SV_PAT_SLOPE = 0.25 / SV_PAT_RAMP;
   // (svPatMove: the frame drawn now's, svCarryStyle's move and the plots' under it; svPatSteps: an export's steps, [from,
   // to] places, while it draws a frame off-screen, svGlideArt)
@@ -70,14 +71,20 @@
   // plane the motion passes reads the points of the glide's frame just past it, the way the motion goes
   function svPatAt(pane, bt, hold) {
     svPatMove = 0;
+    // (a throw leaves the frame exact, and the frame drawn: the error is logged)
+    try { svPatMove = svPatMoveAt(pane, bt, hold); } catch (e) { console.error('steps view pattern fade', e); }
+  }
+  // the motion svPatAt sets: 0 for no fade
+  function svPatMoveAt(pane, bt, hold) {
     const steps = svPatStepsNow(hold), x = SV.g.x;
-    if (svPatOff || !steps.some(([p, q]) => p !== q) || svPatCells(C(1, 0), C(0, 0)) === null) return;
+    if (svPatOff || !steps.some(([p, q]) => p !== q) || svPatCells(C(1, 0), C(0, 0)) === null) return 0;
     const rest = bt.u <= SV_REST_U || bt.b === bt.a, g = rest ? svBetween(x + Math.sign(steps[steps.length - 1][1] - steps[0][0]) * 4 * SV_REST_U) : bt;
-    if (g.u <= SV_REST_U || g.b === g.a || isDeriv(g.b)) return;
+    if (g.u <= SV_REST_U || g.b === g.a || isDeriv(g.b)) return 0;
     // (the inverse paths the frame draws by, svHomPaths: kept for the frame, which its hold test read before it, so reading
     // them here changes nothing the frame draws; the first shape's, the whole plane's Everywhere)
     const hp = svHomPaths(g.b, g.u, svSpanPaths(g)).h, kp = hp && hp.paths[0];
-    if (!kp || !kp.plan || !kp.prep) return;
+    // (a plan with a NEWT op: its roots are seeded by the GPU's roots pass, which the CPU twin does not have)
+    if (!kp || !kp.plan || !kp.prep || kp.plan.ops.some((o) => o.kind === 'NEWT')) return 0;
     const Fs = steps.map(([p, q]) => [svBetween(p).F, svBetween(q).F]), G = stageF(svT()), v = pane.view, pw = pane.w / v.s, ph = pane.h / v.s, out = [];
     for (const [fx, fy] of SV_PAT_PTS) {
       const e = Inverse.enumerate(kp.plan, kp.prep, C(v.cx + (fx - 0.5) * pw, v.cy - (fy - 0.5) * ph), 1 / (v.s * pane.dpr), { K: 1, B: 3, leaves: false }).entries[0];
@@ -96,5 +103,5 @@
     const still = steps.map(([p, q], k) => (p === q ? Math.abs(k - SV_PAT_WIN) : Infinity));
     // (under a quarter cell the weight is 1 whatever the motion: 0 then, so a slow frame sets no uniform of its own)
     const m = out.length ? Math.min(out.sort((p, q) => p - q)[(out.length - 1) >> 1], 0.25 + Math.min(...still) * SV_PAT_SLOPE) : 0;
-    svPatMove = m > 0.25 ? m : 0;
+    return m > 0.25 ? m : 0;
   }
