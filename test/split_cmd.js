@@ -61,15 +61,9 @@ function diff(a, b, skip = []) {
   return n;
 }
 // the palette: type q, read the rows (group headers start with #)
-async function pal(q, fnOnly) {
-  await ev(`document.querySelector('.pop.palette') ? 1 : 0`) && await key('Escape');
-  const r = await clickSel(fnOnly ? '#svStrip .sv-add' : '#cmdBtn'); await settle(200);
-  if (typeof r === 'string') return null;
-  await ev(`(() => { const i = document.getElementById('palInput'); i.value = ${JSON.stringify(q)}; i.dispatchEvent(new Event('input')); return 1; })()`);
-  await settle(150);
-  return ev(`[...document.querySelectorAll('#palList .pal-group, #palList .pal-item')].slice(0, 8).map((e) => e.classList.contains('pal-group') ? '#' + e.textContent : e.querySelector('.pal-label').textContent)`);
-}
-const rowsOf = (list) => (list || []).filter((x) => x[0] !== '#');
+const PAL = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'palette_kit.js'), 'utf8'))({ ev, key, clickSel, settled, ok });
+const pal = (q, fnOnly) => PAL.search(q, { opener: fnOnly ? '#svStrip .sv-add' : '#cmdBtn', groups: true, limit: 8, wait: () => settle(200) });
+const rowsOf = PAL.rowsOf;
 const block = () => ev(`(() => { const b = document.querySelector('#propsPanel .split-offer'); if (!b) return null; const r = b.getBoundingClientRect(); const btn = b.querySelector('.so-btn'), sm = b.querySelector('summary'); const lh = (e) => { if (!e) return 0; const cs = getComputedStyle(e); const l = parseFloat(cs.lineHeight) || 16; return Math.round((e.getBoundingClientRect().height - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom)) / l); };
   return { hidden: b.hidden || !b.getClientRects().length, open: b.open, rows: b.querySelectorAll('.so-row').length, sum: sm ? sm.textContent : '', btn: btn ? btn.textContent : '', btnDisabled: btn ? btn.disabled : null, btnH: btn ? Math.round(btn.getBoundingClientRect().height) : 0, btnW: btn ? Math.round(btn.getBoundingClientRect().width) : 0, btnLines: lh(btn), sumLines: sm ? Math.round(sm.querySelector('span:not([hidden])') ? sm.getBoundingClientRect().height / 18 : 1) : 0, text: b.innerText, r: [r.left, r.top, r.width, r.height], overflow: (() => { const p = document.getElementById('propsPanel'); return p ? p.scrollWidth - p.clientWidth : 0; })() }; })()`);
 const clearOfPlanes = () => ev(`(() => { const b = document.querySelector('#propsPanel .split-offer'); if (!b) return null; const r = b.getBoundingClientRect(); return [...document.querySelectorAll('#paneL canvas')].filter((c) => c.getClientRects().length).every((c) => { const q = c.getBoundingClientRect(); return r.right <= q.left || r.left >= q.right || r.bottom <= q.top || r.top >= q.bottom; }); })()`);
@@ -100,8 +94,8 @@ for (const [q, n] of [['z+1/z', 2], ['\\sin(z^2+1)', 3]]) {
   await open('fsA', { steps: [] });
   const l = await pal(q);
   ok(`search ${q}: the formula first, Add as ${n} steps second`, rowsOf(l)[0] === 'Formula' && rowsOf(l)[1] === `Add as ${n} steps`, l);
-  if (q === '\\sin(z^2+1)') { await key('ArrowDown'); await settle(300); info.capRows = await ev(`document.querySelector('.pal-cap').textContent`); await shot('split-search-asSteps'); }
-  else await key('ArrowDown');
+  await PAL.highlight(l, `Add as ${n} steps`, { wait: () => settle(300) });
+  if (q === '\\sin(z^2+1)') { info.capRows = await ev(`document.querySelector('.pal-cap').textContent`); await shot('split-search-asSteps'); }
   await key('Enter'); await settle(700);
   const s = await steps();
   ok(`search ${q}: Add as ${n} steps inserts ${n} steps`, s.length === n && !s.some((x) => x.type === 'custom'), s.map((x) => x.type));

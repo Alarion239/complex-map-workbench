@@ -79,9 +79,9 @@ const SUITES = {
   'steps_exact_margins_cmd.js': { runs: [{ label: 'dpr1' }, { label: 'dpr2', env: { CMW_DPR: '2' } }] },
   // (the Landscape's rim against the overflow region at the device pixel ratio 1 and at 2, the kit's CMW_DPR: the staircase
   // is read in device pixels, and its row holds at both, #3913)
-  // logLine: the rim's readings at each dpr (cols of the window's columns, hard rim columns, Plain's white specks, the MSAA silhouette's hard columns, hardWall)
+  // logLine: the rim's readings at each dpr (cols of the window's columns, hard rim columns, white specks, wall-coloured specks under the rim, the region's colour, the MSAA silhouette's hard columns, hardWall)
   'steps_land_rim_cmd.js': { runs: [{ label: 'dpr1' }, { label: 'dpr2', env: { CMW_DPR: '2' } }],
-    logLine: (o) => 'LAND-RIM ' + JSON.stringify(['tiles', 'plain'].map((k) => { const r = o.info[k] || {}; return { scene: k, dpr: r.dpr, of: r.of, cols: r.cols, hard: r.hard, white: r.white, sil: r.sil, hardWall: r.hardWall }; })) },
+    logLine: (o) => 'LAND-RIM ' + JSON.stringify(['tiles', 'plain'].map((k) => { const r = o.info[k] || {}; return { scene: k, dpr: r.dpr, of: r.of, cols: r.cols, hard: r.hard, white: r.white, speck: r.speck, ov: r.ov, sil: r.sil, hardWall: r.hardWall }; })) },
   // (the far leaves' early return at the device pixel ratio 1 and at 2, the kit's CMW_DPR: a 2 x 2 quad of device pixels
   // straddles the far leaves' border at each)
   'steps_far_early_cmd.js': { runs: [{ label: 'dpr1' }, { label: 'dpr2', env: { CMW_DPR: '2' } }] },
