@@ -654,7 +654,7 @@
         // (and the layer of later planes' regions that its rest frame draws by the inverse pass, svRestPullLayer's)
         if (!job.scope && svRestLayerWants(job.b) && svRestLayerJob(job.b) === 'pending') { setTimeout(again, SV_INV_WARM_AGAIN_MS); return; }
         done();
-        if (!svDrawHeld() && glideRevWarmJob(() => svRestWarmDraw(job.b, r, { open: false, offView: !!job.scope }, !!job.scope)) && GLR.gpuDone) { svUpWarm(); svInvFlushing = true; GLR.gpuDone().then(() => { svInvFlushing = false; again(); }); return; }
+        if (!svDrawHeld() && glideRevWarmJob(() => svRestWarmDraw(job.b, r, { open: false, offView: !!job.scope }, !!job.scope)) && GLR.gpuDone) { if (!job.scope) svUpWarm(); svInvFlushing = true; GLR.gpuDone().then(() => { svInvFlushing = false; again(); }); return; }
         again();
         return;
       }
@@ -700,7 +700,7 @@
             if (drawn && !SV.bare && !job.scope && !svWarmOutlinesOff) { try { svOutlines(pane, svBetween(svPlanes().indexOf(job.b) - 1 + job.u).map, warmFrame, false); } catch (e) { /* the glide frame draws them */ } }
             // (and the half-resolution upsample, GLR.warmUpsample: linked and drawn once, one pixel at alpha 0, so a glide's
             // first half-resolution frame neither links it nor builds its pipeline; once a page, here, before the press can come: svUpWarm)
-            if (drawn && GLR.gpuDone) { svUpWarm(); svInvFlushing = true; GLR.gpuDone().then(() => { svInvFlushing = false; again(); }); return; }
+            if (drawn && GLR.gpuDone) { if (!job.scope) svUpWarm(); svInvFlushing = true; GLR.gpuDone().then(() => { svInvFlushing = false; again(); }); return; }
           }
         }
       }
