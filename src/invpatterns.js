@@ -358,7 +358,8 @@ const InvPatterns = (() => {
   // frontTake(st, c, tie, before): candidate c = {D, z, lam} into st, the front of a stream of candidates by
   // Inverse.order's rule (a glide frame's start key, #3267, Inverse.enumerate's): st.m, the smallest key so far, st.c,
   // the one in front of the others within the tie band of it, and st.r, the runner-up, the one next in that order (tie
-  // and before: Inverse's dTie and tieBefore, larger Im z, then Re z). The inverse pass's IX_FADE_LEAF keeps the same two
+  // and before: Inverse's dTie and tieBefore, larger Im z, then Re z). The inverse pass's IX_FADE_LEAF keeps the
+  // same two
   function frontTake(st, c, tie, before) {
     const r = st.r;
     const front = c.D < st.m ? !(st.c && tie(c.D, st.c.D) && before(st.c, c)) : tie(st.m, c.D) && before(c, st.c);

@@ -17,9 +17,9 @@
 //    the frame parked there is the last moving frame, its share kept;
 //  - the arrow back from plane 3: its arrival on plane 2 (the last moving frame against the frame at rest, pixels more
 //    than 24 levels apart) changes no more of the pane than today's (ARRIVE_MAX); that the pixels it newly changes are
-//    anti-aliasing steps (each within the 3x3 colour range of its own neighbourhood at rest) is info, not a row (rest.edge,
-//    rest.out: the share and the count of the arrival's pixels outside that range): which pixels are newly changed is known
-//    only against base's frame, which no build here draws (#3936, rvC's 8066290792).
+//    anti-aliasing steps (each within the 3x3 colour range of its own neighbourhood at rest) is info, not a row
+//    (rest.edge, rest.out: the share and the count of the arrival's pixels outside that range): which pixels are newly
+//    changed is known only against base's frame, which no build here draws (#3936, rvC's 8066290792).
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const fails = [], info = {};
@@ -28,16 +28,19 @@ const SHARE_STEP = 0.12, SHARE_END = 0.25;
 // (flashes, total and worst frame: the readings of #3267's dissolve at 667d5d2f2 on llvmpipe, Vulkan 1.4.318, the same
 // in three runs on the fixed clock, the ratchets rvC's 7899883212 sets; the arrow's at ×¼ split as rvC's 7888728850
 // rules: 58 below u 0.25, 254 from there, 312 in all, worst 66)
-// (play 22.5's 36th flash, raised from 35 by the blended start front, #3936: frame 5's one-frame pop at (419, 316), u 0.1111, share 0.583, is present
-// at base, where frame 4 held a hard edge (164/143/61) and the detector's "neighbours agree" condition failed; the blend draws 172/145/84, so frames
-// 4 and 6 agree within 6 and the pop is counted. The worst frame stays 3. The total returns to 35 when #4135 is fixed.)
+// (play 22.5's 36 flashes, #3936: frame 5's one-frame pop at (419, 316), u 0.1111, share 0.583, is counted. The pop is
+// drawn at base 2d2868914 too (35 there), where frame 4 holds a hard edge (164/143/61) and the detector's "neighbours
+// agree" condition fails; the blended start front draws 172/145/84 there, so frames 4 and 6 agree within 6 and the pop
+// is a flash. The worst frame is 3. Without the pop, #4135, the total is 35.)
 const FLASH = { 'play 90': [282, 41], 'play 22.5': [36, 3], 'arrow 90': [2063, 307], 'arrow 22.5': [312, 66] };
 const FLASH_X025_IN = 58, FLASH_X025_OUT = 254;
-// pixels: the arrival on plane 2 by the arrow back, raised from 22470 (base 2d2868914 on llvmpipe) to 22539 (+69, 0.3 %) by the start front's switch
-// edges, now anti-aliased (#3936): the head's last moving frame (share 0.984) differs from base's in 768 pixels, all inside base's 3x3 colour range
-// (mixed edge values; 618 of them on a hard edge at base); against the rest frame +101 newly differ and -32 no longer do. `edge` in the row's info
-// is the share of the arrival's pixels (0.0114 now) within their own 3x3 rest-frame range and `out` the count beyond it: recorded, not a row, because which
-// pixels are newly changed is known only against base's frame, and the arrival's other pixels change by whole regions, not by an edge step.
+// pixels: the arrival on plane 2 by the arrow back, 22539 on llvmpipe (base 2d2868914: 22470, 69 or 0.3 % fewer), from
+// the start front's switch edges, anti-aliased (#3936): the last moving frame (share 0.984) differs from base's in 768
+// pixels, all inside base's 3x3 colour range (mixed edge values; 618 of them on a hard edge at base); against the rest
+// frame 101 pixels newly differ and 32 no longer do. `edge` in the row's info is the share of the arrival's pixels
+// (0.0114) within their own 3x3 rest-frame range and `out` the count beyond it: recorded, not a row, because which
+// pixels are newly changed is known only against base's frame, and the arrival's other pixels change by whole regions,
+// not by an edge step.
 const ARRIVE_MAX = 22539;
 const PARK_X = 2.5;
 const HALT_U = 0.02;               // (the arrow's u at tau 0.17, its share about 0.2: the ease reaches tau 0.25 at u 0.0625)

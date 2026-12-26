@@ -7,16 +7,24 @@
   //  - IX_FADE_SKIP(i) (ixKeyExp and the stops' lower bounds): such a point is left out, as the start key's D is at least D;
   //  - IX_FADE_LEAF(DS, tz, z, zf, dX, dY, cv) (invLeaf): a covering candidate's start key DS into the start front, as
   //    ixTieOrder orders the buffer (Inverse.order; InvPatterns.frontTake): ixSDm the smallest start key, ixSD and its tie
-  //    point ixST the candidate in front within its tie band (ixKeyTie, ixTieWins), and its point, finiteness, footprints
-  //    for its colour and coverage ixSC; ixR* the same of the runner-up, the candidate next in that order;
+  //    point ixST the candidate in front within its tie band (ixKeyTie, ixTieWins), and its point, finiteness,
+  //    footprints for its colour and coverage ixSC; ixR* the same of the runner-up, the candidate next in that order;
   //  - IX_FADE_DK(dk) (ixDK, ixDKTail): no early stop before the smallest start key;
   //  - IX_FADE_INIT and IX_FADE_MIX (main): the start front reset, and the composite C mixed by uFadeS with the start
   //    colour: the front's colour over the runner-up's at the front's weight (InvPatterns.frontWeight), each packed as
   //    an entry's by one ixCarryColKept call. That weight is the front's coverage over U times its key share: the pair
   //    ordered by ixTieWins, d the first's start key less the second's, the first takes clamp(0.5 - d / fwidth(d)), so
   //    where the two keys cross the front's switch from one preimage to the other is blended over about a pixel; where
-  //    fwidth(d) is within the tie band (keys equal over the quad) the front takes all. With no runner-up the front's
-  //    colour is the start colour. fwidth is taken for every pixel of a frame with fading poles (uniform control flow)
+  //    fwidth(d) is within the tie band (keys equal over the quad) the front takes all. So does it where the pair jumps
+  //    (InvPatterns.frontJump): a tie point whose fwidth (|x| + |y|) is over IX_FRONT_JUMP of its footprints
+  //    (|dX| + |dY|, its move per pixel step) is another preimage across the quad: the runner-up changed there and
+  //    with it the pair's order, so d changes sign by a jump, not a crossing: blended, a far colour would leak in at
+  //    the quad's corner. With no runner-up the front's colour is the start colour. fwidth is taken for every
+  //    pixel of a frame with fading poles, so its control flow is uniform except past the per-pixel exits before it
+  //    (IX_REPT's ixRepKeep discard, its continue mark and its no-value hatch, main in 02-glsl-inverse.js): there a
+  //    quad neighbour has left and fwidth reads an undefined value. That costs no colour outside the pixel's own two:
+  //    a NaN fails the jump test and the band test, so the front takes all, and any other value moves a_ only within
+  //    [0, 1] (clamp), a mix of the front's colour and the runner-up's
   const INV_FADE = `#ifdef IX_CARRY
 uniform int uSingF; uniform float uFadeS; const float IX_FRONT_JUMP = 4.0;
 float ixDSx; float ixSD; float ixSDm; vec2 ixST; vec2 ixSZ; bool ixSF; vec2 ixSdX; vec2 ixSdY; float ixSC;

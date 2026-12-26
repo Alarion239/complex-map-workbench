@@ -20,9 +20,9 @@
 //    drawn in the same order: one-pixel steps, neighbours more than max(STEP_T0, STRAY_T · share) levels apart (share:
 //    the start share the frame drew with) with the pixel beyond each side moving at most STEP_SIDE of that jump, off
 //    CUT_R rows about the axis row, counted where the no-fade frame has none within 1 px: at most STEP_MAX[k - 1] each
-//    for k up to STEP_GATED, the rest info. Those within STEP_DISC_R px of STEP_DISC are left out, and reported: the rim
-//    of the disc where the walk drops a NEWT op's members between neighbouring pixels (#4101), which no blend of the
-//    front can smooth;
+//    for k up to STEP_GATED, the rest info. Those within STEP_DISC_R px of STEP_DISC are left out, and reported: the
+//    rim of the disc where the walk drops a NEWT op's members between neighbouring pixels (#4101), which no blend of
+//    the front can smooth;
 //  - straightness (#3939; the consultant's 7890815781, row 6): the frame keyed without the fading poles at each u of
 //    STRAIGHT_U, at s 90 and 22.5, down every STRAIGHT_DX-th column: each sheet boundary it draws (neighbouring rows
 //    more than STRAY_T levels apart) lies within 1.5 px of one of the CPU twin's (its front member's path changes,
@@ -49,7 +49,8 @@ const FIRST_MAX = 20202, EDGE_TODAY = [645, 651, 623, 722, 1626, 1262, 822, 576,
 // and 13, start share 3 % and under, the frame's steps are f4754564a's (10 and 1): no bar there sits halfway to it, so
 // those two are info)
 const STEP_T0 = 8, STEP_SIDE = 0.1, STEP_MAX = [6, 34, 12, 14, 110, 72, 12, 50, 32, 24, 10], STEP_GATED = 11;
-const STEP_DISC = [503, 311], STEP_DISC_R = 64;   // px: #4101's disc in #canvasL (848 × 620), its centre and its rim's reach at k 4-11
+// (px: #4101's disc in #canvasL (848 × 620), its centre and its rim's reach at k 4-11)
+const STEP_DISC = [503, 311], STEP_DISC_R = 64;
 const STRAIGHT_U = [0.002, 0.004, 0.007, 0.01, 0.012, 0.016, 0.02, 0.025, 0.03, 0.04], STRAIGHT_DX = 16, STRAIGHT_JUMP = 8;
 const WAIT = 120000;               // ms
 const CAYLEY = { type: 'mobius', params: { a: '1', b: '-i', c: '1', d: 'i' }, on: true };
@@ -132,8 +133,14 @@ const steps1 = (f, T) => {
   for (let y = 0; y < H; y++) {
     for (let x = 0; x < W; x++) {
       const i = ch * (y * W + x);
-      if (off(y) && x >= 1 && x + 2 < W) { const J = d(i, i + ch); if (J > T && d(i - ch, i) <= STEP_SIDE * J && d(i + ch, i + 2 * ch) <= STEP_SIDE * J) m[y * W + x] |= 1; }
-      if (off(y) && off(y + 1) && y >= 1 && y + 2 < H) { const J = d(i, i + ch * W); if (J > T && d(i - ch * W, i) <= STEP_SIDE * J && d(i + ch * W, i + 2 * ch * W) <= STEP_SIDE * J) m[y * W + x] |= 2; }
+      if (off(y) && x >= 1 && x + 2 < W) {
+        const J = d(i, i + ch);
+        if (J > T && d(i - ch, i) <= STEP_SIDE * J && d(i + ch, i + 2 * ch) <= STEP_SIDE * J) m[y * W + x] |= 1;
+      }
+      if (off(y) && off(y + 1) && y >= 1 && y + 2 < H) {
+        const J = d(i, i + ch * W);
+        if (J > T && d(i - ch * W, i) <= STEP_SIDE * J && d(i + ch * W, i + 2 * ch * W) <= STEP_SIDE * J) m[y * W + x] |= 2;
+      }
     }
   }
   return { m, W, H };

@@ -1,11 +1,13 @@
 // The start front's blend with its runner-up (#3936) at the first frames of a fading glide: no isolated dot on flat
 // colour. [Joukowski, Cayley, z⁵ − 2z + 1], colour from z, step 3's glide (w₂ -> w₃) at s 90 (×1), held at u k/54 for
-// each k of DOT_K (steps_key_fade_lens_cmd's scene), #canvasL read at the run's device pixel ratio (ci/browser_suites.js
-// runs it at dpr 1 and 2). A dot is the eyes reviewer's speck on flat colour (8080527055): a pixel more than DOT_T
-// levels (any channel) from each of its four neighbours, where those four agree within DOT_FLAT of each other. Those
-// within STEP_DISC_R CSS px of STEP_DISC (#4101's disc, steps_key_fade_lens_cmd's) are left out, and reported.
+// each k of DOT_K (steps_key_fade_lens_cmd's scene), #canvasL read at the run's device pixel ratio
+// (ci/browser_suites.js runs it at dpr 1 and 2). A dot is the eyes reviewer's speck on flat colour (8080527055): a
+// pixel more than DOT_T levels (any channel) from each of its four neighbours, where those four agree within DOT_FLAT
+// of each other. Those within STEP_DISC_R CSS px of STEP_DISC (#4101's disc, steps_key_fade_lens_cmd's) are left out,
+// and reported.
 //  - each frame of DOT_K: at most DOT_MAX dots off the disc;
-//  - control: each frame is held at its u and takes a start share.
+//  - control: each frame is held at its u and takes a start share (u within 1e-6 of k/54: the frame's x, 2 + k/54, is
+//    rounded to 6 decimals, 5e-7 at most).
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const fails = [], info = {};
