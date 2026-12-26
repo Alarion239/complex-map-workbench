@@ -688,8 +688,9 @@
             // their pass's scratch and pipeline otherwise; the scope shown's job draws them for the scope not shown)
             if (drawn && !SV.bare && !job.scope && !svWarmOutlinesOff) { try { svOutlines(pane, svBetween(svPlanes().indexOf(job.b) - 1 + job.u).map, warmFrame, false); } catch (e) { /* the glide frame draws them */ } }
             // (and the half-resolution upsample, GLR.warmUpsample: linked and drawn once, one pixel at alpha 0, so a glide's
-            // first half-resolution frame neither links it nor builds its pipeline; once a page, here, before the press can come)
-            if (drawn && !job.scope && GLR.warmUpsample) GLR.warmUpsample();
+            // first half-resolution frame neither links it nor builds its pipeline; once a page, here, before the press can come;
+            // not with __cmwSteps' invUpWarm: false, svWarmUpOff, which leaves out every warm of the upsample)
+            if (drawn && !job.scope && !svWarmUpOff && GLR.warmUpsample) GLR.warmUpsample();
             if (drawn && GLR.gpuDone) { svInvFlushing = true; GLR.gpuDone().then(() => { svInvFlushing = false; again(); }); return; }
           }
         }
@@ -1068,7 +1069,7 @@
   // restored context clears) and counted in svReady's arrive part. In an idle moment as svWarmCarry's, once at a time for
   // a chain (svWarmUpAsked: its chainSig; svWarmWhenIdle drops the tries of a chain no longer shown, so another asks again)
   let svWarmUpMade = false, svWarmUpAsked = null;
-  // (a test switch, __cmwSteps' invUpWarm: false leaves it out)
+  // (a test switch, __cmwSteps' invUpWarm: false leaves it out, and the glide job's GLR.warmUpsample with it)
   let svWarmUpOff = false;
   const svWarmUpDone = () => svWarmUpOff || svWarmUpMade || SV.surf !== 'plane' || nSteps() < 1 || !GLR.warmProg;
   const svWarmUpAsk = (t0) => {
