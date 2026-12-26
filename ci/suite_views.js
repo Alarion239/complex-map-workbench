@@ -388,6 +388,7 @@ const VIEWS = {
   'steps_bottcher_axis_cmd.js': steps(),
   'steps_parked_repeat_cmd.js': steps(),
   'steps_rept_outline_cmd.js': steps({ pin: true }),
+  'steps_rept_cuts_cmd.js': steps(),
   'steps_parked_repeat_catalog_cmd.js': steps(),
   'steps_parked_repeat_refusal_cmd.js': steps(),
   'steps_rept_rim_cmd.js': steps(),
