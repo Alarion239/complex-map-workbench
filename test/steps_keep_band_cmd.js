@@ -169,7 +169,7 @@ const judge = (vals, exact, extra) => {
 }
 
 // ---- Γ's two routes (#4038): cx_gamma takes the product S e^M (π e^-M / (sin(πz) S) on the left) only where |M.x| <=
-// 64 (and on the left |Im πz| <= 10 and πz mod 2π not under 1e-15), one exp of log Γ elsewhere. Each row is judged on
+// 64 (and on the left |Im πz| <= 10 and |π(z - n)| not under 1e-15), one exp of log Γ elsewhere. Each row is judged on
 // the shipped text and, as its control, fails on a mutant of it (__gpuEval's edit): ----
 {
   const MUT = {
@@ -190,8 +190,8 @@ const judge = (vals, exact, extra) => {
   const KEEP_FLOOR = Math.exp(-80.590478), BAND = 1e-33;
   // under CX_KEEP: every value finite and not 0, its argument within its bound and GTOL, and where |Γ| is under the
   // floor (ln |Γ| more than 0.5 below it) a stand-in: its modulus the floor's, within 1 %
-  const keepRow = (vals, lg, judged = () => true) => {
-    const r = judge(vals.filter((w, i) => judged(i)), lg.filter((l, i) => judged(i)), GTOL);
+  const keepRow = (vals, lg) => {
+    const r = judge(vals, lg, GTOL);
     r.classes = count(vals);
     const underFloor = (w, i) => lg[i][0] < Math.log(KEEP_FLOOR) - 0.5 && Math.abs(Math.hypot(w[0], w[1]) / KEEP_FLOOR - 1) > 0.01;
     r.offFloor = vals.filter((w, i) => cls(w) !== 'fin' || underFloor(w, i)).length;
@@ -207,18 +207,13 @@ const judge = (vals, exact, extra) => {
       far.push(n >= 37);
     }
     const lg = await lgam(pts);
-    // (the argument is judged on the axis, and off it where |z + n| >= 5e-5: closer, cx_pimod's w = πz mod 2π
-    // dominates it, #4067, the same with either route. Its reduction z.x - 2 floor(z.x / 2) is exact (r in [0, 2) holds
-    // z.x's bits, ulp 2^-18 up to n = 45), so n enters only by its parity: for odd n, r = 1 + d and w is off by
-    // δ <= |CX_PI - π| r + ulp(π) / 2 = 8.7e-8 + 1.2e-7 = 2.1e-7 (2.09e-7 at the row's points), for even n by under
-    // 1e-11. Near a zero of sin, arg sin(w) moves by δ Im z / (π |z + n|^2), which stays under GTOL at Im z = 1e-5 while
-    // |z + n| >= sqrt(δ 1e-5 / (π GTOL)) = 5.8e-5: the grid's d = 1e-5 (|z + n| 9.5e-6 to 1.1e-5, 1.9e-3 to 2.8e-3 rad)
-    // is out and d = 1e-4 (9.9e-5, 3.5e-5 rad) in, the same with 5e-5. ε n / |z + n| (z.x's own spacing) is no error
-    // here: CX's value is taken at the same float32 point)
-    const judged = (i) => pts[i][1] === 0 || Math.abs(pts[i][0] - Math.round(pts[i][0])) >= 5e-5;
+    // (every argument judged: cx_pimod's z.x - n is exact (Sterbenz: z.x and n within a factor 2), so each component
+    // of its w = CX_PI (z.x - n, Im z) is off π's by a relative |CX_PI / π - 1| + 2^-24 <= 8.8e-8, never an absolute
+    // amount, and arg sin(w) moves by at most |cot w| |Δw| <= 8.8e-8 |w cot w| <= 8.8e-8 rad, under GTOL even a float32
+    // ulp from the pole. ε n / |z + n| (z.x's own spacing) is no error: CX's value is taken at the same float32 point)
     const band = (vals) => Math.max(...vals.filter((w, i) => far[i]).map((w) => Math.max(Math.abs(w[0]), Math.abs(w[1])) || 0));
     const kp = await gam(pts, true), pl = await gam(pts, false), mk = await gam(pts, true, 'switch');
-    const r = info['Γ near poles -26 .. -45'] = Object.assign(keepRow(kp, lg, judged), { bandMax: band(kp), switchMutant: band(mk), plain: count(pl) });
+    const r = info['Γ near poles -26 .. -45'] = Object.assign(keepRow(kp, lg), { bandMax: band(kp), switchMutant: band(mk), plain: count(pl) });
     ok('Γ near the poles -26 .. -45 (d from a float32 ulp to 0.5, on the axis and 1e-5 off it), CX_KEEP: every argument within its bound and GTOL, '
       + 'every value finite', r.bad === 0 && r.classes.fin === pts.length, r);
     ok(`Γ near the poles -37 .. -45, CX_KEEP: no component at or above CX_KEEP_BAND (${BAND})`, r.bandMax < BAND, r.bandMax);
@@ -239,9 +234,9 @@ const judge = (vals, exact, extra) => {
   }
   // a GPU that flushes subnormals (DAZ) reads z = 1e-40 as 0: the near-zero control needs one that keeps them. On one
   // that flushes them (the gate's llvmpipe reports subnormals: false, and Apple's GPUs flush too), the zero guard of
-  // cx_lgammap rests on construction, and no mutant of it can go red there: z.x - 2 floor(z.x / 2) is exact, so
-  // sin(πz) is 0 only where πz mod 2π is 0 or flushed, that is z an integer once its subnormal parts are flushed, which
-  // the pole's return takes first; where |πz mod 2π| is a small normal number the product is finite, and of the log
+  // cx_lgammap rests on construction, and no mutant of it can go red there: cx_pimod's z.x - n is exact, so
+  // sin(πz) is 0 only where π(z - n) is 0 or flushed, that is z an integer once its subnormal parts are flushed, which
+  // the pole's return takes first; where |π(z - n)| is a small normal number the product is finite, and of the log
   // route's class. The control is judged on a renderer whose page reports subnormals: true (info.subnormals)
   const subnormal = JSON.parse(await ev(`JSON.stringify(__gpuEval([['gamma', {}]], [[1e-40, 0]], { rows: ['z * 1e20'] })[0][0][0] > 0)`));
   info.subnormals = subnormal;
