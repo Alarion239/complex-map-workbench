@@ -854,7 +854,7 @@ const InvOps = (() => {
   // (InvRept; its section head gives the rule).
   const { REPT_DEG, REPEAT_COPIES_MAX, REPEAT_NODES_MAX, REPT_TILE_SOLVES, REPT_FAST_NODES, REPT_U, REPT_GAMMA,
     REPT_FORM, REPT_ROUND, REPT_FIN, REPT_VIETA, REPT_POL, REPT_AA_TOL, REPT_AA_REACH, REPT_ESC_GROW, padTo, reptEval,
-    reptSolve, reptCutSign, reptCert, reptNode, reptDisc, reptEscF, reptEscR, reptEnclose, reptMono } = InvRept;
+    reptSolve, reptCutSign, reptCuts, reptCert, reptNode, reptDisc, reptEscF, reptEscR, reptEnclose, reptMono } = InvRept;
   // a Repeat built step (Funcs.repeatBuilt) whose block is one step with a rational form P/Q of degree REPT_DEG,
   // deg P = REPT_DEG > deg Q -> {P, Q} (high-first, padded), or null; the step a formula (its rationalForm), a
   // polynomial, or a catalog step that is a rational map (Integer power, P/Q, zeros and poles)
@@ -894,9 +894,9 @@ const InvOps = (() => {
   // (ops: AFF a1 z + b1, the copy's own op, AFF a2 u + b2, either AFF absent for the identity: the rational zoom's path,
   // NatPaths' ratzoom), it is the rational map P_h/Q_h of the same degree, P_h(z) = a2 P(a1 z + b1) + b2 Q(a1 z + b1) and
   // Q_h(z) = Q(a1 z + b1), both scaled by the power of 2 that brings the largest coefficient near 1 (reptForm's, for the
-  // GPU's float32). -> {P, Q} (high-first, padded to REPT_DEG + 1), or null: another shape of ops, a middle op that is not
-  // P/Q (checked at REPT_HEAD_AT, to REPT_HEAD_TOL relatively), a head whose degree is not REPT_DEG, or an a1 that is not
-  // real and positive. The head's roots are R's at (v - b2) / a2 mapped by z = (y - b1) / a1, so its A is R's over a1^3:
+  // GPU's float32). -> {P, Q, at} (P, Q high-first, padded to REPT_DEG + 1; at {a: a2, b: b2}, the affine map of R's
+  // values to the head's), or null: another shape of ops, a middle op that is not P/Q (checked at REPT_HEAD_AT, to
+  // REPT_HEAD_TOL relatively), a head whose degree is not REPT_DEG, or an a1 that is not real and positive. The head's roots are R's at (v - b2) / a2 mapped by z = (y - b1) / a1, so its A is R's over a1^3:
   // with a1 > 0 (the zoom path's a1 = t) its arg is R's, and the step's own cut sign (reptCutSign) puts its cut at the
   // same place whatever the frame
   const REPT_HEAD_AT = [C(0.37, 0.21), C(-1.3, 0.8), C(0.9, -1.7)], REPT_HEAD_TOL = 1e-11;
@@ -933,7 +933,7 @@ const InvOps = (() => {
     Ph = Ph.map((x) => scale(x, sc)); Qh = Qh.map((x) => scale(x, sc));
     const tP = CX.polyTrim(Ph), tQ = CX.polyTrim(Qh);
     if (tP.length - 1 !== REPT_DEG || tQ.length - 1 >= REPT_DEG || isZero(tP[0])) return null;
-    return { P: padTo(tP, REPT_DEG + 1), Q: padTo(tQ, REPT_DEG + 1) };
+    return { P: padTo(tP, REPT_DEG + 1), Q: padTo(tQ, REPT_DEG + 1), at: { a: a2, b: b2 } };
   }
   // the op: p = {P, Q, n, escR (reptEscR), head, own, sg (reptCutSign)}; its members come from Inverse.enumerate's search
   // (rept), not from pre(); pre lists the leaves of a point's search, first certified ones in search order, at most
@@ -1620,7 +1620,7 @@ const InvOps = (() => {
     opTan, opSinh, opCosh, opCoshm, opTanh, tanhAnc, tanAnc, P1, PI_, opAsin, opAcos, opAtan, opAsinh, opAcosh, opAcoshm, opAtanh,
     opJouk, opIjouk, opConj, opQuad, opRat2, opRatN, cubicRoots, quarticRoots, ratPoly, RAT_DROP, ROOT_DIR, ROOT_POLISH, ratDeg, opNewt, zoomCert, paneReach: ZoomPane.reach, zoomClosed, setCertOn, newtDH, newtStep, NEWT_K, NEWT_RAY, newtRayStages, newtRimFns: NewtRay.rimFns, newtRimApply: NewtRay.rimApply, NEWT_POL, NEWT_FD, NEWT_DEF, NEWT_SEEDS, NEWT_LAD, NEWT_LADDER, NEWT_SAME, NEWT_SPAN, NEWT_POLY_MAX, NEWT_RAT_MAX, NEWT_ABERTH_IT, NEWT_ABERTH_ROT, newtBackK, newtGridK, newtSeedCounts, newtPolyCoeffs, newtAberthStart, newtAberth, stepOps, rationalForm, ratCritical,
     REPT_DEG, REPEAT_COPIES_MAX, REPEAT_NODES_MAX, REPT_TILE_SOLVES, REPT_FAST_NODES, REPT_U, REPT_GAMMA, REPT_FORM, REPT_ROUND, REPT_FIN, REPT_VIETA, REPT_POL, REPT_AA_TOL, REPT_AA_REACH,
-    REPT_ESC_GROW, reptSolve, reptCutSign, reptCert, reptNode, reptEnclose, reptDisc, reptEscF, reptMono, reptForm, reptHead, opRept
+    REPT_ESC_GROW, reptSolve, reptCutSign, reptCuts, reptCert, reptNode, reptEnclose, reptDisc, reptEscF, reptMono, reptForm, reptHead, opRept
   };
 })();
 import { CX } from './cx.js';

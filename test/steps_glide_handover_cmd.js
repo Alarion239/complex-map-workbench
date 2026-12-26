@@ -183,7 +183,8 @@ for (const sc of SCENES) {
 //   grids made ahead ask for the pane as they land (svPreAhead), no other fade frame begins one: those asks wait for the
 //   fade's end;
 // - a draw that throws mid-fade (GLR.begin made to throw once, then a landing, GLR.onReady, so that the next fade frame
-//   draws the plane) leaves the fade's state set, and the colour plots' warm-up (GLR.warmColorPlot called) still runs
+//   draws the plane) leaves the fade's state set, and the colour plots' warm-up (its step run: GLR.colorPlotCold called, which
+//   asks for the plots' states still to draw, whether or not one is) still runs
 //   within SV_HAND_STALL_MS (+ STALL_SLACK_MS) of the throw, the fade still set then (the glide's start's own warm-up made
 //   first, so that the end's is to make): the idle work waits for a fade (svHandFading) only while it draws frames;
 // - a fade begun after a long gap, its first frame STILL_MS after the glide's last (the landing frame put off, the page
@@ -261,10 +262,10 @@ const FADE_REC = (land) => `(() => {
   // colour plots' warm-up at the glide's start made first, so that the end's is still to make when the glide arrives)
   // (both stubs keep the page's own functions in __htKeep, and every exit puts them back: the loop's, and the suite's own,
   // whatever happened in the page)
-  const unstub = '(() => { const k = window.__htKeep; if (k) { GLR.begin = k.begin; GLR.warmColorPlot = k.warm; } return 1; })()';
-  await ev(`(() => { const k = window.__htKeep = { begin: GLR.begin, warm: GLR.warmColorPlot }; window.__hw0 = 0;
-    GLR.warmColorPlot = function () {
-      window.__hw0++; if (window.__hw0 === 1) GLR.warmColorPlot = k.warm; return k.warm.apply(this, arguments); };
+  const unstub = '(() => { const k = window.__htKeep; if (k) { GLR.begin = k.begin; GLR.colorPlotCold = k.warm; } return 1; })()';
+  await ev(`(() => { const k = window.__htKeep = { begin: GLR.begin, warm: GLR.colorPlotCold }; window.__hw0 = 0;
+    GLR.colorPlotCold = function () {
+      window.__hw0++; if (window.__hw0 === 1) GLR.colorPlotCold = k.warm; return k.warm.apply(this, arguments); };
     __cmwSteps({ go: ${sc.from}, now: true }); return 1; })()`);
   let hold;
   try {
@@ -272,7 +273,7 @@ const FADE_REC = (land) => `(() => {
     await ev(`${unstub}; __cmwSteps({ holdJobs: true, preGrids: false, clock: ${CLOCK}, go: ${sc.to} }); (() => {
       const k = window.__htKeep;
       const T = window.__ht = { on: true, t: performance.now(), t0: null, thrown: null, warm: null, fading: null };
-      GLR.warmColorPlot = function () {
+      GLR.colorPlotCold = function () {
         if (T.thrown != null && T.warm == null) { T.warm = performance.now() - T.t0; T.fading = !!__cmwPaneStatus('L').fading; }
         return k.warm.apply(this, arguments); };
       // (the loop ends HOLD_WAIT_MS after the fade's start, whether or not a draw threw, or GLIDE_WAIT_MS after the glide's
@@ -291,7 +292,7 @@ const FADE_REC = (land) => `(() => {
           if ((T.thrown && T.warm != null) || (T.t0 == null ? performance.now() - T.t > ${GLIDE_WAIT_MS}
             : performance.now() - T.t0 > ${HOLD_WAIT_MS})) T.on = false;
         } finally {
-          if (T.on) requestAnimationFrame(read); else { GLR.begin = k.begin; GLR.warmColorPlot = k.warm; }
+          if (T.on) requestAnimationFrame(read); else { GLR.begin = k.begin; GLR.colorPlotCold = k.warm; }
         }
       };
       requestAnimationFrame(read);
@@ -323,16 +324,16 @@ const FADE_REC = (land) => `(() => {
   // sc.to's is to make. Its first call after the throw timed, from the throw)
   let still;
   await freshScene();
-  await ev(`(() => { const k = window.__htKeep = { begin: GLR.begin, warm: GLR.warmColorPlot }; window.__hw0 = 0;
-    GLR.warmColorPlot = function () {
-      window.__hw0++; if (window.__hw0 === 1) GLR.warmColorPlot = k.warm; return k.warm.apply(this, arguments); };
+  await ev(`(() => { const k = window.__htKeep = { begin: GLR.begin, warm: GLR.colorPlotCold }; window.__hw0 = 0;
+    GLR.colorPlotCold = function () {
+      window.__hw0++; if (window.__hw0 === 1) GLR.colorPlotCold = k.warm; return k.warm.apply(this, arguments); };
     __cmwSteps({ go: ${sc.from}, now: true }); return 1; })()`);
   try {
     await settled({ max: 120000, until: `${READY} && ${WARM_MADE}` });
     await ev(`${unstub}; __cmwSteps({ holdJobs: true, preGrids: false, clock: ${CLOCK}, go: ${sc.to} }); (() => {
       const k = window.__htKeep, raf = window.__rafKeep = window.requestAnimationFrame;
       const T = window.__hl = { on: true, t: performance.now(), put: null, begun: 0, thrown: null, warm: null, fading: null };
-      GLR.warmColorPlot = function () {
+      GLR.colorPlotCold = function () {
         if (T.thrown != null && T.warm == null) {
           T.warm = performance.now() - T.thrown; T.fading = !!__cmwPaneStatus('L').fading;
         }
@@ -358,7 +359,7 @@ const FADE_REC = (land) => `(() => {
       const read = () => {
         const now = performance.now();
         if ((T.thrown != null && T.warm != null) || now - T.t > ${STILL_MS} + ${STILL_WAIT_MS}) {
-          T.on = false; GLR.begin = k.begin; GLR.warmColorPlot = k.warm; return; }
+          T.on = false; GLR.begin = k.begin; GLR.colorPlotCold = k.warm; return; }
         requestAnimationFrame(read);
       };
       requestAnimationFrame(read);
@@ -385,9 +386,9 @@ const FADE_REC = (land) => `(() => {
     + 'return 1; })()';
   const slowFade = async (glideClock, fadeClock, gap) => {
     await freshScene();
-    await ev(`(() => { const k = window.__htKeep = { begin: GLR.begin, warm: GLR.warmColorPlot }; window.__hw0 = 0;
-      GLR.warmColorPlot = function () {
-        window.__hw0++; if (window.__hw0 === 1) GLR.warmColorPlot = k.warm; return k.warm.apply(this, arguments); };
+    await ev(`(() => { const k = window.__htKeep = { begin: GLR.begin, warm: GLR.colorPlotCold }; window.__hw0 = 0;
+      GLR.colorPlotCold = function () {
+        window.__hw0++; if (window.__hw0 === 1) GLR.colorPlotCold = k.warm; return k.warm.apply(this, arguments); };
       __cmwSteps({ go: ${sc.from}, now: true }); return 1; })()`);
     try {
       await settled({ max: 120000, until: `${READY} && ${WARM_MADE}` });
@@ -398,7 +399,7 @@ const FADE_REC = (land) => `(() => {
           window.requestAnimationFrame = (cb) => setTimeout(() => raf.call(window, cb), ${gap});
         }
         const T = window.__hs = { on: true, t: performance.now(), t0: null, end: null, warm: null, fading: null, starts: [] };
-        GLR.warmColorPlot = function () {
+        GLR.colorPlotCold = function () {
           if (T.t0 != null && T.warm == null) { T.warm = performance.now() - T.t0; T.fading = !!__cmwPaneStatus('L').fading; }
           return k.warm.apply(this, arguments); };
         let seen = 0;
@@ -413,7 +414,7 @@ const FADE_REC = (land) => `(() => {
             if ((T.end != null && (T.warm != null || now - T.t0 - T.end > ${HOLD_AFTER_MS}))
               || now - (T.t0 == null ? T.t : T.t0) > 60000) T.on = false;
           } finally {
-            if (T.on) requestAnimationFrame(read); else { GLR.warmColorPlot = k.warm; ${unraf}; }
+            if (T.on) requestAnimationFrame(read); else { GLR.colorPlotCold = k.warm; ${unraf}; }
           }
         };
         requestAnimationFrame(read);

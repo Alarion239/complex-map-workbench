@@ -2,7 +2,7 @@
 // part of #3558): a renderer that builds a pipeline at its first draw of a program in a state (ANGLE's Vulkan and Metal back
 // ends, llvmpipe) would build it inside the glide's first frame, whose copy to the pane waits for it. The steps view's warm
 // draw at rest (svWarmPlots, GLR.warmColorPlot) draws the plots of the rest plane and the two next to it in the states a
-// glide draws them in (GLR's PLOT_WARM: the plain plot over the whole frame, in the no-value colour's blend state).
+// glide draws them in (GLR's plotWarm: the plain plot over the whole frame, in the no-value colour's blend state).
 // Each draw's pipeline key (test/lib/first_keys.js: the program, the target's formats, the blend, mask and depth state,
 // the vertex formats) is recorded with the phase it was first drawn in. For each scene, at rest on plane z until its jobs
 // are done and the colour plots' warm draw is made (__cmwSvWarmPlots().done, control):
@@ -17,7 +17,9 @@
 // blending off with the frames' function, ONE, ONE_MINUS_SRC_ALPHA, and other equations, textures on units 0 and 3, a
 // read framebuffer, the alpha write off, a scissor): it draws (control), and every piece of that state reads the same
 // after it, with no GL error.
-// Douady–Hubbard on a page whose links land LATE_MS late (test/lib/late_links.js, as a GPU's parallel compile), at rest
+// Douady–Hubbard on a page whose links land LATE_MS late (test/lib/late_links.js, as a GPU's parallel compile), with
+// PLOT_ONE_BLEND's switch off from the page's first draw (GLR.plotOneBlend(false): with it on, the frame at rest draws
+// the glide's colour plot state and no warm draw is made), at rest
 // on plane z: some link is pending at rest (control), the colour plots' warm draw is made (control), and no
 // GLR.warmColorPlot call is made while a link is pending: ready's links go first (#3065's one idle queue).
 // A command file for a CDP daemon (test/cdp_kit README). Prints {pass, fails, info}.
@@ -163,6 +165,9 @@ try {
           return w.apply(this, arguments);
         };
         G.__warmsWrap = true;
+        // (PLOT_ONE_BLEND's switch off from the page's first draw: with it on, the frame at rest draws the glide's colour plot
+        // state and no warm draw is made, GLR.colorPlotCold)
+        if (G.plotOneBlend) G.plotOneBlend(false);
         setInterval(() => { window.__pendMax = Math.max(window.__pendMax, G.pendingLinks); }, 50);
         return G;
       };
