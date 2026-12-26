@@ -16,7 +16,10 @@
 //  - an arrow glide stopped at its first frame past u HALT_U, where its share is still above 0 (__cmwSteps({ halt })):
 //    the frame parked there is the last moving frame, its share kept;
 //  - the arrow back from plane 3: its arrival on plane 2 (the last moving frame against the frame at rest, pixels more
-//    than 24 levels apart) changes no more of the pane than today's (ARRIVE_MAX).
+//    than 24 levels apart) changes no more of the pane than today's (ARRIVE_MAX); that the pixels it newly changes are
+//    anti-aliasing steps (each within the 3x3 colour range of its own neighbourhood at rest) is info, not a row (rest.edge,
+//    rest.out: the share and the count of the arrival's pixels outside that range): which pixels are newly changed is known
+//    only against base's frame, which no build here draws (#3936, rvC's 8066290792).
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const fails = [], info = {};
@@ -33,8 +36,8 @@ const FLASH_X025_IN = 58, FLASH_X025_OUT = 254;
 // pixels: the arrival on plane 2 by the arrow back, raised from 22470 (base 2d2868914 on llvmpipe) to 22539 (+69, 0.3 %) by the start front's switch
 // edges, now anti-aliased (#3936): the head's last moving frame (share 0.984) differs from base's in 768 pixels, all inside base's 3x3 colour range
 // (mixed edge values; 618 of them on a hard edge at base); against the rest frame +101 newly differ and -32 no longer do. `edge` in the row's info
-// is the share of the arrival's pixels (0.0114 now) within their own 3x3 rest-frame range: a recorded share, not a row, because which pixels are newly
-// changed is known only against base's frame.
+// is the share of the arrival's pixels (0.0114 now) within their own 3x3 rest-frame range and `out` the count beyond it: recorded, not a row, because which
+// pixels are newly changed is known only against base's frame, and the arrival's other pixels change by whole regions, not by an edge step.
 const ARRIVE_MAX = 22539;
 const PARK_X = 2.5;
 const HALT_U = 0.02;               // (the arrow's u at tau 0.17, its share about 0.2: the ease reaches tau 0.25 at u 0.0625)
@@ -90,7 +93,7 @@ const glide = async (s, mode, keyPoles = true) => {
   // and its share)
   r.rest = await ev(`(() => { const cv = document.getElementById('canvasL'), c2 = document.createElement('canvas'); c2.width = cv.width; c2.height = cv.height; const g2 = c2.getContext('2d'); g2.drawImage(cv, 0, 0); const d = g2.getImageData(0, 0, c2.width, c2.height).data, L = window.__recLast; let n = 0; let edge = 0; const W = c2.width, H = c2.height;
     if (L) for (let i = 0; i < d.length; i += 4) if (Math.max(Math.abs(d[i] - L[i]), Math.abs(d[i + 1] - L[i + 1]), Math.abs(d[i + 2] - L[i + 2])) > 24) { n++; const x = (i >> 2) % W, y = ((i >> 2) / W) | 0; let within = true; for (let c = 0; c < 3 && within; c++) { let lo = 255, hi = 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const X = x + dx, Y = y + dy; if (X < 0 || Y < 0 || X >= W || Y >= H) continue; const v = d[(Y * W + X) * 4 + c]; if (v < lo) lo = v; if (v > hi) hi = v; } if (L[i + c] < lo || L[i + c] > hi) within = false; } if (within) edge++; }
-    window.__recLast = null; const g = __cmwSteps().glide; return { apart: n, edge: n ? +(edge / n).toFixed(4) : null, s: g ? g.start : null, u: g ? g.u : null }; })()`);
+    window.__recLast = null; const g = __cmwSteps().glide; return { apart: n, edge: n ? +(edge / n).toFixed(4) : null, out: n - edge, s: g ? g.start : null, u: g ? g.u : null }; })()`);
   await ev(`__cmwSteps({ clock: 0 }), __cmwSteps({ range: null }), 1`);
   return r;
 };
