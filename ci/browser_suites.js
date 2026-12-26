@@ -21,6 +21,7 @@
 //   PAGES     how the extra pages are made
 const fs = require('fs');
 const path = require('path');
+const os = require('os');
 
 const EXCLUDED = {
   // not pass/fail suites
@@ -65,6 +66,9 @@ const SUITES = {
   'steps_key_fade_dots_cmd.js': { runs: [{ label: 'dpr1' }, { label: 'dpr2', env: { CMW_DPR: '2' } }] },
   // (the gate's rows with the layer jobs held, and the smoke check's page loads, each in its own shard)
   'steps_prestart_bands_cmd.js': { runs: ['gate', 'smoke'].map((p) => ({ label: p, preamble: `globalThis.PART = '${p}';` })) },
+  // (the first press's arrival with a cold driver cache, a fresh Mesa cache directory for each run, made once as its run
+  // starts, and with the cache as the machine has it: the cold run judges R3's must-fail and the cold ready bar, #3603)
+  'steps_arrive_cold_cmd.js': { runs: [{ label: 'cold', get env() { return this.dir || (this.dir = { MESA_SHADER_CACHE_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'cmw-mesa-')) }); } }, { label: 'warm' }] },
   // (the half-resolution governor's engagement on a chain whose frames outlast its glides: rat12's at dpr 2 on lavapipe, #3966)
   'steps_half_engage_cmd.js': { runs: [{ label: 'dpr2', env: { CMW_DPR: '2' } }] },
   // (the outlines' strays at the device pixel ratio 1 and at the Mac screen's 2, the kit's CMW_DPR: the outline's splits are judged
@@ -189,6 +193,7 @@ const TIMING = {
   'deform_dirichlet_cmd.js': [t(/^timing: /)],
   'steps_glide_negpow_cmd.js': [t(/^timing: /)],
   'steps_glide_closed_cmd.js': [t(/^timing: /)],
+  'steps_arrive_cold_cmd.js': [t(/^timing: /)],
   'steps_glide_warm_cmd.js': [t(/waits at most/)],
   'steps_press_points_cmd.js': [t(/^timing: /)],
   'steps_sphere_copies_mask_cmd.js': [t(/^timing: first visit/)],
