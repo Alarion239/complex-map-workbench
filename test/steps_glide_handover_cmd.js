@@ -225,16 +225,7 @@ const FADE_REC = (land) => `(() => {
   requestAnimationFrame(() => setTimeout(read, 0));
   return 1;
 })()`;
-// (these rows read the colour plots' warm-up by its GLR.warmColorPlot calls: PLOT_ONE_BLEND's switch off on each page from
-// its first draw, GLR.plotOneBlend(false), so that it has a state to draw; with it on, the frame at rest draws the glide's
-// colour plot state and the warm-up draws nothing, GLR.colorPlotCold)
-const ONE_BLEND_OFF = `(() => {
-  let g;
-  Object.defineProperty(globalThis, 'GLR', { configurable: true, enumerable: true, get: () => g,
-    set: (v) => { g = v; if (v && v.plotOneBlend) v.plotOneBlend(false); } });
-})()`;
-const oneBlendOff = await send('Page.addScriptToEvaluateOnNewDocument', { source: ONE_BLEND_OFF });
-try {
+{
   const sc = SCENES[0];
   await K.openChain({ ns: 'svhc' + Date.now(), steps: sc.steps, shapes: [], srcView: sc.srcView, w: sc.w, h: sc.h,
     mobile: sc.mobile, max: 60000 });
@@ -492,7 +483,7 @@ try {
     + 'frame drawn afresh, every pixel',
     dpr.mid && dpr.ended && !!dpr.fresh && dpr.fresh.max === 0 && dpr.size[0] !== dpr.was[0]
     && dpr.fresh.first === 0, dpr);
-} finally { await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: oneBlendOff.identifier }); }
+}
 // The render-ahead cost probe waits for the fade (svAheadProbe, svHandFading): Γ at the desk on a page just opened, so the
 // chain's frame cost is not known and its first glide, a fixed-clock glide 0 -> 1, is probed once it ends, as its fade
 // starts (with no preimage grids made ahead, __cmwSteps({ preGrids: false }), the chain is ready then: the fade is all
