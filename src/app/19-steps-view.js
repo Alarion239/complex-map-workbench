@@ -643,7 +643,7 @@
     // narrower ring rounds onto a few points about it, out of their order round it (steps_land_cover's b ≠ 0 row). At 0, none)
     const branch = (b) => { const r1 = svLandBranchReach(b, src, cell), r0 = Math.min(Math.max(cell * 1e-7, svLandF32(b)), r1 / 2), q = svLandReachPatch(map, win, patch(b, r1, r0), step, GLR.CARRY_POLE_N); return Object.assign(seamed(q), { hole: true }); };
     const out = near.map((p) => seamed(svLandReachPatch(map, win, patch(p), step, 0))).concat(branches.map(branch));
-    if (!warm) svLandKeep(F, key, E, poles, [cx, cy], near, seams, box, pick);
+    if (!warm) svLandKeep(F, key, E, poles, [cx, cy], near, seams, box, pick, src, N);
     return out.concat(hF ? svLandHeightPoles(hF, hKey, src, cell * 8).map((p) => patch(p)) : []);
   }
   // The reach of a branch point b's patch (svLandPatches) over plane s's carried box src of cells cell wide: eight cells,

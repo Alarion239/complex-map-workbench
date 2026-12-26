@@ -30,7 +30,7 @@
 //   as before), for a suite that reads the picture under them: the floor's and the ruler's labels name things that two
 //   frames compared may name differently, and over a surface a glyph reads as a speck;
 // - keep(tag) and compareKept(a, b): a kept frame brought out of the page (a page load clears __heldPx), and two such
-//   frames' difference: the pixels with any channel apart (apart), the share more than DIFF_TOL apart (frac), the
+//   frames' difference: the pixels with any channel apart (apart), those more than DIFF_TOL apart (over) and their share (frac), the
 //   largest channel difference (max), and whether each frame shows a picture (shown: its channels span more than
 //   DIFF_TOL, so two blank canvases are not the same picture); null when either is missing or their sizes differ;
 // - GI_REF: a page script that defines the exact picture of a glide frame at its own u (steps_glide_inverse_cmd.js
@@ -252,7 +252,7 @@
       lo[1][c] = Math.min(lo[1][c], B[i + c]); hi[1][c] = Math.max(hi[1][c], B[i + c]);
     }
     const shown = [0, 1].map((k) => Math.max(...[0, 1, 2].map((c) => hi[k][c] - lo[k][c])) > DIFF_TOL);
-    return { apart: q.apart, frac: +q.frac.toFixed(5), max: q.max, shown };
+    return { apart: q.apart, over: q.over, frac: +q.frac.toFixed(5), max: q.max, shown };
   };
   const compare = (a, b, win = null, skip = null, o = {}) => ev(`(() => {
     ${RANGE}

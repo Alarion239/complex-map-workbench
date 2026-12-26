@@ -390,12 +390,12 @@
   // Nearest the point c first; but in a glide, and in the frame that ends one, a pole the last frame had a patch about (the following
   // of it, marked last) keeps its slot while it lies in box, the carried box grown by a patch's reach, where its patch is drawn: the new
   // finds take the free slots, so a search that has not reached every pole yet, or the arrival, does not move a patch off the sheet it
-  // covers when it reaches an inner pole (those marked last keep theirs up to cap, the torn ones among them). At rest a new memo or a new key has none marked, and
-  // selection is nearest first
+  // covers when it reaches an inner pole (those marked last keep theirs up to cap, the torn ones among them, nearest first, so that
+  // where they are every pole the order is a new key's). At rest a new memo or a new key has none marked, and selection is nearest first
   function svLandNearest(F, poles, c, E, box, torn, cap = SV_LAND_KEPT) {
     const near = [], take = (p, n = SV_LAND_KEPT) => { if (near.length < n && !near.some((q) => svPoleOne(F, q, p, E))) near.push(p); };
-    for (const p of poles) if (box && p.last && p.re >= box.x0 && p.re <= box.x1 && p.im >= box.y0 && p.im <= box.y1) take(p, cap);
     const sorted = poles.slice().sort((a, b) => svLandCloser(a, b, c));
+    for (const p of sorted) if (box && p.last && p.re >= box.x0 && p.re <= box.x1 && p.im >= box.y0 && p.im <= box.y1) take(p, cap);
     for (const p of sorted) take(p);
     if (torn) for (const p of sorted) if (near.length < cap && !near.includes(p) && torn(p)) take(p, cap);
     return near;
@@ -441,19 +441,52 @@
     const angle = (p) => { const t = Math.atan2(p.im - c[1], p.re - c[0]); return t < 0 ? t + 2 * Math.PI : t; };
     return angle(a) - angle(b) || a.im - b.im || a.re - b.re;
   }
-  function svLandKeep(F, key, E, poles, c, near, seams, box, pick) {
-    const M = svLandPoleMemo;
+  // The frame on the page that ends a glide (the arrival: the memo's glide, now at rest) keeps the glide's patches, and its job is the search a new
+  // key at rest makes (svLandFresh) in place of the rest of its own: once it ends, the poles are chosen from its finds as a new key's
+  // are (svLandRepick), so the picture at rest is the one a reload or a shared link draws, whatever path the glide took (#3899)
+  function svLandKeep(F, key, E, poles, c, near, seams, box, pick, src, N) {
+    const M = svLandPoleMemo, arrive = M.glide && !svGliding() && svLandRepickOn && !offRender && !SV.offscreen;
+    svLandFadeDrawn(key);
     if (E.took === undefined) return Object.assign(M, { key, poles: near, seams, glide: svGliding() });
-    const job = E.rest ? { step: E.rest, more: E.more, seen: E.more.length, c, F, E, box, pick } : null;
-    Object.assign(M, { key, whole: E.whole !== false, turn: E.next || 0, poles: near, seams, job, pool: poles.slice() });
+    const job = arrive ? { fresh: svLandFresh(F, src, N), F, E: { n: 0, at: 0 }, pick } : E.rest ? { step: E.rest, more: E.more, seen: E.more.length, c, F, E, box, pick } : null;
+    Object.assign(M, { key, whole: E.whole !== false && !arrive, turn: E.next || 0, poles: near, seams, job, pool: poles.slice() });
     Object.assign(M, { took: E.took, first: E.starts || 0, searches: M.searches + 1, glide: svGliding() });
     if (job) svPolesWatch();
+  }
+  // svLandPoles' search as a new key at rest makes it (no poles followed, from the first start, uncapped), in idle slices: the poles
+  // of F found in the carried box src of N points a side and within a patch's reach of it
+  function* svLandFresh(F, src, N) {
+    const E = { n: 0, at: 0 }, counted = (z) => { E.n++; return F(z); }, box = svLandPoleBox(src, N), more = [];
+    const out = yield* svPolesIn(counted, src, LAND_POLE_GRID, src, E, true);
+    yield* svPolesAll(counted, box, LAND_POLE_GRID, box, E, out, more, 0);
+    return out.concat(more);
+  }
+  // the end of the arrival's search at rest (svLandKeep), its finds pool: the poles chosen from them, as a new key's are. Where they
+  // are the poles the patches are about, in their order (the order the patches are drawn in), or a Play waits or runs (it moves the
+  // patches on), nothing is drawn again; else the patches move to them, and the frame that draws them fades in
+  // over the one before (svLandFadeKeep)
+  function svLandRepick(M, J, pool) {
+    const near = J.pick(pool), same = near.length === M.poles.length && near.every((p, i) => svPoleOne(J.F, M.poles[i], p, J.E));
+    M.pool = pool;
+    svLandFadeRec.picks++;
+    if (same || SV.gate || SV.play) return;
+    M.poles = near;
+    svLandFadeKeep(M.key);
+    requestRender('L');
   }
   const svLandSliceLeft = () => !!svLandPoleMemo.job && !svGliding();
   function svLandSliceAhead(ms) {
     const M = svLandPoleMemo, J = M.job;
     if (!J || svGliding()) return false;
     const t0 = performance.now();
+    if (J.fresh) {
+      let r = { done: false, value: null };
+      try {
+        do r = J.fresh.next(); while (!r.done && performance.now() - t0 < ms);
+      } catch (e) { r = { done: true, value: null }; }
+      if (r.done) { M.job = null; M.whole = true; if (r.value) svLandRepick(M, J, r.value); }
+      return true;
+    }
     try {
       let r;
       do r = J.step.next(); while (!r.done && performance.now() - t0 < ms);

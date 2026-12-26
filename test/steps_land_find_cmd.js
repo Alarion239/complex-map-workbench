@@ -316,7 +316,10 @@ info['motion sweep'] = { sweep, lost };
 ok('motion: a pole with a patch that lies in the next frame\'s grown box still has one there, on every frame of a sweep to x = 1', sweep.length === SWEEP_N && sweep.every((f) => f.polar.length >= SV_PATCHES && f.polar.length <= CARRY_POLES) && lost.length === 0, { lost, sweep });
 // the arrival: the first rest frame after the glide keeps the patches the glide's last frame had, those whose poles lie in its grown box
 // (a rest frame that chooses the nearest poles again swaps them, and the thin layers about them rearrange in one frame), and the frame
-// differs from the glide's last by no more than the one place's step (ARRIVE_FRAC, the share of the pane's pixels more than DIFF_TOL apart)
+// differs from the glide's last by no more than the one place's step (ARRIVE_FRAC, the share of the pane's pixels more than DIFF_TOL apart).
+// The arrival frame is read with the choice at rest held off (landRepick: false): the search at rest that chooses the poles again and
+// fades the new frame in is steps_land_repick's (#3899)
+await ev('__cmwSteps({ landRepick: false }), 1');
 await ev('window.__svScrubUp(), 1');
 await ev('__cmwSteps({ go: 1, now: true }), 1');
 await settled({ max: 120000, until: `!__cmwSteps().moving && __cmwSvX() === 1 && ${UNHELD}` });
@@ -329,6 +332,7 @@ info['arrival'] = { glide: g1.polar, rest: rest1.polar, lostAtRest, pixels: arri
 ok('arrival: the first rest frame keeps the patches of the glide\'s last frame while their poles lie in its grown box', rest1.polar.length === SV_PATCHES && lostAtRest.length === 0, info['arrival']);
 ok(`arrival: and the frame differs from the glide's by no more than ${ARRIVE_FRAC} of the pane's pixels, the one place's step (a rest frame that swaps the patches: 0.0073)`, arrive24.frac <= ARRIVE_FRAC, info['arrival']);
 // the arrival keeps the glide's slots; a new key at rest (the camera zoomed) chooses the nearest poles again
+await ev('__cmwSteps({ landRepick: true }), 1');
 const v0 = await evJson('JSON.stringify(__cmwFigureState().srcView)');
 await ev(`__cmwSet('srcView', { cx: ${v0.cx}, cy: ${v0.cy}, s: ${v0.s * ZOOM_AT_REST} }), 1`);
 await settled({ max: 120000, until: '!__cmwLandPoleState().pending' });

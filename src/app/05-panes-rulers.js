@@ -101,6 +101,8 @@
     // (the pane's status takes only the REPT draws of its own frame (glStatusNote): a pending flag raised before it, by a
     // draw no pane shows, a steps-view warm job's frame at rest, is dropped. That draw's request for a frame drew this one)
     if (GLR.reptPendingTake) GLR.reptPendingTake();
+    // (the Landscape's fade of the patches chosen again at rest holds the frame: svLandFadeHolds)
+    if (svLandFadeHolds(pane)) return;
     // (the steps view's arrival of a glide or a Play, read before the frame at rest is drawn: svHalfRest)
     svHalfRest(pane);
     // (each full draw timed, its blit included, for the refinement gate: refineDrawn)

@@ -140,6 +140,74 @@
     if (t < 1) svFadeOver(paneL, f.old, 1 - t);
     return t;
   }
+  // The Landscape's patches chosen again at rest after a glide (svLandRepick), when the choice differs from the glide's: the pane's
+  // frame is kept (svLandFadeKeep) and a frame asked for; once that frame, which draws the new patches, is drawn (a microtask after
+  // svLandKeep, which its draw calls), the pane shows it with the kept frame over it at alpha 1 - t, one animation frame at a time
+  // over SV_LAND_FADE_MS (svFadeStep: two 2D copies a frame, no draw). An input (a Play press among them), motion or a Play's wait (SV.gate), a new key, the
+  // Landscape left or a new size of the pane ends it at once, the new frame put back in place of the step drawn; a later frame of
+  // the pane at the same key is kept as the new frame and the step drawn over it again (svLandFadeRedraw), and one asked for by
+  // something else than an input waits for its end (svLandFadeHolds). Snapped under reduced motion (svLandFade: { key, old, nu, at, t, prev,
+  // t0 }; svLandFadeRec: picks, the searches at rest that ended, fades, the fades begun, and the last's { t0, end, cut, old: the
+  // kept frame's alpha in each step }, for the test hooks)
+  const SV_LAND_FADE_MS = 200;
+  let svLandFade = null, svLandRepickOn = true;
+  const svLandFadeRec = { picks: 0, fades: 0, last: null };
+  function svLandFadeKeep(key) {
+    svLandFade = !svReduced() && paneL && lLand() && !offRender && !SV.offscreen
+      ? { key, old: svCanvasCopy(paneL.ctx.canvas), nu: null, at: performance.now(), t: 0, prev: 0, t0: 0 } : null;
+  }
+  // whether the left pane's frame waits for the fade under way (renderLeft): a frame something other than an input, motion or a
+  // program that landed (svRedrawDue, which svReady waits for) asks for meanwhile (a refinement, an idle job's) is drawn once it
+  // ends (f.late), so its steps are the 2D copies alone
+  function svLandFadeHolds(pane) {
+    const f = svLandFade;
+    if (!f || !f.t0 || pane !== paneL || lastInputT > f.at || svMoving() || SV.gate || svRedrawDue || offRender || SV.offscreen) return false;
+    f.late = true;
+    return true;
+  }
+  function svLandFadeEnd(f, how) {
+    if (svLandFade !== f) return;
+    svLandFade = null;
+    if (f.late) requestRender('L');
+    if (svLandFadeRec.last && f.t0) svLandFadeRec.last[how] = performance.now();
+  }
+  function svLandFadeDrawn(key) {
+    const f = svLandFade;
+    if (!f || offRender || SV.offscreen) return;
+    if (f.key !== key) svLandFadeEnd(f, 'cut');
+    else queueMicrotask(() => (f.t0 ? svLandFadeRedraw(f) : svLandFadeStart(f)));
+  }
+  // a frame of the pane drawn during fade f, once drawn: kept as its nu, and the fade's step drawn over it again
+  function svLandFadeRedraw(f) {
+    const c = paneL.ctx.canvas;
+    if (svLandFade !== f || c.width !== f.nu.width || c.height !== f.nu.height) return;
+    f.nu = svCanvas(f.nu, paneL);
+    f.nu.getContext('2d').drawImage(c, 0, 0);
+    svFadeStep(f, f.prev, SV_LAND_FADE_MS);
+  }
+  function svLandFadeStart(f) {
+    const c = paneL.ctx.canvas;
+    if (svLandFade !== f || f.t0) return;
+    if (c.width !== f.old.width || c.height !== f.old.height) { svLandFade = null; return; }
+    f.nu = svCanvasCopy(c); f.t0 = f.prev = performance.now();
+    svLandFadeRec.fades++;
+    svLandFadeRec.last = { t0: f.t0, end: null, cut: null, old: [] };
+    svLandFadeTick(f, f.t0);
+  }
+  function svLandFadeTick(f, now) {
+    if (svLandFade !== f) return;
+    const c = paneL.ctx.canvas, same = c.width === f.nu.width && c.height === f.nu.height;
+    if (lastInputT > f.at || svMoving() || SV.gate || !lLand() || svLandPoleMemo.key !== f.key || !same) {
+      if (same) svFadeOver(paneL, f.nu, 1);
+      else requestRender('L');
+      svLandFadeEnd(f, 'cut');
+      return;
+    }
+    const t = svFadeStep(f, now, SV_LAND_FADE_MS);
+    svLandFadeRec.last.old.push(+(1 - t).toFixed(3));
+    if (t < 1) requestAnimationFrame((n) => svLandFadeTick(f, n));
+    else svLandFadeEnd(f, 'end');
+  }
   // the layer of plane a's regions of later planes as the glide into a draws it at its end (svStagedLayer at u = 1), into
   // the frame gl -> svStagedLayer's answer. The shape records are packed with the later planes' regions first, as the
   // glide's paths pack them (svInvPaths): the rest frame's own paths pack them without
