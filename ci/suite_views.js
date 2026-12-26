@@ -419,6 +419,7 @@ const VIEWS = {
   'steps_park_snap_cmd.js': steps({ pin: true }),
   'sv_globe_net_cmd.js': steps({ pin: true }),
   'steps_play_cmd.js': steps(),
+  'steps_play_overrun_cmd.js': steps(),
   'steps_play_camera_cmd.js': steps({ pin: true }),
   'steps_rest_camera_cmd.js': steps(),
   'steps_ru_keys_cmd.js': steps(),
