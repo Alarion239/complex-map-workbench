@@ -710,6 +710,7 @@ const VIEWS = {
   'steps_key_fade_lens_cmd.js': steps(),
   'steps_key_fade_play_cmd.js': steps(),
   'steps_tie_cross_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
+  'steps_cert_rim_cmd.js': steps(),
 };
 
 // the entries' faults against the runnable suites: a suite with no entry, an entry for no runnable suite, a bad entry,
