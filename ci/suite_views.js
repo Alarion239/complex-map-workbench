@@ -91,8 +91,10 @@ const VIEWS = {
   'steps_glide_warm_cmd.js': steps(),
   'steps_glide_first_key_cmd.js': steps(),
   'steps_warm_idle_cmd.js': steps(),
+  'steps_late_tiers_cmd.js': steps(),
   'steps_mesh_warm_budget_cmd.js': steps(),
   'steps_pre_rest_frames_cmd.js': steps(),
+  'steps_pre_ahead_cmd.js': steps({ pin: true }),   // (loadView('steps', …) asks for the view)
   'steps_warm_requeue_cmd.js': steps(),
   'steps_inv_up_cmd.js': steps(),
   'steps_warm_play_cmd.js': steps(),
@@ -128,6 +130,7 @@ const VIEWS = {
   'steps_choice_held_cmd.js': steps(),
   'steps_scope_save_cmd.js': steps({ pin: true }),
   'steps_land_glide_cmd.js': steps(),
+  'steps_land_clip_edge_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
   'steps_glide_arrive_frame_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
   'steps_negpow_glide_cmd.js': steps({ pin: true }),
   'steps_negpow_complex_cmd.js': steps({ pin: true }),
@@ -399,6 +402,7 @@ const VIEWS = {
   'newt_poly_order_cmd.js': steps({ pin: true }),
   'glsl_zoom_closed_cmd.js': steps({ pin: true }),
   'glsl_exp_small_cmd.js': steps({ pin: true }),
+  'glsl_gamma_poles_cmd.js': steps({ pin: true }),
   'series_limit_cmd.js': steps({ pin: true }),
   'steps_zeta_member0_cmd.js': steps(),
   'newt_ab_cmd.js': steps({ pin: true }),
@@ -611,6 +615,7 @@ const VIEWS = {
   'figure_wait_cmd.js': steps({ pin: true }),
   'steps_hue_fade_cmd.js': steps(),
   'steps_land_plateau_cmd.js': steps(),
+  'steps_land_rim_cmd.js': steps(),
   'keep_globe_land_cmd.js': steps(),   // (its URLs ask for the steps view)
   'modweight_floor_cmd.js': steps(),   // (its URLs ask for the steps view)
   'zeta_d_far_cmd.js': steps(),   // (its URLs ask for the steps view)

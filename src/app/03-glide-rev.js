@@ -185,15 +185,18 @@
     requestRender('L');
   }
   // the warming table taken into use, once the steps view's warm jobs for it are done and no glide, play or scrub is under
-  // way; its step's REV programs are then linked (revLinked)
+  // way; its step's REV programs are then linked (revLinked). The jobs of the scope not shown are not waited for: a late
+  // tier (svLateOk), they wait for the page's ready, which waits for this table, and plan with it once it is in use.
+  // true when it took a table into use
   function glideRevWarmed() {
-    if (!revWarm || svGliding() || svInvWarmKey !== svInvKey() || svInvJobs.length || svInvFlushing) return;
+    if (!revWarm || svGliding() || svInvWarmKey !== svInvKey() || svInvJobs.some((j) => !j.scope) || svInvFlushing) return false;
     const r = revWarm;
     revWarm = null;
     revLinked.add(revLinkKey(r.step));
     revTakeIn(r);
     // (the jobs just run planned with it: the glides the key now names are the ones made ready)
     svInvWarmKey = svInvKey();
+    return true;
   }
   // A table taken into use while the thread is parked between two planes changes the frame there at once (Newton's method
   // drew it, missing preimages where the table finds them): the frame it replaces fades out over REV_FADE_MS above the
