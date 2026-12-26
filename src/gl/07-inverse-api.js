@@ -1808,7 +1808,8 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     get parallelCompile() { return !!pcExt; },
     // whether programs `names` of the current chain (static ones by name) are linked for map; never starts one (with no
     // chain there is no chain program to wait for: true, and the card draws as it would)
-    linked(names, map) { return !cur.info || names.every((n) => { const e = DEFS[n] && progs.get(progId(n, cur, map)); return !!e && e.state === 'ready'; }); },
+    // (tfLine is the lines' map cache, so the program tfName gives it)
+    linked(names, map) { return !cur.info || names.every((n0) => { const n = n0 === 'tfLine' ? tfName(false) : n0, e = DEFS[n] && progs.get(progId(n, cur, map)); return !!e && e.state === 'ready'; }); },
     // how many programs are compiling (the panes' "Preparing the GPU" note counts them)
     get pendingLinks() { let n = 0; for (const e of progs.values()) if (e.state === 'pending') n++; return n; },
     // the programs compiling, as {id, key, offView} (key: the chain structure key, 'static' for the others; offView: a
