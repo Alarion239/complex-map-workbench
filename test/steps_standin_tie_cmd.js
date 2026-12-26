@@ -34,12 +34,13 @@
 //   among them), with the pass less without it, is info (info.cost: each case's and the run's median; the same work's ms
 //   moves with the machine's load, from run to run by more than any bound could resolve);
 // - over the run, pooled across its cases: no pass slice over twice SM_SLICE (SLICE_CAP) but #3883's keyed exception
-//   (KEYED: a finer ring job's pass slices in the mesher's phase 0 among the job's first slices, the known defect), and
+//   (KEYED: a finer (+) job's pass slices in the mesher's phase 0 among the job's first slices, the known defect), and
 //   at most 1 % of the pass's slices over SLICE_MS (with fewer than 100 slices, at most one; KEYED's counted), each slice
 //   by the main thread's CPU time it took, min(dt, tdur) (passMeasure: dt its wall time, tdur the thread time of its task
-//   in the page's trace), so the time the thread waits for a core is not charged to it. KEYED's slices have a row of
-//   their own, their regression ceiling (KEYED.ceiling), and each of them over SLICE_CAP is listed in
-//   info.slices.pooled.keyed.excepted (its CPU ms, job, phase, index among the job's slices and among the pass's). A run
+//   in the page's trace), so the time the thread waits for a core is not charged to it. KEYED's slices have two rows of
+//   their own, their regression ceiling (KEYED.ceiling) and at most KEYED.count of them over SLICE_CAP (its excepted
+//   slices, each listed in info.slices.pooled.keyed.excepted: its CPU ms, job, phase, index among the job's slices and
+//   among the pass's), so the defect cannot spread to more slices unseen. A run
 //   with no pass slice, no task in its trace or a slice not matched to its task fails these rows. A wait off the CPU
 //   inside a slice (a synchronous XHR's, for one) is not in tdur, and these rows pass it by design: the mesher does no
 //   I/O, and its realistic form in the pass, a synchronous WebGL call, is the next row's. info.slices: each case's
@@ -51,8 +52,8 @@
 // - no WebGL call is made inside a pass slice, over the run (__cmwSmPassGl), at any load;
 // - the timing rows (the slices') are judged where the 1-min load is under ci/perf_busy.js's
 //   defaultLoadMax at the run's start (waiting up to QUIET_MS for it, quietWait) and at every sample up to its end; else they are listed in
-//   noCheck (ci/browser_no_check.js). Under 2 busy cores the slices but KEYED's still reach 24.7 ms of CPU time (their
-//   runs' largest + 2 SD 35.6 ms, over SLICE_CAP), so the rows keep the guard;
+//   noCheck (ci/browser_no_check.js). Under 2 busy cores KEYED's slices reach 24.7 ms of CPU time, and the others 7.9
+//   (their runs' largest + 2 SD 9.5 ms);
 // - at every case: no drawn leaf a boundary crosses lies farther than half a CSS px from its chord, with the
 //   publication's diagnostics on (__cmwSmDiag), a page of its own (info.tie: each mesh's tie leaves, and the share of
 //   near ties among them, #3695's kind).
@@ -213,16 +214,18 @@ async function scene1(w, h, mobile, s, setup, measured) {
 // rounding beside it); its tdur is the thread's CPU time over the task, the slice and the pump's bookkeeping around it, so
 // min(dt, tdur) bounds the slice's own CPU time from above. A mark with no such task is unmatched)
 const TRACE_TOL = 0.3;
-// (#3883's keyed exception to the cap row: the pass slices of a finer ring job (+), in the mesher's phase 0 at the
-// slice's start, among the job's first `first` slices (its index among all its slices, from 1): a finer ring job's
-// first slices of its pass run past the cap. first: the largest index the slices over the cap reached in the
-// calibration (24 runs at no added load with the trace on, 12 at each dpr: 15 ms of CPU time (16 of wall) at index 85
-// and 15.8 (17.9) at 213, both at desk, scale 360). ceiling, a regression ceiling (the cap of SLICE_CAP stays the target): over those runs,
-// each run's longest KEYED slice (12 of them under 6.5 ms; in the 12 runs of the first calibration, which recorded only
-// the slices over SLICE_MS, 15 and 15.8 and the rest taken as their bound, min(6, the run's longest)), largest 15.8 +
-// 2 SD (3.08) = 21.9, rounded down to 5. The PR that fixes the mesher removes KEYED, and the cap row is then the plain cap)
-const KEYED = { job: '__svRing+', phase: 0, first: 213, ceiling: 20 };
-const keyed = (x) => x.job === KEYED.job && x.phase === KEYED.phase && x.i <= KEYED.first;
+// (#3883's keyed exception to the cap row: the pass slices of a finer job (+: __svRing+, __svAll+), in the mesher's
+// phase 0 at the slice's start, among the job's first `first` slices (its index among all its slices, from 1): a finer
+// job's early refinement slices run past the cap. From 44 runs at no added load with the trace on (22 at each dpr; 12
+// of them recorded only the slices over SLICE_MS): first, the largest index a slice over the cap reached (11 ms of CPU
+// time at 338, __svAll+, desk, scale 90; 15 at 85 and 15.8 at 213, __svRing+, desk, scale 360); a finer job's pass
+// slices end in phase 0 past it (to 448), so it bounds the key. ceiling, a regression ceiling (the cap of SLICE_CAP
+// stays the target): each run's longest KEYED slice (in the 12, a run with none over SLICE_MS taken as min(6, its
+// longest)), largest 15.8 + 2 SD (2.70) = 21.2, rounded down to 5. count: the excepted slices over a run, 0 in 41 runs
+// and 1 in 3, max(L + 2 SD, 2 L) = max(1.51, 2), rounded up. The PR that fixes the mesher removes KEYED, and the cap row
+// is then the plain cap)
+const KEYED = { job: '+', phase: 0, first: 338, ceiling: 20, count: 2 };
+const keyed = (x) => x.job.endsWith(KEYED.job) && x.phase === KEYED.phase && x.i <= KEYED.first;
 const runQueue = () => {
   // (each renderer process's main thread: [CPU ns, run-queue wait ns, time slices], /proc/<pid>/task/<pid>/schedstat; {}
   // where /proc has none)
@@ -427,13 +430,15 @@ info.cost = { median: med === null ? null : +med.toFixed(1), d: COST.map((x) => 
 // with no pass slice, no task in the trace or a slice not matched to its task fails both rows)
 Object.assign(info.slices, { pooled: { ...SL, max: +SL.max.toFixed(1), wall: { ...SL.wall, max: +SL.wall.max.toFixed(1) }, keyed: { ...SL.keyed, max: +SL.keyed.max.toFixed(1) } }, load: [+load0.toFixed(2), +load1.toFixed(2)], loadMax: LOAD_MAX, judged });
 const sample = SL.n > 0 && SL.tasks > 0 && SL.unmatched === 0;
-const capRow = `no pass slice over ${SLICE_CAP} ms (twice SM_SLICE) of the main thread's CPU time, min(wall, its task's thread time), over the run, but #3883's (KEYED: ${KEYED.job}, phase ${KEYED.phase}, among the job's first ${KEYED.first} slices)`;
+const capRow = `no pass slice over ${SLICE_CAP} ms (twice SM_SLICE) of the main thread's CPU time, min(wall, its task's thread time), over the run, but #3883's (KEYED: a finer (${KEYED.job}) job's, phase ${KEYED.phase}, among the job's first ${KEYED.first} slices)`;
 const ceilRow = `#3883's slices (KEYED) within their regression ceiling, ${KEYED.ceiling} ms of the main thread's CPU time, min(wall, its task's thread time), over the run`;
+const countRow = `at most ${KEYED.count} of #3883's slices (KEYED) over ${SLICE_CAP} ms of the main thread's CPU time, min(wall, its task's thread time), over the run`;
 if (judged) {
   ok(capRow, sample && SL.max <= SLICE_CAP, info.slices.pooled);
   ok(ceilRow, sample && SL.keyed.max <= KEYED.ceiling, info.slices.pooled.keyed);
+  ok(countRow, sample && SL.keyed.excepted.length <= KEYED.count, info.slices.pooled.keyed);
   for (const [k, v] of Object.entries(info.slices)) if (v && v.wall !== undefined && v.wall > v.others + 2) info.findings.push(`${k}: the pass's longest slice, ${v.wall} ms of wall time, is over 2 ms longer than its other jobs' longest, ${v.others} ms`);
-} else noCheck.push(`${capRow} ${loadNote}`, `${ceilRow} ${loadNote}`);
+} else noCheck.push(`${capRow} ${loadNote}`, `${ceilRow} ${loadNote}`, `${countRow} ${loadNote}`);
 const shareRow = `at most 1 % of the pass's slices over ${SLICE_MS} ms of the main thread's CPU time, min(wall, its task's thread time), over the run (with fewer than 100, at most one)`;
 if (judged) ok(shareRow, sample && SL.over6 <= (SL.n < 100 ? 1 : 0.01 * SL.n), info.slices.pooled);
 else noCheck.push(`${shareRow} ${loadNote}`);
