@@ -14,7 +14,10 @@
 // - Tiles: at most HARD_MAX of those columns are hard (integration: 145 of 205 at dpr 1, 205 of 410 at dpr 2; now 30
 //   and 51);
 // - Plain's region: its colour (ov, each channel's median of ob over the columns) within OV_TOL levels of Tiles' (the
-//   wheel at a NaN argument, which Plain drew there before, read 240,186,182 on llvmpipe; Tiles' region 246,250,252);
+//   wheel at a NaN argument, which Plain drew there before, read 240,186,182 on llvmpipe; Tiles' region 246,250,252).
+//   It is judged before the control, on its own floor of OV_COLS_MIN columns, so that a Plain whose rim is lost reds here by
+//   name. With albedo's noFin branch undone (`if (uMaterial == 1) return dcolor(w);`, nothing else changed) ov reads 232,238,240
+//   from 15 columns at dpr 1 and 31 at dpr 2 (the control wants 80 %): the region row and the control fail, at both ratios;
 // - Plain's white pixels: none (each channel over WHITE_MIN, spread at most WHITE_SAT, and some channel more than HARD_TOL
 //   levels over ob's) from top to yb + 2, the sea-level line's specks between the wall and the overflow region
 //   (integration: 208 at dpr 1, 232 at dpr 2). The region is white itself, and a pixel that mixes it with the wall is
@@ -42,7 +45,7 @@ const fails = [], info = {}, noCheck = [];
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const RIM_PLAIN_HARD = { 1: 84, 2: 123 };
-const HARD_TOL = 6, OV_MIN = 150, WHITE_MIN = 225, WHITE_SAT = 12, HARD_MAX = 0.25, COLS_MIN = 0.8, OV_TOL = 2, SPECK_FAR = 24, SPECK_DEPTH = 8;
+const HARD_TOL = 6, OV_MIN = 150, WHITE_MIN = 225, WHITE_SAT = 12, HARD_MAX = 0.25, COLS_MIN = 0.8, OV_TOL = 2, OV_COLS_MIN = 10, SPECK_FAR = 24, SPECK_DEPTH = 8;
 // (the window over the rim, in fractions of the pane: x 0.4388 to 0.6755, y 0.2351 to 0.5172)
 const WIN = [0.4388, 0.2351, 0.6755, 0.5172];
 await view(1200, 800, false, false);
@@ -91,10 +94,12 @@ for (const [name, plain] of [['tiles', false], ['plain', true]]) {
   info[name] = r;
   const judged = /llvmpipe/.test(renderer) && (r.dpr === 1 || r.dpr === 2);
   if (!plain && !judged) { noCheck.push(`${name}: not judged (${renderer || 'renderer unknown'}, dpr ${r.dpr})`); continue; }
-  if (!ok(`control (${name}, dpr ${r.dpr}): the rim is found in at least ${COLS_MIN * 100} % of the window's ${r.of} columns`, r.cols >= COLS_MIN * r.of, r)) continue;
-  if (plain) {
+  if (plain && r.cols >= OV_COLS_MIN) {
     const t = info.tiles.ov;
     ok(`the overflow region (Plain, dpr ${r.dpr}): its colour within ${OV_TOL} levels of Tiles' region, ${t}`, r.ov.every((v, k) => Math.abs(v - t[k]) <= OV_TOL), r);
+  }
+  if (!ok(`control (${name}, dpr ${r.dpr}): the rim is found in at least ${COLS_MIN * 100} % of the window's ${r.of} columns`, r.cols >= COLS_MIN * r.of, r)) continue;
+  if (plain) {
     ok(`the rim against the overflow region (Plain, dpr ${r.dpr}): no white pixel between the wall and the overflow region`, r.white === 0, r);
     ok(`the overflow region under the rim (Plain, dpr ${r.dpr}): no wall-coloured speck`, r.speck === 0, r);
     if (judged) ok(`the rim against the overflow region (Plain, dpr ${r.dpr}): at most ${RIM_PLAIN_HARD[r.dpr]} hard columns, a ratchet toward #4142's ${HARD_MAX * 100} % (#4155)`, r.hard <= RIM_PLAIN_HARD[r.dpr], r);
