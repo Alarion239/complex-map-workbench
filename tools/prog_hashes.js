@@ -22,13 +22,16 @@ const TABLE = path.join(ROOT, 'ci', 'program_hashes.json');
 const { source } = require(path.join(ROOT, 'test', 'src_text'));
 const { UNIFORM_VECS, glideBuild } = require(path.join(ROOT, 'test', 'lib', 'glide_build'));
 const MODES = [0, 1];
-// the lists svPrestart passes to GLR.prestartNames (the chain programs, in map modes 0 and 1) and GLR.prestart (the static ones), read from its source,
-// so that a program added there reaches the table
+// the lists the steps view's prestart passes to GLR.prestartNames (the chain programs, in map modes 0 and 1: svPrestartMaps's
+// list, which it asks for whole where links are not slow) and GLR.prestart (the static ones: svPrestart's), read from their
+// source, so that a program added there reaches the table
 function prestartLists() {
-  const text = fs.readFileSync(path.join(ROOT, 'src', 'app', '19-steps-view.js'), 'utf8');
-  const body = text.slice(text.indexOf('function svPrestart('));
-  const list = (re) => { const m = body.match(re); if (!m) throw new Error('prog_hashes: svPrestart no longer matches ' + re); return JSON.parse(m[1].replace(/'/g, '"')); };
-  return { names: list(/GLR\.prestartNames\((\[[^\]]*\]), \[0, 1\]\)/), statics: list(/GLR\.prestart\((\[[^\]]*\])\)/) };
+  const read = (file, fn) => { const text = fs.readFileSync(path.join(ROOT, 'src', 'app', file), 'utf8'); return text.slice(text.indexOf(`function ${fn}(`)); };
+  const list = (body, fn, re) => { const m = body.match(re); if (!m) throw new Error(`prog_hashes: ${fn} no longer matches ${re}`); return JSON.parse(m[1].replace(/'/g, '"')); };
+  return {
+    names: list(read('19-steps-warm.js', 'svPrestartMaps'), 'svPrestartMaps', /GLR\.prestartNames\((\[[^\]]*\])[^;]*, \[0, 1\]\)/),
+    statics: list(read('19-steps-view.js', 'svPrestart'), 'svPrestart', /GLR\.prestart\((\[[^\]]*\])\)/),
+  };
 }
 // the default example's steps, read from the examples' source (src/app/15-examples-guide.js, the entry named 'Strip to disc')
 function defaultExampleSteps() {
