@@ -14,7 +14,8 @@
 // - each band's draw state first drawn in the press's glide (its stack through svStagedLayer) takes less than a frame,
 //   FIRST_WAIT_MS, at its first draw (the warm draw is then the layer job's idle work, rvC's ruling on #3751), each one's
 //   time kept in info;
-// - control: the glide draws bands (a band's state first drawn in the press's glide), and the press is made;
+// - control: the press's glide draws bands (a draw through svStagedLayer in the press's phase, __firstKeys.watchDraws,
+//   whatever the warm-up drew of them before it), and the press is made;
 // - control: once the hold is lifted, the layer jobs leave the queue.
 // smoke (a shard of its own): pull, cbexp and cbsin (∛z then sin, a disc of plane 2, Inside regions), SMOKE_LOADS page
 // loads each, nothing held: each press's glide links no inverse program.
@@ -45,13 +46,14 @@ const open = async (run, hold) => {
   await go(`http://localhost:${PORT}/test.html?ns=${ns}&lang=en&view=steps&glprof`);
   const up = await settled({ max: 60000, until: 'typeof __cmwSteps === "function" && !!window.GLR && !!window.__firstKeys' });
   if (!up.ok) throw new Error(`${run}: the page hooks are not up: ${JSON.stringify(up)}`);
-  await ev(`(__firstKeys.watch = ['svStagedLayer'], __cmwSteps({ holdLayer: ${!!hold}, scope: '${scope}', surf: '${surf}', go: 0, now: true }), 1)`);
+  await ev(`(__firstKeys.watch = ['svStagedLayer'], __firstKeys.watchDraws = {}, __cmwSteps({ holdLayer: ${!!hold}, scope: '${scope}', surf: '${surf}', go: 0, now: true }), 1)`);
 };
 // the press: in the first animation frame that reads ready and at rest, Play's glide to the last plane, with the layer
 // jobs queued then; then the glide to its landing and the rest after it (REST) -> { pressed, pressAt, layers, landed, rest,
-// late, bands }
+// late, bands, bandDraws }
 // late: the inverse programs whose links started after the press ([name, key, ms from the press]); bands: the draw
-// states first drawn after the press whose stack went through svStagedLayer ([ms of their first draw, key])
+// states first drawn after the press whose stack went through svStagedLayer ([ms of their first draw, key]); bandDraws:
+// the press's draws through svStagedLayer, first or not
 const press = async () => {
   await ev(`(() => { const tick = () => { const s = __cmwSteps(); if (s.ready.ready && !s.moving) {
     window.__pb = { at: performance.now(), layers: s.invJobs.filter((j) => j.layer).length };
@@ -64,7 +66,8 @@ const press = async () => {
   return ev(`(() => { const t = window.__pb ? window.__pb.at : Infinity;
     return { pressed: ${pressed.ok}, pressAt: window.__pb ? Math.round(t) : null, layers: window.__pb ? window.__pb.layers : null, landed: ${landed}, rest: ${rest},
       late: GLR.profile().filter((r) => r.inv && r.t0 >= t).map((r) => [r.name, r.key, Math.round(r.t0 - t)]),
-      bands: __firstKeys.first.filter((e) => e.phase === 'press' && e.in.includes('svStagedLayer')).map((e) => [e.ms, e.k]) }; })()`);
+      bands: __firstKeys.first.filter((e) => e.phase === 'press' && e.in.includes('svStagedLayer')).map((e) => [e.ms, e.k]),
+      bandDraws: ((__firstKeys.watchDraws || {}).press || {}).svStagedLayer || 0 }; })()`);
 };
 try {
   await view(1200, 800, false, false);
@@ -73,7 +76,7 @@ try {
       await open(run, true);
       const r = info[run] = await press();
       ok(`${run}: control: Play is pressed at ready, glides to the last plane and comes to rest there`, r.pressed && r.landed && r.rest, r);
-      ok(`${run}: control: the press's glide draws the bands of regions pulled back`, r.rest && r.bands.length > 0, r);
+      ok(`${run}: control: the press's glide draws the bands of regions pulled back`, r.rest && r.bandDraws > 0, r);
       ok(`${run}: the press's glide links no inverse program`, r.rest && r.late.length === 0, r.late);
       ok(`${run}: at the press, the layer jobs are still queued (ready waits for their programs, not their draws)`, r.layers > 0, r);
       ok(`${run}: each band's state first drawn in the press's glide takes less than ${FIRST_WAIT_MS} ms at its first draw`,
