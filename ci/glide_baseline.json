@@ -283,7 +283,7 @@
      "verts": 20.5,
      "mpx": 3.6316,
      "full": 5.8889,
-     "uni": 81.5139,
+     "uni": 82.9306,
      "gp": 0,
      "err": 0,
      "fbs": 0,
@@ -556,6 +556,13 @@
      ],
      "why": "#3952: a staged band draw sets its shape's box (uShBoxS) and the kept walk's reach (uIxKeepT), the far candidates' tests: about 3.5 uniform calls a frame over pull's four later-plane shapes",
      "made": "963cdfbef283064833416d3f50799844acf9b363"
+    },
+    {
+     "keys": [
+      "cbsinall uni"
+     ],
+     "why": "#3954: the staged exclusion engages with every copy at once, so a band draw of cbsinall sets its uniforms (uStJ, uStK, uStY, uStPre, uStSec, uStBox, uStT, uStC): about 1.4 uniform calls a frame",
+     "made": "732c0ea8da5e961c727ba213fe16810e8a81e40e"
     },
     {
      "keys": [

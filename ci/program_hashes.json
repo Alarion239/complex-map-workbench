@@ -2,7 +2,7 @@
  "head": {
   "shared": {
    "GLChain.LIB": "08ea338d73a2",
-   "inverse head": "f35348fb2b64",
+   "inverse head": "4e4abdf76bf7",
    "inverse main": "2f7131690278"
   },
   "scenarios": {
@@ -31,8 +31,8 @@
      "regionPKid": "c50ede0f9f74"
     },
     "glide": {
-     "carried": "c79354f4f0ea",
-     "plain": "cc314e8949c9"
+     "carried": "5cc6ca1b29eb",
+     "plain": "f03e58a14073"
     }
    },
    "Mountain King": {
@@ -60,8 +60,8 @@
      "regionPKid": "c50ede0f9f74"
     },
     "glide": {
-     "carried": "85b44a2d9abb",
-     "plain": "c93dbbec8495"
+     "carried": "d73795982c99",
+     "plain": "71ae80adfb1d"
     }
    }
   }
