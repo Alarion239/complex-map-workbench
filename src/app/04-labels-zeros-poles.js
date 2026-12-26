@@ -342,7 +342,7 @@
         ctx.setLineDash([]); ctx.globalAlpha = 1;
         continue;
       } else continue;
-      cutSaid(pane, `own|${k}|${i}`, c, [[[x0, y0], [x1, y1]]]);
+      cutSaid(pane, `own|${k}|${i}`, c, nearPane(pane, [x0, y0], [x1, y1], 0));
       ctx.strokeStyle = TH.halo; ctx.globalAlpha = TH.haloA; ctx.lineWidth = thin ? 2.5 : 3.5;
       ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
       ctx.globalAlpha = 1; ctx.strokeStyle = TH.cut; ctx.lineWidth = thin ? 1.25 : 1.75;
@@ -626,7 +626,7 @@
           }
           if (look && look.own && look.own(j - 1) && side > 0) hatchCurve(pane, pts, hatchFrom(pane, c, F, proj, pts));
         });
-        cutSaid(pane, `at|${j}|${i}`, banksRay(banks), banks.map((bk) => bk.pts));
+        cutSaid(pane, `at|${j}|${i}`, banksRay(banks), cutInView(pane, banks.map((bk) => bk.pts)));
         if (look && look.own && look.own(j - 1)) branchDot(pane, F(c.p), proj);
         if (look && look.marks && c.editable) {
           const h = cutHandleAt(pane, F, c, st, win, proj, !!(look.own && look.own(j - 1)));
@@ -645,7 +645,7 @@
           const pts = ws.map((t) => t.map((w) => (CX.isFin(w) ? (proj ? proj(w) : pane.w2s(w)) : null)));
           strokeCurves(pane, pts);
           carriedCuts.push({ step: j, solid: true, pre: true, w: ws.map((t) => t.filter(CX.isFin).map((w) => [w.re, w.im])), s: pts });
-          cutSaid(pane, `pre|${j}|${i}`, null, pts);
+          cutSaid(pane, `pre|${j}|${i}`, null, cutInView(pane, pts));
         }
       }
     }
@@ -672,20 +672,20 @@
       strokeCurves(pane, [pts], [6, 4]);
       if (dot) branchDot(pane, F(c.p), proj);
       carriedCuts.push({ step: 0, rept: true, solid: false, w: ws, s: pts });
-      cutSaid(pane, `rept|${i}`, banksRay([{ pts, ws }]), [pts]);
+      cutSaid(pane, `rept|${i}`, banksRay([{ pts, ws }]), cutInView(pane, [pts]));
     });
   }
   let carriedCuts = [];
   // A plane's cuts in words, for its description (paneSay's 'cuts'), from what the frame draws: cutSaid(pane, key, cut,
-  // curves) records a cut drawn in pane under key (its kind, step and place in its list: a cut drawn twice in a frame is
-  // one) when one of its screen polylines curves is stroked inside the pane (cutInView), as what it is in the picture's
+  // seen) records a cut drawn in pane under key (its kind, step and place in its list: a cut drawn twice in a frame is
+  // one) when it is stroked inside the pane (seen: cutInView of its screen polylines), as what it is in the picture's
   // plane: a straight ray { p, ang }, a segment { a, b }, or null (a curve, which a branch point and a direction cannot
   // name). Up to CUTS_NAMED cuts, none of them a curve, are named one by one ("Branch cuts: from ω outward at 120°; from ω²
   // outward at 240°."); more, or a curve among them, are counted ("7 branch cuts.")
   const CUTS_NAMED = 3;
   const cutsSaid = new WeakMap();   // pane → { begun: the frame (pane.begun), cuts: key → ray, segment or null }
-  function cutSaid(pane, key, cut, curves) {
-    if (!cutInView(pane, curves)) return;
+  function cutSaid(pane, key, cut, seen) {
+    if (!seen) return;
     let q = cutsSaid.get(pane);
     if (!q || q.begun !== pane.begun) cutsSaid.set(pane, (q = { begun: pane.begun, cuts: new Map() }));
     q.cuts.set(key, cut);
@@ -842,7 +842,7 @@
           carriedCuts.push({ step: j, solid: !!solid, w: ws, s: pts });
           strokeCurves(pane, [pts], solid ? [] : [6, 4]);
         });
-        cutSaid(pane, `at|${j}|${i}`, banksRay(banks), banks.map((bk) => bk.pts));
+        cutSaid(pane, `at|${j}|${i}`, banksRay(banks), cutInView(pane, banks.map((bk) => bk.pts)));
         if (!c.editable) continue;
         const h = cutHandleAt(pane, F, c, st, win, null, false);
         if (h) handles.push({ x: h.s[0], y: h.s[1], step: j, p: c.p, deg: st.params.cut ?? 180, F, q: h.q, from: j - 1, to: k });
@@ -894,7 +894,7 @@
         const scr = tracks.map((t) => t.map((z) => pane.w2s(z)));
         strokeCurves(pane, scr);
         carriedCuts.push({ step: j, solid: true, pre: true, w: tracks.map((t) => t.map((z) => [z.re, z.im])), s: scr });
-        cutSaid(pane, `pre|${j}|${i}`, null, scr);
+        cutSaid(pane, `pre|${j}|${i}`, null, cutInView(pane, scr));
         if (!c.editable) continue;
         let R = st.handleR > 0 ? st.handleR : Math.min(win.x1 - win.x0, win.y1 - win.y0) * 0.33, done = false;
         for (let tries = 0; tries < 14 && !done; tries++, R *= 0.7) {
