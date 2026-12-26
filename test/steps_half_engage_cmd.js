@@ -26,7 +26,9 @@
 // - R4, a hidden document: Plane z², a glide with the document hidden for HIDDEN_MS after its first moving frame
 //   (document.hidden and visibilitychange emulated, the main thread held meanwhile, as a background tab draws no
 //   frame): no reading of the glide spans it (none of HIDDEN_MS or more). Must-fail: with svHalf.t kept through it
-//   (halfVisClear: false), a reading of at least HIDDEN_MS is taken;
+//   (halfVisClear: false), a reading of at least HIDDEN_MS is taken. A glide whose time runs out before its first frame
+//   (a loaded host) draws no moving frame to hide the document after: up to HIDE_TRIES glides each, and where none was
+//   hidden, a control's failure on llvmpipe under the load guard, else a noCheck naming the load;
 // - R5, a false gross comes back: Plane z², the readings pinned at 200 ms (halfMs: a test hook's GPU time, over
 //   SV_HALF_GROSS) for one glide: the level is 1 after it; then pinned at 1 ms, under the guard's exit, and once the
 //   guard's probe gap (SV_HALF_PROBE_MS) has passed, the next glide probes full resolution and returns the level to 0:
@@ -65,7 +67,7 @@ const LOAD_MAX = BUSY.defaultLoadMax(os.cpus().length);
 const READY_MS = 120000;     // the longest the page takes to be ready (a cold shader cache on lavapipe: about 25 s)
 const GLIDE_MS = 120000;     // the longest a glide of rat12 at dpr 2 takes to rest (frames of up to 7 s, and its arrival's)
 const GROSS = 167;           // 19-steps-half.js's SV_HALF_GROSS
-const HIDDEN_MS = 2000;
+const HIDDEN_MS = 2000, HIDE_TRIES = 3;   // (R4's hidden time; the glides it tries for one hidden in its motion)
 // (R6's budget for the guard, a test hook's (halfBudget): CHEAP_K times Plane z²'s median moving interval at dpr 1 in the
 // same run, read under CHEAP_CAL_MS, which no frame reaches; on lavapipe 27-44 ms moving, so about 70 ms)
 const CHEAP_K = 2, CHEAP_CAL_MS = 100000;
@@ -153,23 +155,37 @@ const s3m = info.mustFailScrub = await scrub({ halfArriveScrub: true });
 ok('must-fail: with the settle frame read as an arrival, the count of readings over budget or the level rises (R3 red)', s3m.overAfter > s3m.overBefore || s3m.level > s3m.levelBefore, s3m);
 
 // R4: a hidden document in the middle of a glide
-const hide = () => ev(`(() => { const n = () => (f => f.full + f.half)(__cmwSteps().half.frames), f0 = n();
-  // (in the page, before the glide starts: the document hidden in the animation-frame callback that first sees the
-  // glide's first moving frame drawn, so that the hidden time falls before the glide's next frame or its arrival, not in
-  // its grace)
-  const tick = () => { if (n() === f0) { requestAnimationFrame(tick); return; }
+const hide = () => ev(`(() => { const S = () => __cmwSteps(), n = () => (f => f.full + f.half)(S().half.frames), f0 = n(), gen = window.__svHideGen = (window.__svHideGen || 0) + 1;
+  // (in the page, before the glide starts: the document hidden in the animation-frame callback that first sees a moving
+  // frame of the glide drawn (the glide still under way after it) with no link pending, so that the governor has read the
+  // glide's grace and its next frame or its arrival is read across the hidden time. A glide whose first frame comes after
+  // its time has run out (a loaded host) draws none: the document is not hidden, and the glide is tried again, hideOf)
+  const tick = () => { if (window.__svHideGen !== gen) return;
+    if (n() === f0 || !S().anim || GLR.frameStatus().pending) { if (n() === f0 || S().anim) requestAnimationFrame(tick); return; }
     Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); document.dispatchEvent(new Event('visibilitychange'));
     const end = performance.now() + ${HIDDEN_MS}; while (performance.now() < end) { /* a background tab draws no frame */ }
     delete document.hidden; document.dispatchEvent(new Event('visibilitychange')); window.__svHidden = true; };
   window.__svHidden = false; requestAnimationFrame(tick); return 1; })()`);
-await open(PLANE, null);
-const h4 = info.r4 = await glide(1, hide);
-ok('R4: control: the document was hidden in the glide', await ev('window.__svHidden'), null);
-ok(`R4: no reading of a glide spans a hidden document (none of ${HIDDEN_MS} ms or more)`, h4.reads.every(([ms]) => ms < HIDDEN_MS), h4.reads);
-await open(PLANE, { halfVisClear: false });
-const h4m = info.mustFailHidden = await glide(1, hide);
-h4m.hidden = await ev('window.__svHidden');
-ok(`must-fail: with the interval kept through the hidden document, a reading of ${HIDDEN_MS} ms or more is taken (R4 red)`, h4m.reads.some(([ms]) => ms >= HIDDEN_MS), h4m.reads);
+// (scene PLANE on a fresh page with switches o, glides between planes 1 and 0, the document hidden in each, until one
+// was hidden in its motion, at most HIDE_TRIES -> that glide's record, with hidden and the glides tried)
+const hideOf = async (o) => {
+  await open(PLANE, o);
+  let r = null;
+  for (let i = 0; i < HIDE_TRIES && !(r && r.hidden); i++) { r = await glide(i % 2 ? 0 : 1, hide); r.hidden = await ev('window.__svHidden'); r.tries = i + 1; }
+  return r;
+};
+// (no glide hidden in its motion: a control's failure on llvmpipe under the load guard, else a noCheck naming the load)
+const hiddenIn = async (r, row) => {
+  if (r.hidden) return true;
+  const q = await judged();
+  if (q.ok) ok(`${row}: control: the document was hidden in a glide's motion, in one of ${HIDE_TRIES}`, false, r);
+  else noCheck.push(`${row}: the document was hidden in none of ${HIDE_TRIES} glides' motion (a glide whose time ran out before its first frame draws none), renderer ${q.r || '(not read)'}, 1-minute load ${q.load}, not judged`);
+  return false;
+};
+const h4 = info.r4 = await hideOf(null);
+if (await hiddenIn(h4, 'R4 (in info.r4)')) ok(`R4: no reading of a glide spans a hidden document (none of ${HIDDEN_MS} ms or more)`, h4.reads.every(([ms]) => ms < HIDDEN_MS), h4.reads);
+const h4m = info.mustFailHidden = await hideOf({ halfVisClear: false });
+if (await hiddenIn(h4m, 'R4\'s must-fail (in info.mustFailHidden)')) ok(`must-fail: with the interval kept through the hidden document, a reading of ${HIDDEN_MS} ms or more is taken (R4 red)`, h4m.reads.some(([ms]) => ms >= HIDDEN_MS), h4m.reads);
 
 // R5: a false gross comes back at the next probe
 await open(PLANE, { halfMs: 200 });
