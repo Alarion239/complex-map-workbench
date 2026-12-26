@@ -1643,7 +1643,7 @@ const Inverse = (() => {
     // search ends at the first leaf that covers in full. A node whose certificate fails is not searched further
     // (rst.fail); REPEAT_NODES_MAX solves end the search (rst.cap)
     const reptRec = (j, Lf) => {
-      const o = ops[j], { P, Q, n, head } = o.p, E = prep.rept ? prep.rept.E : null;
+      const o = ops[j], { P, Q, n, head, sg } = o.p, E = prep.rept ? prep.rept.E : null;
       const pruned = (v, dv, r, J) => reptPruned(E && E[r], v, dv, pix * Math.sqrt(Math.abs(J[0] * J[3] - J[1] * J[2])));
       // (a monomial step on a disc: the closed form decides first, with no root solved, unless opts.reptClosed is false;
       // a covered pixel's leaf is the disc's centre at the preimages' |dz/dw|: it stands for the covered preimage, which
@@ -1664,7 +1664,7 @@ const Inverse = (() => {
       const go = (v, dv, depth, J, path) => {
         if (rst.nodes >= Math.min(REPEAT_NODES_MAX, opts.reptNodes || Infinity)) { rst.cap = true; return true; }
         rst.nodes++;
-        const nd = depth === 0 && head ? reptNode(head.P, head.Q, v, dv) : reptNode(P, Q, v, dv);
+        const nd = depth === 0 && head ? reptNode(head.P, head.Q, v, dv, sg) : reptNode(P, Q, v, dv, sg);
         if (!nd) { rst.fail = true; return false; }
         for (let i = 0; i < REPT_DEG; i++) {
           const d = nd.d[i], J2 = [d.re * J[0] - d.im * J[2], d.re * J[1] - d.im * J[3], d.im * J[0] + d.re * J[2], d.im * J[1] + d.re * J[3]];
