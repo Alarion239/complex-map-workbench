@@ -1522,7 +1522,8 @@ const Inverse = (() => {
   //  still running), tl (the tail rule's stop), kEnd (kRange's end)}].
   //  leaves: every visited leaf in walk order: {z, J (dz/dw, real 2x2 row-major), JL (dΛ/dw) | null, lvl (px),
   //  lg: [x, y] | null, lam, dX, dY (dz per pixel step), s (region distance, px), cv (coverage), cov, D (DS: the start
-  //  key's, a covering leaf's with fading poles)}. start: the start key's front leaf (prep.fadeS > 0), or null.
+  //  key's, a covering leaf's with fading poles)}. start, startR: the start key's front leaf and its runner-up
+  //  (prep.fadeS > 0; InvPatterns.frontTake, and frontWeight for the start colour's mix of the two), or null.
   //  entries: the admitted compositing buffer, front to back ({lf, D, z, cv, ...}); restT: the transmittance of the
   //  covering candidates the buffer did not keep (InvPatterns.restAcc: 1 - alpha cv / U each, a run of one set as its
   //  union; opts.alpha, default 1).
@@ -1822,7 +1823,7 @@ const Inverse = (() => {
       return null;
     };
     rec(ops.length - 1, { u: w, J: [1, 0, 0, 1], JL: null, lvl: Infinity, lg: null, lam: null, anc: null, path: '' });
-    const out = { leaves, visited, capped, truncated: truncated || capped, tailInf, entries: order(ent, tw, trot), nCov, U, restT: restA.T(ent, U), start: st.c && st.c.lf };
+    const out = { leaves, visited, capped, truncated: truncated || capped, tailInf, entries: order(ent, tw, trot), nCov, U, restT: restA.T(ent, U), start: st.c && st.c.lf, startR: (st.c && st.r && st.r.lf) || null };
     if (ends) out.ends = ends;
     // a REPT plan's verdict for the pixel: 1 covered (a leaf covers), 0 empty (the search ran out, every leaf resolved),
     // -1 unresolved (a failed certificate, the node budget, or an unresolved leaf, and no cover)
@@ -2274,7 +2275,7 @@ const Inverse = (() => {
   return {
     LEAF_CAP, WIN_MAX, MIN_WIN, KEY_RAMP_H, IPOW_MAX, OPS_MAX, REV_MEMBERS, POLY_MAX, M_MAX, RAMP, LAM_CUT, PATTERNS, HOM_EXACT, IMAGEBOX_CAP,
     REPEAT_COPIES_MAX, REPEAT_NODES_MAX, REPT_TILE_SOLVES, REPT_FAST_NODES, REPT_U, REPT_GAMMA, REPT_FORM, REPT_ROUND, REPT_FIN, REPT_VIETA, REPT_POL, REPT_AA_TOL, REPT_AA_REACH, REPT_CF_TAYLOR, REPT_RIM,
-    newtUnseeded, newtStepOf, newtFamily, stepOps, chainOpts, rangeOpts, REPT_RANGE, affOf, programOps, planChain, pointPre, pointPlan, critValues, critForward, CRIT_INF, inverseKey, opSig, prepare, enumerate, secRange, sheetKey, front, dTie, ORDER_D, TIE_D, tieBand, keepBand, orbit, keySing, keyPeriod, keyClasses, KEY_SAME, keyW, perReduce, affStopLB, mobStopLB, POW_EPS, opFeatures, singular, singularAfter, accumulation, polyHom, imageBox, entireOp, renderCPU, rationalForm, frontByStep: byStep, order, zoomCert, paneReach, setCertOn,
+    newtUnseeded, newtStepOf, newtFamily, stepOps, chainOpts, rangeOpts, REPT_RANGE, affOf, programOps, planChain, pointPre, pointPlan, critValues, critForward, CRIT_INF, inverseKey, opSig, prepare, enumerate, secRange, sheetKey, front, dTie, tieBefore, ORDER_D, TIE_D, tieBand, keepBand, orbit, keySing, keyPeriod, keyClasses, KEY_SAME, keyW, perReduce, affStopLB, mobStopLB, POW_EPS, opFeatures, singular, singularAfter, accumulation, polyHom, imageBox, entireOp, renderCPU, rationalForm, frontByStep: byStep, order, zoomCert, paneReach, setCertOn,
     shapePx, patternColor, Kof, Kraw, Bof, stopBand, SEC_N_MAX, homExact, refsOf, homOps, homBuilt, reptCuts, shapeAnchor, fwdOps, singleRootW, NEWT_K, NEWT_RAY, newtRayStages, newtRimFns, newtRimApply, NEWT_POL, NEWT_DEF, NEWT_SEEDS, NEWT_LAD, NEWT_LADDER, NEWT_SAME, NEWT_SPAN, NEWT_POLY_MAX, NEWT_RAT_MAX, NEWT_ABERTH_IT, NEWT_ABERTH_ROT, RAT_DROP, ROOT_DIR, ROOT_POLISH, ratDeg, newtBackK, newtGridK, newtSeedCounts,
     // internals for the node tests (and the GLSL parity tests): the cancellation-free family bases, the disc
     // enclosures of imageBox
