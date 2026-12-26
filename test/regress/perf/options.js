@@ -22,7 +22,8 @@ const REPS = Math.max(1, parseInt(opt('reps', QUICK ? '2' : '3'), 10));
 // SPEC 12.5 (z^i of H at dpr 2), 2 reps. The full suite runs at phase gates.
 const QUICK_UNITS = new Set(['mesh', 'image.default.m240', 'image.logUHP.m240', 'image.logUHP.m1920', 'image.chain4.m240', 'sphere.logUHP', 'examples', 'scrub', 'hover.default', 'image.ziH.m240.dpr2']);
 // Timings are only comparable on a quiet machine: before every unit the runner waits (up to LOAD_WAIT_S) for the
-// 1-minute load average to drop under LOAD_MAX, and records the units that started busy (meta.busyUnits). With
+// 1-minute load average to drop under LOAD_MAX, and records the units that started busy (meta.busyUnits); this is the
+// perf runner's guard on every platform (the browser suites' timed rows read ci/perf_busy.js's sectionGuard). With
 // --require-quiet (baseline recording) a busy machine aborts the run instead. A unit is cut off after UNIT_TIMEOUT_S
 // (the browser is relaunched), so a stalled machine cannot hold the suite for 25 minutes.
 const LOAD_MAX = Number(opt('load-max', String(Math.max(4, os.cpus().length * 0.45))));

@@ -15,20 +15,20 @@
 //   install for the new map (refineAsk) asks a frame only once its computing is done, past the bar.
 // Each is asked within its bar of the wait's start, from at least 6 runs: the largest + 75 ms, rounded down to 5 ms
 // (the runs on llvmpipe, 4 cores). The bars are llvmpipe's: on a renderer whose name says otherwise (DRAWN_BY, read from
-// the page; one whose name cannot be read is judged) the rows make no check. A bar is judged only while the 1-min load average is under LOAD_MAX (ci/perf_busy.js's
-// defaultLoadMax) at the scene's start (after waiting up to QUIET_MS for it, quietWait) and at every sample up to its ask; else the row
-// made no check, returned in noCheck (ci/browser_no_check.js: the runner's log, head line and summary show it) with its
-// time and loads. Then, at rest once the links land, no frame is asked for REST_MS but by a program landing
+// the page; one whose name cannot be read is judged) the rows make no check. A bar is judged only where ci/perf_busy.js's
+// guard reads the machine quiet over the scene, from its start (after waiting up to QUIET_MS for it, guardWait) to its
+// ask (sectionGuard: foreign CPU where /proc is, else the 1-min load); else the row made no check, returned in noCheck
+// (ci/browser_no_check.js: the runner's log, head line and summary show it) with its time and the guard's reading. Then, at rest once the links land, no frame is asked for REST_MS but by a program landing
 // (GLR.onReady): no wait's timer is left.
-// info: per scene the wait's start and the ask (ms from the scene's start), the loads, and the frames asked (the asker
-// ring).
-// A command file for a CDP daemon (test/cdp_kit README); prints {pass, fails, noCheck, info}.
+// info: per scene the wait's start and the ask (ms from the scene's start), the guard's readings (wait: at the quiet
+// wait's end; guard: over the scene), and the frames asked (the asker ring).
+// A command file for a CDP daemon (test/cdp_kit README); prints {pass, fails, noCheck, info, guard}.
 const fails = [], info = {}, noCheck = [];
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
-// (the 1-min load average under which a bar is judged, and the wait for it: ci/perf_busy.js's)
-const os = process.mainModule.require('os'), BUSY = process.mainModule.require(path.join(DIR, '..', '..', 'ci', 'perf_busy.js'));
-const LOAD_MAX = BUSY.defaultLoadMax(os.cpus().length), QUIET_MS = 60000;
-const quietLoad = async () => +(await BUSY.quietWait({ limit: LOAD_MAX, maxWaitMs: QUIET_MS, pollMs: 1000, sleep, log: () => {} })).after.toFixed(2);
+// (the guard under which a bar is judged, and the wait for a quiet machine: ci/perf_busy.js's; -> the guard's reading at
+// the wait's end)
+const BUSY = process.mainModule.require(path.join(DIR, '..', '..', 'ci', 'perf_busy.js')), QUIET_MS = 60000;
+const quietLoad = async () => +(await BUSY.guardWait({ maxWaitMs: QUIET_MS, pollMs: 1000, sleep })).after.toFixed(2);
 // (the window at rest: a wait's timer asks its frame SM_LINKING_MS + 20 ms (270 ms) after its stamp, so one left behind
 // would ask within the first 270 ms; REST_MS is over ten of those)
 const REST_MS = 3000;
@@ -64,12 +64,12 @@ const judge = async (key, name, load) => {
     TIMED = !DRAWN_BY || /llvmpipe/i.test(DRAWN_BY);
     info.drawnBy = DRAWN_BY;
   }
-  const load1 = +BUSY.sectionLoad().toFixed(2);
-  const W = info[key] = Object.assign(await ev('window.__clk'), { load, load1, asks: ((await ev('__cmwAskRing(false)')) || []).slice(0, 12).map((e) => e.tag) });
+  const g = BUSY.sectionGuard({ timed: TIMED });
+  const W = info[key] = Object.assign(await ev('window.__clk'), { wait: load, guard: g.note, asks: ((await ev('__cmwAskRing(false)')) || []).slice(0, 12).map((e) => e.tag) });
   const ms = W.ask !== null && W.start !== null ? +(W.ask - W.start).toFixed(1) : null;
   W.ms = ms;
   const row = `${name}: the stand-in is asked within ${BAR[key]} ms of the wait's start, the page kept quiet`;
-  const why = !TIMED ? `the bar is llvmpipe's, the pane draws with ${DRAWN_BY}` : load < LOAD_MAX && load1 < LOAD_MAX ? '' : `load ${load} / ${load1}, under ${LOAD_MAX}`;
+  const why = !TIMED ? `the bar is llvmpipe's, the pane draws with ${DRAWN_BY}` : g.quiet ? '' : g.why;
   if (!why) ok(row, ms !== null && ms <= BAR[key], W);
   else noCheck.push(`${row}: ${ms} ms (${why})`);
 };
@@ -131,4 +131,4 @@ info.rest = ((await ev('__cmwAskRing(false)')) || []).map((e) => e.tag + (e.ms !
 ok(`at rest once the links land, in ${REST_MS} ms no frame is asked but by a program landing (GLR.onReady): no wait's timer left`,
   info.rest.filter((t) => !/^draw/.test(t) && !/^GLR\.onReady/.test(t)).length === 0, info.rest);
 
-return { pass: fails.length === 0, fails, noCheck, info };
+return { pass: fails.length === 0, fails, noCheck, info, guard: BUSY.guardTally() };

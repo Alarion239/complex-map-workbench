@@ -50,9 +50,9 @@
 //   schedstat); info.findings: a judged run's case whose pass slice's wall time is longer than its other jobs' longest
 //   by over 2 ms;
 // - no WebGL call is made inside a pass slice, over the run (__cmwSmPassGl), at any load;
-// - the timing rows (the slices') are judged where the 1-min load is under ci/perf_busy.js's
-//   defaultLoadMax at the run's start (waiting up to QUIET_MS for it, quietWait) and at every sample up to its end; else they are listed in
-//   noCheck (ci/browser_no_check.js). Under 2 busy cores KEYED's slices reach 24.7 ms of CPU time, and the others 7.9
+// - the timing rows (the slices') are judged where ci/perf_busy.js's guard reads the machine quiet from the run's start
+//   (waiting up to QUIET_MS for it, guardWait) to its end (sectionGuard: foreign CPU where /proc is, else the 1-min
+//   load); else they are listed in noCheck (ci/browser_no_check.js). Under 2 busy cores KEYED's slices reach 24.7 ms of CPU time, and the others 7.9
 //   (their runs' largest + 2 SD 9.53 ms, 0.47 ms under SLICE_CAP): the cap and 1 % rows keep the guard with the
 //   ceiling and count rows, which need it;
 // - at every case: no drawn leaf a boundary crosses lies farther than half a CSS px from its chord, with the
@@ -74,16 +74,15 @@
 //   - info.sheets: the counts, the ambiguous pixels and the stand-in's no worse than the linked frame's, ring by ring
 //     (#3842's done-when).
 // info: the buckets before and after, the pass's work and slices, the times of the frames.
-// A command file for a CDP daemon (test/cdp_kit README); prints {pass, fails, info, noCheck}.
+// A command file for a CDP daemon (test/cdp_kit README); prints {pass, fails, info, noCheck, guard}.
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
 const CAYLEY = { type: 'mobius', params: { a: '1', b: '-i', c: '1', d: 'i' }, on: true };
 const P5 = { type: 'poly', params: { co: '1, 0, 0, 0, 1, 0' }, on: true };
 const TIP_R = 40, EDGE_D = 90, POP_D = 24, SLICE_MS = 6, SLICE_CAP = 10, L_MAX = 4, SMALL_WORK = 20000;
-// (the 1-min load average under which the timing rows are judged, and the wait for it before the run: ci/perf_busy.js's)
-const os = process.mainModule.require('os'), BUSY = process.mainModule.require(path.join(DIR, '..', '..', 'ci', 'perf_busy.js'));
-const LOAD_MAX = BUSY.defaultLoadMax(os.cpus().length), QUIET_MS = 60000;
-const load0 = (await BUSY.quietWait({ limit: LOAD_MAX, maxWaitMs: QUIET_MS, pollMs: 1000, sleep: (ms) => new Promise((r) => setTimeout(r, ms)), log: () => {} })).after;
+// (the guard under which the timing rows are judged, and the wait for a quiet machine before the run: ci/perf_busy.js's)
+const BUSY = process.mainModule.require(path.join(DIR, '..', '..', 'ci', 'perf_busy.js')), QUIET_MS = 60000;
+const wait = (await BUSY.guardWait({ maxWaitMs: QUIET_MS, pollMs: 1000, sleep: (ms) => new Promise((r) => setTimeout(r, ms)) })).after;
 // (OUTCOMES: #3843's ratchets (target 0, only lowered), by size, scale and device pixel ratio (below 2 takes 1's), then
 // by the hash of the settled linked frame: far, far16, at scale 360 pop, and away16 (the pixels the pass sends past
 // 16 px, #3888's; 0 where it is not given). From 6 runs at dpr 1 and 2 of the integration head 060dbb1ef, with #3861's
@@ -421,15 +420,14 @@ for (const [size, w, h, mobile] of [['desk', 1200, 800, false], ['phone', 390, 8
   ok(`desk, scale 90, a budget of ${SMALL_WORK}: the pass's work is within it, read before each leaf with ${L_MAX} to spare`,
     !!ps && ps.some((x) => x && x.left > 0) && ps.every((x) => !x || (x.work <= SMALL_WORK && x.leafMax + 3 <= L_MAX)), ps);
 }
-// (the rows judged only where the 1-min load is under LOAD_MAX (ci/perf_busy.js's defaultLoadMax) at the run's start and
-// at every sample up to its end; else listed in noCheck)
-const load1 = BUSY.sectionLoad(), judged = load0 < LOAD_MAX && load1 < LOAD_MAX;
-const loadNote = `(load ${load0.toFixed(2)} and ${load1.toFixed(2)}, judged under ${LOAD_MAX})`;
+// (the rows judged only where ci/perf_busy.js's guard reads the run quiet, from its start to its end; else listed in noCheck)
+const g = BUSY.sectionGuard(), judged = g.quiet;
+const loadNote = `(${g.why})`;
 const med = COST.length ? [...COST].sort((a, b) => a - b)[COST.length >> 1] : null;
 info.cost = { median: med === null ? null : +med.toFixed(1), d: COST.map((x) => +x.toFixed(1)) };
 // (the slices, pooled over the run's cases, by their measure, min(dt, tdur); their wall times in pooled.wall. A sample
 // with no pass slice, no task in the trace or a slice not matched to its task fails both rows)
-Object.assign(info.slices, { pooled: { ...SL, max: +SL.max.toFixed(1), wall: { ...SL.wall, max: +SL.wall.max.toFixed(1) }, keyed: { ...SL.keyed, max: +SL.keyed.max.toFixed(1) } }, load: [+load0.toFixed(2), +load1.toFixed(2)], loadMax: LOAD_MAX, judged });
+Object.assign(info.slices, { pooled: { ...SL, max: +SL.max.toFixed(1), wall: { ...SL.wall, max: +SL.wall.max.toFixed(1) }, keyed: { ...SL.keyed, max: +SL.keyed.max.toFixed(1) } }, guard: { wait: +wait.toFixed(2), section: g.note }, judged });
 const sample = SL.n > 0 && SL.tasks > 0 && SL.unmatched === 0;
 const capRow = `no pass slice over ${SLICE_CAP} ms (twice SM_SLICE) of the main thread's CPU time, min(wall, its task's thread time), over the run, but #3883's (KEYED: a finer (${KEYED.job}) job's, phase ${KEYED.phase}, among the job's first ${KEYED.first} slices)`;
 const ceilRow = `#3883's slices (KEYED) within their regression ceiling, ${KEYED.ceiling} ms of the main thread's CPU time, min(wall, its task's thread time), over the run`;
@@ -446,4 +444,4 @@ else noCheck.push(`${shareRow} ${loadNote}`);
 // (the off-CPU wait a thread's time cannot see, a synchronous WebGL call inside the pass, by count: judged at any load)
 info.slices.gl = GL;
 ok('no WebGL call inside a pass slice, over the run (__cmwSmPassGl)', SL.n > 0 && Object.keys(GL).length === 0, { calls: GL, slices: SL.n });
-return { pass: fails.length === 0, fails, info, noCheck };
+return { pass: fails.length === 0, fails, info, noCheck, guard: BUSY.guardTally() };

@@ -492,14 +492,46 @@ machines (`ci/perf_shard.js` without `--advisory`; GitHub's machines are never i
    BUSY, `compare_perf.py` and the shard exit **3**, "invalid: machine busy": no verdict either way; run again on a
    quiet machine.
 
-The browser suites that time a section (`standin_clock_cmd.js`, `steps_fix_cap_cmd.js`, `steps_hue_fade_cmd.js` and the
-other suites that call `quietWait`) judge it on the load the same way: `quietWait` waits for a quiet start and begins the section's
-watch, which reads the 1-minute load every second, and the suite reads `sectionLoad()` at its end: the largest load read
-since the start, so a lint run between two quiet readings makes the section loaded (#3970). The load is still the 1-minute
-average, which lags a burst of seconds; a machine's instantaneous CPU use is not read.
+The browser suites that time a section (`standin_clock_cmd.js`, `steps_fix_cap_cmd.js`, `steps_hue_fade_cmd.js`,
+`steps_pan_peel_cmd.js`, `steps_staged_skip_cmd.js`, `steps_standin_bare_cmd.js`, `steps_standin_tie_cmd.js`,
+`steps_standin_zoom_cmd.js`, `steps_strip_recheck_cmd.js`) judge it with `ci/perf_busy.js`'s guard: `guardWait` waits for a
+quiet machine and starts the section, and `sectionGuard` reads it at the end, sampled every second in between. Which
+guard judges is the platform's, and every noCheck line names it:
+- **The foreign-CPU guard, where `/proc` is (Linux, the llvmpipe runners).** On 4 cores a quiet run's own llvmpipe threads
+  lift the 1-minute load to 2.4–3.1, so the load cannot tell quiet from disturbed (#4068). The guard reads the CPU spent
+  outside the suite's own process tree over the section, in cores: `/proc/stat`'s busy jiffies (user, nice, system, irq,
+  softirq; not idle, iowait or steal) less the tree's (the daemon, Chrome and every descendant, walked again by ppid at
+  every sample; a child reaped mid-section counts through its parent's cutime and cstime), over the wall time and HZ.
+  The tree's own share of irq and softirq reads as foreign, a slight overestimate that is not corrected. A section is
+  quiet under `FOREIGN_MAX` foreign cores, calibrated below. The 1-minute load stays in each row's info beside the
+  foreign reading, so the two can be compared across trains.
+- **The load guard, where there is no `/proc` (`mac-gpu`, Windows).** The 1-minute load under `max(4, 0.45 x cores)` (4.5
+  on `mac-gpu`), at the start and at every sample up to the end (#3970). The Windows runner's guard is Pietro's call.
 
-`test/t_perf_busy.js` (the wait and the section's watch, with a fake load source and timer, and the mutant that reads the
-two ends only) and `test/regress/test_compare.py` (BUSY, the two clean passes, exit 3) test it.
+A suite returns its guard's tally as `guard` (`guardTally`: each timed reading with its foreign cores and load). A suite
+whose every timed row went to noCheck tested nothing: `ci/browser.js` reports it **not judged**, never as a pass, and exits
+3 when nothing failed, so the flake ladder runs it again (`ci/browser_no_check.js`'s `notJudged`). A row whose bar does
+not hold on the renderer (another than llvmpipe) is not a timed reading.
+
+**`FOREIGN_MAX` (calibration, #4068).** On the 4-core llvmpipe runner (Vulkan 1.4.318), with the probe suites
+`standin_clock_cmd.js` and `steps_strip_recheck_cmd.js` (their four timed rows), every row judged:
+
+| burners (k) | runs per suite | foreign cores | 1-min load | rows over their bar | noCheck at 0.25 | noCheck under the load guard (4) |
+|---|---|---|---|---|---|---|
+| 0 | 6 | -0.12 to 0.15 | 1.46 to 3.70 | 1 of 24 (standin_clock's pending first, 407.7 ms, foreign 0.00) | 0 of 24 | 0 of 24 |
+| 1 | 4 | 0.91 to 1.07 | 2.12 to 3.03 | 1 of 16 (strip_recheck, 2,637 ms, foreign 0.96) | 16 of 16 | 0 of 16 |
+| 2 | 4 | 1.91 to 2.03 | 1.52 to 3.84 | 5 of 16 | 16 of 16 | 0 of 16 |
+| 3 | 4 | 2.32 to 2.77 | 2.13 to 4.86 | 6 of 16 | 16 of 16 | 10 of 16 |
+
+The burners are `node -e 'for(;;){}'`, outside the suite's tree. The quiet set (k = 0) gives Q = 0.15 (its largest) and
+SD = 0.060; the drift onset D is the smallest foreign reading at which a row went over its bar under a burner, 0.96 (k = 1's
+smallest reading is 0.91; the one quiet row over its bar read 0.00, a breach of that bar, not drift). The limit is
+min(Q + 2 SD, (Q + D) / 2) = min(0.27, 0.55), rounded down to 0.05: **0.25**. A negative reading is a short section's
+rounding: `/proc/stat` counts whole ticks, a process's times are scaled from its run time.
+
+`test/t_perf_busy.js` (the wait and the section's watch with a fake load source and timer, the mutant that reads the two
+ends only, and the foreign-CPU guard on a fake `/proc`: the tree walk, a late fork, a child reaped mid-section, a burner,
+the platform switch, the tally and `notJudged`) and `test/regress/test_compare.py` (BUSY, the two clean passes, exit 3) test it.
 
 ### The glide-work ratchet (#2785)
 
@@ -663,7 +695,7 @@ orchestrator applies the thresholds.
 PR that touches it never passes by construction:
 - `ci/browser.js`, `ci/browser_suites.js`, `ci/browser_shards.js`, `ci/browser_no_check.js` (the runner, the suites'
   variants, the shards and their order, the rows that make no check);
-- `ci/perf_busy.js` (the load guard) and `ci/run_lock.js`;
+- `ci/perf_busy.js` (the guard: foreign CPU, or the load) and `ci/run_lock.js`;
 - every `test/lib/` helper the red suite imports.
 
 ## Locally
@@ -764,7 +796,7 @@ Settings (environment variables):
 | `CMW_GLSL_PROGRESS_S` | seconds between `ci/glsl.js`'s progress lines while a page runs (default 60): the minutes so far, and how busy the GPU process and the page were |
 | `CMW_SPEED_SCALE` | scales the construction tests' remaining absolute speed limits (the four in `t_constr.js`; set on the development Mac); CI uses 3. The other construction limits (`constr_perp_tests.js`, `constr_touch_tests.js`, `constr_seg_tests.js`, the 50-dependent drag of `constr_core_tests.js`) are ratios to a reference operation measured in the same run (`test/lib/speed_ref.js`), so they need no scale |
 | `CMW_PORT`, `CMW_BASE` | the server some browser suites open (`ci/browser.js` sets both to its own) |
-| `CMW_STSKIP_LOAD` | test-only, set by hand: a 1-min load that `steps_staged_skip_cmd.js` reads in place of the machine's, to check its load guard; at or over the limit (`ci/perf_busy.js`'s `defaultLoadMax`) every ratio row makes no check, which the run shows as `noCheck` (head line, log and summary), never as a pass. ci/ never sets it |
+| `CMW_STSKIP_BUSY` | test-only, set by hand: `steps_staged_skip_cmd.js` reads every section as busy, whichever guard judges it (`ci/perf_busy.js`'s `sectionGuard`, `busy`), to check its noCheck path: every ratio row makes no check, which the run shows as `noCheck` (head line, log and summary) and as not judged, never as a pass. ci/ never sets it |
 | `PYTHON` | the Python the scripts call (default `python3`; `python` on Windows) |
 
 ## Files
