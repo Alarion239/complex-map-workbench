@@ -155,6 +155,7 @@ const VIEWS = {
   'steps_glide_trig_first_cmd.js': steps({ pin: true }),
   'steps_glide_half_cmd.js': steps({ pin: true }),
   'steps_half_warm_cmd.js': steps(),
+  'steps_prestart_bands_cmd.js': steps(),
   'steps_half_engage_cmd.js': steps(),
   'steps_glide_cut_line_cmd.js': steps({ pin: true }),
   'steps_glide_arrive_cmd.js': steps({ pin: true }),
@@ -719,6 +720,7 @@ const VIEWS = {
   'steps_key_fade_play_cmd.js': steps(),
   'steps_key_fade_dots_cmd.js': steps(),
   'steps_tie_cross_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
+  'steps_cert_rim_cmd.js': steps(),
 };
 
 // the entries' faults against the runnable suites: a suite with no entry, an entry for no runnable suite, a bad entry,
