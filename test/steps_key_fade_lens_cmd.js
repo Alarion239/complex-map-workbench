@@ -50,9 +50,11 @@ const FIRST_MAX = 20202, EDGE_TODAY = [645, 651, 623, 722, 1626, 1262, 822, 576,
 // front's switch drawn unblended, read 315 / 337 / 343 / 275 / 959 / 921 / 511 / 374 / 285 / 171 / 30 / 10 / 1. At k 12
 // and 13, start share 3 % and under, the frame's steps are f4754564a's (10 and 1): no bar there sits halfway to it, so
 // those two are info)
-const STEP_T0 = 8, STEP_SIDE = 0.1, STEP_MAX = [6, 34, 12, 14, 110, 72, 12, 50, 32, 24, 10], STEP_GATED = 11;
-// (px: #4101's disc in #canvasL (848 × 620), its centre and its rim's reach at k 4-11)
-const STEP_DISC = [503, 311], STEP_DISC_R = 64;
+const STEP_T0 = 8, STEP_MAX = [6, 34, 12, 14, 110, 72, 12, 50, 32, 24, 10], STEP_GATED = 11;
+// (#3936's measure, test/lib/one_px_steps.js: a frame's one-pixel steps, the new ones of a against b, and STEP_SIDE;
+// STEP_DISC and STEP_DISC_R, #4101's disc in #canvasL (848 × 620), its centre and its rim's reach at k 4-11, in px)
+const ONE_PX = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'one_px_steps.js'), 'utf8'));
+const { steps1, newSteps, STEP_DISC, STEP_DISC_R } = ONE_PX;
 const STRAIGHT_U = [0.002, 0.004, 0.007, 0.01, 0.012, 0.016, 0.02, 0.025, 0.03, 0.04], STRAIGHT_DX = 16, STRAIGHT_JUMP = 8;
 const WAIT = 120000;               // ms
 const CAYLEY = { type: 'mobius', params: { a: '1', b: '-i', c: '1', d: 'i' }, on: true };
@@ -125,44 +127,6 @@ const edgesAt = (f, k) => {
   }
   return n;
 };
-// a frame's one-pixel steps at threshold T: a mask over the pairs (i, i + 1) across (bit 1) and down (bit 2), set where
-// the pair is more than T levels apart and the pixel beyond each side of it moves at most STEP_SIDE of that, off CUT_R
-// rows about the axis row
-const steps1 = (f, T) => {
-  const { w: W, h: H, data: b, ch } = f.img, ay = Math.round(H / 2 + f.win[1] * f.win[2]), m = new Uint8Array(W * H);
-  const d = (i, j) => Math.max(Math.abs(b[i] - b[j]), Math.abs(b[i + 1] - b[j + 1]), Math.abs(b[i + 2] - b[j + 2]));
-  const off = (y) => Math.abs(y - ay) > CUT_R;
-  for (let y = 0; y < H; y++) {
-    for (let x = 0; x < W; x++) {
-      const i = ch * (y * W + x);
-      if (off(y) && x >= 1 && x + 2 < W) {
-        const J = d(i, i + ch);
-        if (J > T && d(i - ch, i) <= STEP_SIDE * J && d(i + ch, i + 2 * ch) <= STEP_SIDE * J) m[y * W + x] |= 1;
-      }
-      if (off(y) && off(y + 1) && y >= 1 && y + 2 < H) {
-        const J = d(i, i + ch * W);
-        if (J > T && d(i - ch * W, i) <= STEP_SIDE * J && d(i + ch * W, i + 2 * ch * W) <= STEP_SIDE * J) m[y * W + x] |= 2;
-      }
-    }
-  }
-  return { m, W, H };
-};
-// the steps of mask a that mask b has none of (the same direction) within 1 px: {out, disc}, those beyond and within
-// STEP_DISC_R px of STEP_DISC
-const newSteps = (a, b) => {
-  const { m, W, H } = a, n = b.m, c = { out: 0, disc: 0 };
-  for (let y = 0; y < H; y++) {
-    for (let x = 0; x < W; x++) {
-      const k = y * W + x, v = m[k];
-      if (!v) continue;
-      const near = n[k] | (x > 0 ? n[k - 1] : 0) | (x + 1 < W ? n[k + 1] : 0) | (y > 0 ? n[k - W] : 0) | (y + 1 < H ? n[k + W] : 0);
-      const at = Math.hypot(x + 0.5 - STEP_DISC[0], y + 0.5 - STEP_DISC[1]) <= STEP_DISC_R ? 'disc' : 'out';
-      if (v & 1 && !(near & 1)) c[at]++;
-      if (v & 2 && !(near & 2)) c[at]++;
-    }
-  }
-  return c;
-};
 const apart = (f, g) => { let n = 0; for (let i = 0; i < f.img.data.length; i += f.img.ch) if (Math.max(Math.abs(f.img.data[i] - g.img.data[i]), Math.abs(f.img.data[i + 1] - g.img.data[i + 1]), Math.abs(f.img.data[i + 2] - g.img.data[i + 2])) > STRAY_T) n++; return n; };
 const same = (f, g) => f.img.data.length === g.img.data.length && f.img.data.every((v, i) => v === g.img.data[i]);
 const EDGE_K = Array.from({ length: 13 }, (_, i) => i + 1);
@@ -217,13 +181,19 @@ try {
   // share the frame drew it with; the step row: the frame's and the no-fade frame's one-pixel steps at the frame's
   // share's threshold)
   const stepT = (share) => Math.max(STEP_T0, STRAY_T * (share || 0));
-  const ek = EDGE_K.map((k) => xOf(k / 54)), own = await run(90, true, ek, {}, (f) => ({ e: edges(f), share: f.start, st: steps1(f, stepT(f.start)) }));
-  const nfS = [], nfE = await run(90, false, ek, {}, (f, x) => { nfS.push(steps1(f, stepT(own[ek.indexOf(x)].share))); return edges(f); });
+  const ek = EDGE_K.map((k) => xOf(k / 54));
+  const ownOf = (f) => ({ e: edges(f), share: f.start, st: steps1(f, stepT(f.start), CUT_R) });
+  const own = await run(90, true, ek, {}, ownOf);
+  const nfS = [], nfE = await run(90, false, ek, {}, (f, x) => {
+    nfS.push(steps1(f, stepT(own[ek.indexOf(x)].share), CUT_R));
+    return edges(f);
+  });
   const stE = await run(90, 'start', ek, {}, (f, x) => edgesAt(f, own[ek.indexOf(x)].share || 0));
   info.edges = EDGE_K.map((k, i) => ({ k, own: own[i].e, share: own[i].share, nofade: nfE[i], start: stE[i], today: EDGE_TODAY[i] }));
   ok('×1: each frame at u k/54 below u 0.25 has at most min(today\'s, the no-fade frame\'s and the start key\'s at its drawn share) edges off the cut',
     info.edges.every((r) => r.own <= Math.min(r.today ?? Infinity, r.nofade + r.start)), info.edges);
-  info.steps = EDGE_K.map((k, i) => ({ k, share: own[i].share, steps: newSteps(own[i].st, nfS[i]) }));
+  const stepsAt = (i) => newSteps(own[i].st, nfS[i], STEP_DISC, STEP_DISC_R);
+  info.steps = EDGE_K.map((k, i) => ({ k, share: own[i].share, steps: stepsAt(i) }));
   ok(`×1: each frame at u k/54, k ≤ ${STEP_GATED}, has at most ${STEP_MAX.join(' / ')} one-pixel steps the frame without the fading poles has none of within 1 px, off #4101's disc`,
     info.steps.length === EDGE_K.length && info.steps.every((r, i) => i >= STEP_GATED || r.steps.out <= STEP_MAX[i]), info.steps.map((r) => r.k + ': ' + r.steps.out + ' (disc ' + r.steps.disc + ')').join(', '));
   // (the straightness row: the frames without the fading poles in the plain phase colouring, whose hard edges are sheet
