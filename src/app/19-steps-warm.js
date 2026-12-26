@@ -254,7 +254,13 @@
     // (the planes Play lands on are svReady's too, land: a press behind the gate waits for them; the plane before the one
     // shown is not)
     const glides = svInvGlides(), land = svInvLandOffsets(glides), landed = new Set(svRestWarmPlanes(land));
-    svInvJobs = /** @type {any[]} */ (glides.map((g) => ({ b: g.b, u: g.u, asked: false }))).concat(svMaskJobs(glides), svRestWarmPlanes([...new Set([1, ...land, -1])]).map((k) => ({ b: k, u: null, asked: false, land: landed.has(k) })), svOtherScopeJobs(glides));
+    const rest = /** @type {any[]} */ (svRestWarmPlanes([...new Set([1, ...land, -1])]).map((k) => ({ b: k, u: null, asked: false, land: landed.has(k) })));
+    // (the mask's job ahead of the planes' rest jobs, except where Play lands past the colour plane (svMaskPushLand): there
+    // it comes after the rest jobs of the planes Play lands on, which link that frame's programs its warm draw waits for, so
+    // that a press behind the gate, which neither puts off, finds the mask's link the last of its wait, nothing counted
+    // inside it (svGateFill's unknown ring), and not a queue held at that link with those programs not yet asked for)
+    const mask = svMaskJobs(glides), late = !svInvMaskLand() && svMaskPushLand() != null;
+    svInvJobs = /** @type {any[]} */ (glides.map((g) => ({ b: g.b, u: g.u, asked: false }))).concat(late ? rest.filter((j) => j.land).concat(mask, rest.filter((j) => !j.land)) : mask.concat(rest), svOtherScopeJobs(glides));
     // (svReady's list built again against these jobs: a plane they land on whose paths are not ready yet is late)
     svInvStates = null;
     // (where links are slow, the half-resolution upsample links with the glides' programs, as no pane's yet: the glide's
