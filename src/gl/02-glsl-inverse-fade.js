@@ -18,7 +18,7 @@
   //    fwidth(d) is within the tie band (keys equal over the quad) the front takes all. With no runner-up the front's
   //    colour is the start colour. fwidth is taken for every pixel of a frame with fading poles (uniform control flow)
   const INV_FADE = `#ifdef IX_CARRY
-uniform int uSingF; uniform float uFadeS;
+uniform int uSingF; uniform float uFadeS; const float IX_FRONT_JUMP = 4.0;
 float ixDSx; float ixSD; float ixSDm; vec2 ixST; vec2 ixSZ; bool ixSF; vec2 ixSdX; vec2 ixSdY; float ixSC;
 float ixRD; vec2 ixRT; vec2 ixRZ; bool ixRF; vec2 ixRdX; vec2 ixRdY;
 #define IX_FADE_KEY0 ixDSx = 0.0;
@@ -27,7 +27,7 @@ float ixRD; vec2 ixRT; vec2 ixRZ; bool ixRF; vec2 ixRdX; vec2 ixRdY;
 #define IX_FADE_LEAF(DS, tz, z, zf, dX, dY, cv) if (uSingF != 0) { float ds_ = DS; bool w_ = ds_ < ixSDm ? !(ixSD < 1e38 && ixKeyTie(ds_, ixSD) && ixTieWins(ixST, tz)) : ixKeyTie(ixSDm, ds_) && ixTieWins(tz, ixST); ixSDm = min(ixSDm, ds_); if (w_) { if (ixSD < 1e38) { ixRD = ixSD; ixRT = ixST; ixRZ = ixSZ; ixRF = ixSF; ixRdX = ixSdX; ixRdY = ixSdY; } ixSD = ds_; ixST = tz; ixSZ = z; ixSF = zf; ixSdX = dX; ixSdY = dY; ixSC = cv; } else if (ds_ < ixRD ? !(ixRD < 1e38 && ixKeyTie(ds_, ixRD) && ixTieWins(ixRT, tz)) : ixKeyTie(ixRD, ds_) && ixTieWins(tz, ixRT)) { ixRD = ds_; ixRT = tz; ixRZ = z; ixRF = zf; ixRdX = dX; ixRdY = dY; } }
 #define IX_FADE_DK(dk) (uSingF != 0 ? max(dk, ixSDm) : (dk))
 #define IX_FADE_INIT ixSD = 1e38; ixSDm = 1e38; ixRD = 1e38;
-#define IX_FADE_MIX if (uSingF != 0) { bool r_ = ixSD < 1e38 && ixRD < 1e38, p_ = ixTieWins(ixST, ixRT); float d_ = r_ ? (p_ ? ixSD - ixRD : ixRD - ixSD) : 0.0; r_ = r_ && abs(d_) < 1e30; float fw_ = fwidth(r_ ? d_ : 0.0); if (ixSD < 1e38) { float a_ = 1.0; if (r_ && fw_ > ixTieBand(min(ixSD, ixRD))) { float q_ = clamp(0.5 - d_ / fw_, 0.0, 1.0); a_ = p_ ? q_ : 1.0 - q_; } if (r_) a_ *= min(ixSC / U, 1.0); vec3 s_ = vec3(0.0); for (int k_ = 0; k_ < 2; k_++) { bool f_ = k_ == 0; if (!f_ && !(a_ < 1.0)) break; vec3 c_ = ixUnpack(ixPack(ixCarryColKept(f_ ? ixSZ : ixRZ, f_ ? ixSF : ixRF, f_ ? ixSdX : ixRdX, f_ ? ixSdY : ixRdY))); s_ = f_ ? c_ : mix(c_, s_, a_); } C = mix(C, cover * s_, uFadeS); } }
+#define IX_FADE_MIX if (uSingF != 0) { bool r_ = ixSD < 1e38 && ixRD < 1e38, p_ = ixTieWins(ixST, ixRT); float d_ = r_ ? (p_ ? ixSD - ixRD : ixRD - ixSD) : 0.0; r_ = r_ && abs(d_) < 1e30; float fw_ = fwidth(r_ ? d_ : 0.0); vec2 j1_ = fwidth(r_ ? (p_ ? ixST : ixRT) : vec2(0.0)), j2_ = fwidth(r_ ? (p_ ? ixRT : ixST) : vec2(0.0)); if (ixSD < 1e38) { float a_ = 1.0, fS_ = cx_abs(ixSdX) + cx_abs(ixSdY), fR_ = cx_abs(ixRdX) + cx_abs(ixRdY); bool c_ = j1_.x + j1_.y <= IX_FRONT_JUMP * (p_ ? fS_ : fR_) && j2_.x + j2_.y <= IX_FRONT_JUMP * (p_ ? fR_ : fS_); if (r_ && c_ && fw_ > ixTieBand(min(ixSD, ixRD))) { float q_ = clamp(0.5 - d_ / fw_, 0.0, 1.0); a_ = p_ ? q_ : 1.0 - q_; } if (r_) a_ *= min(ixSC / U, 1.0); vec3 s_ = vec3(0.0); for (int k_ = 0; k_ < 2; k_++) { bool f_ = k_ == 0; if (!f_ && !(a_ < 1.0)) break; vec3 c_ = ixUnpack(ixPack(ixCarryColKept(f_ ? ixSZ : ixRZ, f_ ? ixSF : ixRF, f_ ? ixSdX : ixRdX, f_ ? ixSdY : ixRdY))); s_ = f_ ? c_ : mix(c_, s_, a_); } C = mix(C, cover * s_, uFadeS); } }
 #else
 #define IX_FADE_KEY0
 #define IX_FADE_TERM(i, z, L, p)
