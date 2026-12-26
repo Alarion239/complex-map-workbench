@@ -11,8 +11,7 @@
 // below yb. The column is hard when the pixel above yb lies over 80 % of the way from ob to the wall's colour (the pixel
 // 3 above yb): no mixed pixel between. Rows at dpr 1 and 2:
 // - control: the rim is found in at least COLS_MIN of the window's columns (Tiles and Plain);
-// - Tiles: at most HARD_MAX of those columns are hard (integration: 145 of 205 at dpr 1, 205 of 410 at dpr 2; now 30
-//   and 51);
+// - Tiles: at most HARD_MAX of those columns are hard (now 1 of 205 at dpr 1 and 35 of 410 at dpr 2);
 // - Plain's region: its colour (ov, each channel's median of ob over the columns) within OV_TOL levels of Tiles' (the
 //   wheel at a NaN argument, which Plain drew there before, read 240,186,182 on llvmpipe; Tiles' region 246,250,252).
 //   It is judged before the control, on its own floor of OV_COLS_MIN columns, so that a Plain whose rim is lost reds here by
@@ -26,25 +25,23 @@
 //   pixel of the region's colour (within HARD_TOL of ob), down to SPECK_DEPTH CSS pixels below yb (the w with both parts
 //   infinite, which the wheel drew at their argument before: 5 and 86 at dpr 1 and 2). The window's next surface lies
 //   16 CSS pixels below yb.
-// Plain's hard columns are a ratchet (RIM_PLAIN_HARD, llvmpipe at dpr 1 and 2 only): at most 84 of 205 at dpr 1 and 123 of
-// 410 at dpr 2, the measured values (a deterministic frame, 6 runs, no spread), never written as met and only going down. With #4121's cover
-// off (rimTri answering 0 for every triangle, so no pixel takes the four-sample mix) Plain reads 174 at dpr 1 and 205 at dpr 2: red.
-// The remaining steps are the cover's reach: #4121's cover reaches about 82 of 205 (a build that draws the finite wall one
-// grey reads 82 hard at dpr 1 in Tiles and in Plain alike, so Tiles' 30 owes its margin to its own wall colours by the
-// rim), and #4155 extends the cover toward #4142's at most 25 %. Without the albedo fix Plain reads 124 at dpr 1.
+// - Plain's hard columns: at most HARD_MAX of the columns, as Tiles' (llvmpipe at dpr 1 and 2 only; now 21 of 205 and
+//   81 of 410). With the cover's four points at the pixel's own sample spacing (RIM_O halved, 03-glsl-3d-rim.js) Plain
+//   reads 84 at dpr 1 and 123 at dpr 2 (a build that draws the finite wall one grey reads 82 at dpr 1 in Tiles and in
+//   Plain alike): red at both ratios. With the cover off (rimTri answering 0 for every triangle, so no pixel takes the
+//   four-point mix) Plain reads 174 at dpr 1 and 205 at dpr 2.
 // Reported, in info: the wall's
 // top silhouette against the background (an MSAA edge), read the same way as a reference, its hard columns in sil
 // (Tiles: 54 or 55 of 205 at dpr 1, 121 of 410 at dpr 2); hardWall, the columns whose pixel above yb is still
 // wall-coloured (saturated or dark: a mix with a saturated colour counts too).
 // Plain's control, region, white pixels and specks are judged on every renderer and ratio: none reads a timing or an
 // MSAA edge, and the region's colour does not depend on the renderer (the specks are a count of 0, and the control before
-// them finds the rim in the window's columns on any renderer, so a window that missed it fails there, not the specks row). Tiles' control and hard columns are judged on
+// them finds the rim in the window's columns on any renderer, so a window that missed it fails there, not the specks row). Tiles' control and both hard-column rows are judged on
 // llvmpipe at dpr 1 and 2; other renderers and ratios return noCheck with their name.
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names. Prints {pass, fails, noCheck, info}.
 const fails = [], info = {}, noCheck = [];
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
-const RIM_PLAIN_HARD = { 1: 84, 2: 123 };
 const HARD_TOL = 6, OV_MIN = 150, WHITE_MIN = 225, WHITE_SAT = 12, HARD_MAX = 0.25, COLS_MIN = 0.8, OV_TOL = 2, OV_COLS_MIN = 10, SPECK_FAR = 24, SPECK_DEPTH = 8;
 // (the window over the rim, in fractions of the pane: x 0.4388 to 0.6755, y 0.2351 to 0.5172)
 const WIN = [0.4388, 0.2351, 0.6755, 0.5172];
@@ -102,7 +99,8 @@ for (const [name, plain] of [['tiles', false], ['plain', true]]) {
   if (plain) {
     ok(`the rim against the overflow region (Plain, dpr ${r.dpr}): no white pixel between the wall and the overflow region`, r.white === 0, r);
     ok(`the overflow region under the rim (Plain, dpr ${r.dpr}): no wall-coloured speck`, r.speck === 0, r);
-    if (judged) ok(`the rim against the overflow region (Plain, dpr ${r.dpr}): at most ${RIM_PLAIN_HARD[r.dpr]} hard columns, a ratchet toward #4142's ${HARD_MAX * 100} % (#4155)`, r.hard <= RIM_PLAIN_HARD[r.dpr], r);
-  } else ok(`the rim against the overflow region (Tiles, dpr ${r.dpr}): at most ${HARD_MAX * 100} % of its columns step from the wall's colour to the overflow colour with no mixed pixel`, r.hard <= HARD_MAX * r.cols, r);
+    if (!judged) { noCheck.push(`${name} hard columns: not judged (${renderer || 'renderer unknown'}, dpr ${r.dpr})`); continue; }
+  }
+  ok(`the rim against the overflow region (${plain ? 'Plain' : 'Tiles'}, dpr ${r.dpr}): at most ${HARD_MAX * 100} % of its columns step from the wall's colour to the overflow colour with no mixed pixel`, r.hard <= HARD_MAX * r.cols, r);
 }
 return { pass: fails.length === 0, fails, noCheck, info };
