@@ -867,19 +867,17 @@
   }
   // The carried colour's outline, warmed (under svWarmMap, svWarmCarry's map): a glide's first frame draws each shape's
   // outline through the lines' map cache with no cache key (GLR.drawLines, tmpEntry's point pass: the template points
-  // into an RG32F texture), a pipeline of its own that the frame would build (#3779); and each plane's at rest, under its
-  // stage's map, a program of its own too. The warm speck's
-  // outline under the warm draw's map, drawn as soon as that draw has run on the GPU (svWarmCarry's fence:
-  // svWarmCarryMade kicks it, so a read of the GL state then waits for no build) once the lines' programs have linked
-  // (it links nothing of its own, so with no KHR_parallel_shader_compile too it holds the main thread for its draw
-  // alone, unlike svWarmLazy's links), and once the gauge reads ready with no SphereMesh job left; else in an idle
-  // moment, as the other warm draws. Into svWarmPane's small frame. Made once GLR.gpuDone's fence has passed, once a chain (svWarmLinesSig, at
-  // svWarmLinesAt). svReady does not count it, and it waits for ready: neither holds the other back, so a press in the
-  // first moment after ready may still find the outline's build running (#3932). Past
-  // SV_WARM_TRIES tries it is left out and counted made. svWarmLinesOff (a test hook's, its warmLines: false) leaves it
-  // out
-  // (svWarmLinesFlushing: the chain whose outline waits for its fence, drawn no second time; svWarmLinesKick: the step
-  // svWarmCarry's fence starts)
+  // into an RG32F texture), a pipeline of its own that the frame would build (#3779); and each plane's at rest, under
+  // its stage's map, a program of its own too. The warm speck's outline under the warm draw's map, drawn as soon as that
+  // draw has run on the GPU (svWarmCarry's fence: svWarmCarryMade kicks it, so a read of the GL state then waits for no
+  // build) once the lines' programs have linked (it links nothing of its own, so with no KHR_parallel_shader_compile too
+  // it holds the main thread for its draw alone, unlike svWarmLazy's links), and once the gauge reads ready with no
+  // SphereMesh job left; else in an idle moment, as the other warm draws. Into svWarmPane's small frame. Made once
+  // GLR.gpuDone's fence has passed, once a chain (svWarmLinesSig, at svWarmLinesAt). svReady does not count it, and it
+  // waits for ready: neither holds the other back, so a press in the first moment after ready may still find the
+  // outline's build running (#3932). Past SV_WARM_TRIES tries it is left out and counted made. svWarmLinesOff (a test
+  // hook's, its warmLines: false) leaves it out (svWarmLinesFlushing: the chain whose outline waits for its fence, drawn
+  // no second time; svWarmLinesKick: the step svWarmCarry's fence starts)
   let svWarmLinesSig = null, svWarmLinesAt = 0, svWarmLinesOff = false, svWarmLinesFlushing = null, svWarmLinesKick = null;
   const svWarmLinesDone = () => svWarmLinesOff || svWarmLinesSig === chainSig[nSteps()];
   // TEST-HOOK (dropped from the published page by build.py)
@@ -926,12 +924,14 @@
         if (svWarmLinesThrow) { svWarmLinesThrown++; throw new Error('svWarmLines: a test throw'); }
         // TEST-HOOK
         GLR.begin(pane.pw, pane.ph);
-        GLR.drawLines(r.lineRes, Object.assign({ map, view: pane.view, dpr: pane.dpr, cpu: () => cpuMap(map) }, shapeStroke(SV_WARM, pane.dpr, { plane: 0 })));
+        const stroke = shapeStroke(SV_WARM, pane.dpr, { plane: 0 });
+        const outline = (m) => GLR.drawLines(r.lineRes, Object.assign({ map: m, view: pane.view, dpr: pane.dpr, cpu: () => cpuMap(m) }, stroke));
+        outline(map);
         // (a plane at rest draws its outlines under its own stage's map, a program of its own: drawn too, for each plane
         // whose programs have linked, so that the frame a glide lands in is not its first)
         for (let k = 0; k <= nSteps(); k++) {
           const rest = stageMap(k);
-          if (GLR.linked(['tfLine', 'lineC'], rest)) GLR.drawLines(r.lineRes, Object.assign({ map: rest, view: pane.view, dpr: pane.dpr, cpu: () => cpuMap(rest) }, shapeStroke(SV_WARM, pane.dpr, { plane: 0 })));
+          if (GLR.linked(['tfLine', 'lineC'], rest)) outline(rest);
         }
       } catch (e) { return false; } finally { dropShapeGPU(SV_WARM.id); }
       const made = () => { svWarmLinesFlushing = null; if (chainSig[nSteps()] === sig) { svWarmLinesSig = sig; svWarmLinesAt = performance.now(); } };
