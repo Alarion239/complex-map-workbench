@@ -47,22 +47,7 @@ function diff(a, b) {
   for (let i = 0; i < a.length; i++) { const p = a[i], q = b[i]; if (p.w !== q.w || p.h !== q.h) return -1; for (let j = 0; j < p.data.length; j += p.ch) if (Math.abs(p.data[j] - q.data[j]) > 8 || Math.abs(p.data[j + 1] - q.data[j + 1]) > 8 || Math.abs(p.data[j + 2] - q.data[j + 2]) > 8) n++; }
   return n;
 }
-async function pal(q) {
-  await ev(`document.querySelector('.pop.palette') ? 1 : 0`) && await key('Escape');
-  await clickSel('#cmdBtn'); await settled();
-  await ev(`(() => { const i = document.getElementById('palInput'); i.value = ${JSON.stringify(q)}; i.dispatchEvent(new Event('input')); return 1; })()`);
-  await settled();
-  return ev(`[...document.querySelectorAll('#palList .pal-item')].slice(0, 6).map((e) => e.querySelector('.pal-label').textContent)`);
-}
-// choose the palette row whose label is lab (Enter runs it)
-async function palPick(q, lab) {
-  const rows = await pal(q);
-  const i = rows.indexOf(lab);
-  if (i < 0) return rows;
-  for (let k = 0; k < i; k++) { await key('ArrowDown'); await settled(); }
-  await settled();
-  return i;
-}
+const PAL = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'palette_kit.js'), 'utf8'))({ ev, key, clickSel, settled, ok });
 const offer = () => ev(`(() => { const b = document.querySelector('#propsPanel .split-offer'); if (!b) return null; const ol = b.querySelector('.so-rows'); return { hidden: b.hidden || !b.getClientRects().length, sum: (b.querySelector('summary') || {}).textContent || '', subst: !!(ol && ol.classList.contains('subst')), moves: b.querySelectorAll('.so-rows.moves .so-row').length, rows: [...b.querySelectorAll('.so-row')].map((li) => { const t = li.querySelector('.so-tex'), m = li.querySelector('.so-map'); const tr = t.getBoundingClientRect(), mr = m.getBoundingClientRect(); return { tex: t.dataset.tex, over: t.scrollWidth - t.clientWidth, fs: t.style.fontSize, mapTop: Math.round(mr.top), texTop: Math.round(tr.top), texH: Math.round(tr.height), map: m.textContent }; }) }; })()`);
 
 await send('Emulation.setUserAgentOverride', { userAgent: DESKUA, acceptLanguage: 'en-US,en' });
@@ -72,7 +57,7 @@ await view(1440, 900, false, false);
 await open('fxA', { steps: [] });
 {
   // the formula added as one step from the search (it is then shown alone), then split: the planes stay those of F
-  const r = await palPick('\\sin(z^2+1)', 'Formula');
+  const r = await PAL.pick('\\sin(z^2+1)', 'Formula', { enter: false });
   await key('Enter'); await settled();
   info.afterAdd = { focus: await focus(), steps: (await steps()).length };
   const p0 = await planes();
@@ -92,7 +77,7 @@ await open('fxA', { steps: [] });
 await open('fxB', { steps: [] });
 {
   // Add as 3 steps into an empty chain: F is the typed formula, shown whole (planes = the formula as one step)
-  await palPick('\\sin(z^2+1)', 'Add as 3 steps');
+  await PAL.pick('\\sin(z^2+1)', 'Add as 3 steps', { enter: false });
   // (the palette draws the highlighted row's preview and its caption 60 ms after the highlight moves: wait for it)
   info.capWait = await settled({ max: 5000, until: '!!document.querySelector(".pal-cap .pal-rows")' });
   info.capRows = await ev(`(() => { const l = document.querySelector('.pal-cap .pal-rows'); if (!l) return null; const box = l.parentNode.getBoundingClientRect(); const ts = [...l.querySelectorAll('.drv-tex')].map((t) => t.getBoundingClientRect()); return { n: ts.length, inside: ts.every((r) => r.left >= box.left - 0.5 && r.right <= box.right + 0.5), lines: new Set(ts.map((r) => Math.round(r.top))).size, fs: l.style.fontSize, over: l.scrollWidth - l.clientWidth }; })()`);
@@ -151,7 +136,7 @@ await grab();
 }
 // ---- steps-6, steps-14: the search reads Sin z and z²; inputs do not autocapitalize ----
 {
-  const l1 = await pal('Sin z'), l2 = await pal('z²'), l3 = await pal('Exp(z)');
+  const l1 = await PAL.search('Sin z'), l2 = await PAL.search('z²'), l3 = await PAL.search('Exp(z)');
   info.search = { l1, l2, l3 };
   ok('steps-6: "Sin z" lists Sine first', l1[0] === 'Sine', l1);
   ok('steps-6: "Exp(z)" lists Exponential first', /Exponential/.test(l3[0] || ''), l3);

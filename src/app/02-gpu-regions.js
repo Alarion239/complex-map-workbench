@@ -989,9 +989,9 @@
   // for, keyed 'area|' and the map's key, stamped at the programs' birth (GLR.bareMs). One timer serves them all,
   // armed for the earliest stamp and moved only when that changes (a stamp read again within 1 ms is the same). A wait
   // that ends drops its stamp (smLinkDone); the timer's frame forgets the stamps it was due for, so a map left before
-  // its wait came due costs one frame of the left pane more, which draws what it would anyway. The stamp's own frame
-  // sets the timer: the frame that records it draws the stand-in, whose meshes ask smFor, and so smNeed,
-  // smCarryLinking and smLinkDue
+  // its wait came due costs one frame of the left pane more, which draws what it would anyway. The carried mesh's stamp
+  // sets the timer as it is recorded (svCarryBareAt): the frame that records it asked smFor before it found nothing to
+  // draw, and no other frame need come before the wait is due
   const smLink = { T: 0, at: NaN, waits: new Map() };
   // whether the wait since stamp is past SM_LINKING_MS; not yet: its frame is asked for when it is
   function smLinkDue(stamp, key = 'carry') {
@@ -1370,6 +1370,8 @@
         const sc = job.sched || (job.sched = { phase: {}, yields: 0, waitMs: 0, end: 0 }), ph = job.mesh ? job.mesh.phase : -1;
         sc.phase[ph] = (sc.phase[ph] || 0) + 1;
         if (sc.end) { sc.yields++; sc.waitMs += t0 - sc.end; }
+        // (sm.inPass: a pane pass's slice runs, for the WebGL calls counted inside one, __cmwSmPassGl)
+        sm.inPass = !!job.pane;
         // TEST-HOOK
         let st;
         try {
@@ -1390,6 +1392,12 @@
         if (dt > 6) (sm.stats.long || (sm.stats.long = [])).push([+dt.toFixed(1), job.slices, job.mesh ? job.mesh.phase : -1]);
         // TEST-HOOK (dropped from the published page by build.py)
         job.sched.end = performance.now();
+        // (each pass slice marked in the page's trace, named by its wall time dt, ms, its job (stats.long's: its shape's
+        // slot, + a finer mesh, ~ a coarse one), the mesher's phase at its start, and its index among the job's slices and
+        // among the pass's, from 1: a suite matches the mark to the task that ran the slice and reads that task's thread
+        // time; the mark itself is cleared at once)
+        sm.inPass = false;
+        if (job.pane) { const mk = ['cmwPassSlice', dt, job.slot.split('|')[0] + (job.fine ? '+' : job.why === 'linking' ? '~' : ''), ph, job.slices, job.paneSl.n].join(' '); performance.mark(mk); performance.clearMarks(mk); }
         if (dt > 6 && sm.stats.heap0 != null) {
           const pm = /** @type {any} */ (performance).memory;
           sm.stats.long[sm.stats.long.length - 1].push(Math.round(sm.stats.heap0 / 1e6), Math.round(pm.usedJSHeapSize / 1e6),

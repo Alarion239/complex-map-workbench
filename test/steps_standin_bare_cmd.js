@@ -224,9 +224,9 @@ for (const [size, w, h, mobile, s, moved] of CASES) {
   await ev(`__cmwSet('alpha', 1), __cmwSet('paths', false), __cmwSet('dc', 'phase'), __cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true, bare: true }), 1`); await settled({});
   await ev('__cmwSteps({ T: 0 }), 1'); await settled({});
   await settled({ max: 180000, until: `!__cmwSteps().moving && ${drawn}` });
+  await ev('(GLR.holdLinks(true), 1)');
   const atHold = await ev('({ pend: GLR.pendingLinks, progs: GLR.chainProgs().length })');
   const wait = name === 'desk, scale 90' ? (await BUSY.guardWait({ maxWaitMs: QUIET_MS, pollMs: 1000, sleep })).after : null;
-  await ev('(GLR.holdLinks(true), 1)');
   await ev(SAMPLE);
   await ev('__cmwSteps({ go: __cmwSteps().planes.length - 1, now: true }), 1');
   await settled({ max: 200000, until: '!!window.__bare.fine || performance.now() - window.__bare.t0 > 180000', only: true });
