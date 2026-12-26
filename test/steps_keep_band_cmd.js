@@ -14,6 +14,15 @@
 //   arc, each step under twice the arc's mean step (no flat wedge about an axis, no jump);
 // - e^(-z^2) along arg z = 0.3, |z| from 9.6 to 13 (Re of the exponent from -76 to -140): within the bound and ETOL;
 // - Γ(z) along Re z = 1/2, Im z from 55 to 80 (|Γ| from 1e-37 to 1e-55): within the bound and GTOL;
+// - Γ's two routes (#4038), each row with its control, a mutant of cx_gamma's text that fails it: near the poles -26 ..
+//   -45 within the bound and GTOL, and from -37 under CX_KEEP_BAND (control: the product past |M.x| = 64, which lifts
+//   them to 9.6e-31); the strip Re z -26 .. -45 and Re z -0.5 and 0.49 at Im z 55 .. 80 within the bound and GTOL,
+//   none 0, a stand-in under the floor (controls: the same product; the product past |Im πz| = 10 too); the class of
+//   the log route (one exp of log Γ) on rays through |Γ| = 3.4e38 and at z near 0, with and without CX_KEEP (controls:
+//   the product past |M.x| = 64; the product down to sin πz = 0, judged only on a GPU that keeps subnormals: on one
+//   that flushes them, llvmpipe among them, that control rests on construction, below), and CX's class far
+//   out to |z| = 1e29 (control: log |t| as 0.5 log(t·t)); information, the two routes' largest difference at
+//   |M.x| = 64;
 // - ζ′(s) at Re s 105 and 110 within ZD_NEAR, and at 115, 120, 124, 128 and 140 within ZD_TOL, Im s from 0 to 60,
 //   against its Dirichlet series in double, and never 0. A series' terms take e^z without a kept argument (cx_exp0):
 //   stand-ins floored at 1e-35 would weigh alike, about N of them past the true leading term ln 2 2^-s, and draw false
@@ -156,6 +165,134 @@ const judge = (vals, exact, extra) => {
     });
     const r = info[`ζ′ at Re s ${sg}`] = { n, bad, worst: +worst.toExponential(2), lg10: +(exact[0][0] / Math.LN10).toFixed(1) };
     ok(`ζ′(s) at Re s = ${sg}, Im s from 0 to 60 (|ζ′| about 1e${r.lg10}): every argument within ${tol} rad, none 0`, n > 0 && bad === 0, r);
+  }
+}
+
+// ---- Γ's two routes (#4038): cx_gamma takes the product S e^M (π e^-M / (sin(πz) S) on the left) only where |M.x| <=
+// 64 (and on the left |Im πz| <= 10 and |π(z - n)| not under 1e-15), one exp of log Γ elsewhere. Each row is judged on
+// the shipped text and, as its control, fails on a mutant of it (__gpuEval's edit): ----
+{
+  const MUT = {
+    switch: [['abs(M.x) <= 64.0 && ', '']],
+    prodall: [['abs(M.x) <= 64.0 && (!refl || abs(w.y) <= 10.0 && ', '(!refl || ']],
+    zero: [[' && dot(w, w) > 1e-30', '']],
+    naive: [['clog(t, CX_PI, 0.0)', 'vec2(0.5 * log(dot(t, t)), atan(t.y, t.x))']],
+    log: [['if (prod && ', 'if (false && ']],
+  };
+  // Γ's GPU values ([x, y], a non-finite component as its String), CX_KEEP defined when keep, under the mutant mut
+  const gam = (pts, keep, mut) => ev(`JSON.stringify(__gpuEval([['gamma', {}]], ${JSON.stringify(pts)},
+    { keep: ${keep}, edit: ${JSON.stringify(mut ? MUT[mut] : [])} })[0]
+    .map((w) => w.slice(0, 2).map((v) => (Number.isFinite(v) ? v : String(v)))))`).then(JSON.parse);
+  // a value's class: the point at infinity vec2(cx_inf()), a NaN component, one infinite component, 0, or finite
+  const cls = ([x, y]) => (x === 'NaN' || y === 'NaN' ? 'nan' : x === 'Infinity' && y === 'Infinity' ? 'inf'
+    : typeof x === 'string' || typeof y === 'string' ? 'inf1' : x === 0 && y === 0 ? '0' : 'fin');
+  const tally = (cs) => cs.reduce((o, c) => { o[c] = (o[c] || 0) + 1; return o; }, {}), count = (vals) => tally(vals.map(cls));
+  const KEEP_FLOOR = Math.exp(-80.590478), BAND = 1e-33;
+  // under CX_KEEP: every value finite and not 0, its argument within its bound and GTOL, and where |Γ| is under the
+  // floor (ln |Γ| more than 0.5 below it) a stand-in: its modulus the floor's, within 1 %
+  const keepRow = (vals, lg) => {
+    const r = judge(vals, lg, GTOL);
+    r.classes = count(vals);
+    const underFloor = (w, i) => lg[i][0] < Math.log(KEEP_FLOOR) - 0.5 && Math.abs(Math.hypot(w[0], w[1]) / KEEP_FLOOR - 1) > 0.01;
+    r.offFloor = vals.filter((w, i) => cls(w) !== 'fin' || underFloor(w, i)).length;
+    r.ok = r.bad === 0 && r.classes.fin === vals.length && r.offFloor === 0;
+    return r;
+  };
+  // (a) near the poles -n, n = 26 .. 45: z = -n + d and -n + d + 1e-5 i
+  {
+    const ulp = (n) => Math.pow(2, Math.floor(Math.log2(n)) - 23);
+    const pts = [], far = [];
+    for (let n = 26; n <= 45; n++) for (const d of ['ulp', 1e-5, 1e-4, 1e-3, 4e-3, 1e-2, 0.1, 0.5]) for (const y of [0, Math.fround(1e-5)]) {
+      pts.push([d === 'ulp' ? -n + ulp(n) : Math.fround(-n + d), y]);
+      far.push(n >= 37);
+    }
+    const lg = await lgam(pts);
+    // (every argument judged: cx_pimod's z.x - n is exact (Sterbenz: z.x and n within a factor 2), so each component
+    // of its w = CX_PI (z.x - n, Im z) is off π's by a relative |CX_PI / π - 1| + 2^-24 <= 8.8e-8, never an absolute
+    // amount, and arg sin(w) moves by at most |cot w| |Δw| <= 8.8e-8 |w cot w| <= 8.8e-8 rad, under GTOL even a float32
+    // ulp from the pole. ε n / |z + n| (z.x's own spacing) is no error: CX's value is taken at the same float32 point)
+    const band = (vals) => Math.max(...vals.filter((w, i) => far[i]).map((w) => Math.max(Math.abs(w[0]), Math.abs(w[1])) || 0));
+    const kp = await gam(pts, true), pl = await gam(pts, false), mk = await gam(pts, true, 'switch');
+    const r = info['Γ near poles -26 .. -45'] = Object.assign(keepRow(kp, lg), { bandMax: band(kp), switchMutant: band(mk), plain: count(pl) });
+    ok('Γ near the poles -26 .. -45 (d from a float32 ulp to 0.5, on the axis and 1e-5 off it), CX_KEEP: every argument within its bound and GTOL, '
+      + 'every value finite', r.bad === 0 && r.classes.fin === pts.length, r);
+    ok(`Γ near the poles -37 .. -45, CX_KEEP: no component at or above CX_KEEP_BAND (${BAND})`, r.bandMax < BAND, r.bandMax);
+    ok('control: the product past |M.x| = 64 (switch mutant) lifts a pole\'s neighbour at or above CX_KEEP_BAND', r.switchMutant >= BAND, r.switchMutant);
+    ok('Γ near the poles -26 .. -45 without CX_KEEP: every value finite or 0, none NaN', (r.plain.fin || 0) + (r.plain['0'] || 0) === pts.length, r.plain);
+  }
+  // (b) the left strip: Im z = 3.1 and 0.5, Re z from -26 to -45; (c) cx_logsin's side: Re z = -0.5 and 0.49, Im z 55 .. 80
+  for (const [name, pts, mut] of [
+    ['the strip Re z -26 .. -45, Im z 3.1 and 0.5',
+      [3.1, 0.5].flatMap((y) => Array.from({ length: 96 }, (_, i) => [Math.fround(-26 - 19 * i / 95), Math.fround(y)])), 'switch'],
+    ['Re z = -0.5 and 0.49, Im z 55 .. 80 (cx_logsin)',
+      [-0.5, 0.49].flatMap((x) => Array.from({ length: 80 }, (_, i) => [Math.fround(x), Math.fround(55 + 25 * i / 79)])), 'prodall'],
+  ]) {
+    const lg = await lgam(pts), r = info[`Γ ${name}`] = keepRow(await gam(pts, true), lg);
+    const m = info[`Γ ${name}, ${mut} mutant`] = keepRow(await gam(pts, true, mut), lg);
+    ok(`Γ along ${name}, CX_KEEP: every argument within its bound and GTOL, none 0 or NaN, under the floor its stand-in`, r.ok, r);
+    ok(`control: Γ along ${name} under the ${mut} mutant fails the same row`, !m.ok, m);
+  }
+  // a GPU that flushes subnormals (DAZ) reads z = 1e-40 as 0: the near-zero control needs one that keeps them. On one
+  // that flushes them (the gate's llvmpipe reports subnormals: false, and Apple's GPUs flush too), the zero guard of
+  // cx_lgammap rests on construction, and no mutant of it can go red there: cx_pimod's z.x - n is exact, so
+  // sin(πz) is 0 only where π(z - n) is 0 or flushed, that is z an integer once its subnormal parts are flushed, which
+  // the pole's return takes first; where |π(z - n)| is a small normal number the product is finite, and of the log
+  // route's class. The control is judged on a renderer whose page reports subnormals: true (info.subnormals)
+  const subnormal = JSON.parse(await ev(`JSON.stringify(__gpuEval([['gamma', {}]], [[1e-40, 0]], { rows: ['z * 1e20'] })[0][0][0] > 0)`));
+  info.subnormals = subnormal;
+  // (d) overflow and near zero: the class of the log route (cx_gamma's text as the head has it: one exp of log Γ) at
+  // every point, never NaN or one infinite component; (e) far out, |z| from 1e10 to 1e29: CX's class
+  {
+    // (each ray's |z| where CX's ln |Γ| is ln 3.4e38, by bisection; 61 points within 6 % of it)
+    const TH = [0, 0.3, -0.3, 1, -1];
+    const r0 = JSON.parse(await ev(`JSON.stringify(${JSON.stringify(TH)}.map((th) => { let lo = 20, hi = 200;
+      for (let i = 0; i < 60; i++) {
+        const m = (lo + hi) / 2;
+        if (CX.lgamma(CX.C(m * Math.cos(th), m * Math.sin(th))).re < Math.log(3.4e38)) lo = m; else hi = m;
+      }
+      return lo; }))`));
+    const polar = (r, th) => [Math.fround(r * Math.cos(th)), Math.fround(r * Math.sin(th))];
+    const over = TH.flatMap((th, k) => Array.from({ length: 61 }, (_, i) => polar(r0[k] * (1 + (i - 30) * 0.002), th)));
+    const near0 = [[1e-37, 0], [-1e-37, 0], [1e-38, 0], [-1e-38, 0], [3e-39, 0], [-3e-39, 0], [1e-40, 0], [-1e-40, 0], [1e-39, 1e-39]]
+      .map(([x, y]) => [Math.fround(x), Math.fround(y)]);
+    const farPts = [1e10, 1e19, 1e25, 1e29].flatMap((r) => [0, 1, 2, 3].map((k) => polar(r, k * Math.PI / 2 + 0.3)));
+    for (const keep of [true, false]) {
+      const K = keep ? 'CX_KEEP' : 'without CX_KEEP';
+      for (const [name, pts, mut] of [
+        ['rays through |Γ| = 3.4e38 at arg z 0, ±0.3, ±1', over, 'switch'],
+        ['z = ±1e-37, ±1e-38, ±3e-39, ±1e-40, 1e-39(1 + i)', near0, 'zero'],
+      ]) {
+        const want = (await gam(pts, keep, 'log')).map(cls), got = (await gam(pts, keep)).map(cls), mt = (await gam(pts, keep, mut)).map(cls);
+        const diff = pts.map((p, i) => [p, got[i], want[i]]).filter(([, g, w]) => g !== w), mdiff = mt.filter((c, i) => c !== want[i]).length;
+        const r = info[`Γ ${name}, ${K}`] = { log: tally(want), diff: diff.slice(0, 5), mutantDiffers: mdiff };
+        ok(`Γ at ${name}, ${K}: the log route's class at every point (vec2(cx_inf()) where it has it), never NaN or one infinite component`,
+          diff.length === 0 && !got.some((c) => c === 'nan' || c === 'inf1'), r);
+        if (mut !== 'zero' || subnormal) ok(`control: Γ at ${name}, ${K}, under the ${mut} mutant differs from the log route`, mdiff > 0, r);
+      }
+      const want = (await lgam(farPts)).map(([L]) => (L > 88.7 ? 'inf' : keep ? 'fin' : L < -104 ? '0' : 'fin'));
+      const got = (await gam(farPts, keep)).map(cls), mt = (await gam(farPts, keep, 'naive')).map(cls);
+      const r = info[`Γ far out, ${K}`] = { want: want.join(' '), got: got.join(' '), naive: mt.join(' ') };
+      const under = keep ? ', a stand-in below the floor' : ', 0 below e^-104';
+      ok(`Γ at |z| = 1e10, 1e19, 1e25, 1e29 in four directions, ${K}: CX's class at every point (∞ past e^88.7${under})`,
+        got.every((c, i) => c === want[i]), r);
+      if (keep) {
+        ok('control: Γ far out, CX_KEEP, under the naive log of t (0.5 log(t·t), inf past |t| = 1.8e19) differs from CX\'s class',
+          mt.some((c, i) => c !== want[i]), r);
+      }
+    }
+  }
+  // information: the two routes at the three places of |M.x| = 64 (Re z near 28.15; near -27.15 in the strip, Im z
+  // 1 and 3; Re z = 1/2 near |Im z| 40.7): the largest |product - log route| / |Γ| either side
+  {
+    const pts = [];
+    for (let i = -20; i <= 20; i++) {
+      pts.push([Math.fround(28.15 + i * 0.005), 0], [Math.fround(-27.15 + i * 0.005), 1], [Math.fround(-27.15 + i * 0.005), 3]);
+      pts.push([0.5, Math.fround(40.7 + i * 0.01)], [0.5, Math.fround(-40.7 - i * 0.01)]);
+    }
+    const P = await gam(pts, false, 'switch'), L = await gam(pts, false, 'log');
+    let worst = 0;
+    pts.forEach((p, i) => { const d = Math.hypot(P[i][0] - L[i][0], P[i][1] - L[i][1]) / Math.hypot(L[i][0], L[i][1]); if (d > worst) worst = d; });
+    info['Γ routes at |M.x| = 64'] = { n: pts.length, worstRel: +worst.toExponential(2) };
   }
 }
 
