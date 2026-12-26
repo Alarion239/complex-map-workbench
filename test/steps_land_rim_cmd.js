@@ -26,8 +26,8 @@
 //   infinite, which the wheel drew at their argument before: 5 and 86 at dpr 1 and 2). The window's next surface lies
 //   16 CSS pixels below yb.
 // - Plain's hard columns: at most HARD_MAX of the columns, as Tiles' (llvmpipe at dpr 1 and 2 only; now 21 of 205 and
-//   81 of 410, and Tiles 1 and 35: a deterministic frame, 6 runs, no spread). With the cover's four points at the pixel's own sample spacing (RIM_O halved, 03-glsl-3d-rim.js) Plain
-//   reads 84 at dpr 1 and 123 at dpr 2 (a build that draws the finite wall one grey reads 82 at dpr 1 in Tiles and in
+//   81 of 410, and Tiles 1 and 35: a deterministic frame, 6 runs, no spread). With the cover's four points at the
+//   pixel's own sample spacing (RIM_O halved, 03-glsl-3d-rim.js) Plain reads 84 at dpr 1 and 123 at dpr 2 (a build that draws the finite wall one grey reads 82 at dpr 1 in Tiles and in
 //   Plain alike): red at both ratios. With the cover off (rimTri answering 0 for every triangle, so no pixel takes the
 //   four-point mix) Plain reads 174 at dpr 1 and 205 at dpr 2.
 // Reported, in info: the wall's
