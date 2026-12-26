@@ -25,8 +25,9 @@ const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT)
   || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 // (S2_MS: the switch to Inside's ready, the largest of 6 runs on llvmpipe, 980 ms, + 75, rounded down to 5; base reads
 // 2823-3063 ms. LINK_SLACK_MS: the REV link against the page's longest other link.
-// FIRST_REST_MS: the rest before the first glide; with the jobs run at once the table is asked for 3-4 s after ready)
-const WAIT_MS = 120000, S2_MS = 1055, LINK_SLACK_MS = 10, FIRST_REST_MS = 8000;
+// FIRST_REST_MS: the rest before the first glide, 2 x TABLE_ASK_MS, the latest the table is asked for after ready with the
+// jobs run at once (3-4 s))
+const WAIT_MS = 120000, S2_MS = 1055, LINK_SLACK_MS = 10, TABLE_ASK_MS = 4000, FIRST_REST_MS = 2 * TABLE_ASK_MS;
 const ns = `svgrs${Date.now()}`;
 const state = (scope) => ({ v3: true, v4: true, nextId: 50, focus: 0, rightMode: 'image',
   srcView: { cx: -0.5, cy: 0, s: 90 }, shapes: [{ id: 's1', kind: 'disc', c: [0, 0], r: 0.9 }],

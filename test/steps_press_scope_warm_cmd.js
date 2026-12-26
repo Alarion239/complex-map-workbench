@@ -24,8 +24,9 @@ const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
 const READY_MS = 240000;     // the longest the page takes to rest at ready (a cold shader cache on lavapipe)
 const AFTER_READY_MS = 3000; // the press's (and the switch's) rest after ready: the scope jobs ran 0.5-3 s after it
 const RELEASE_MS = 30000;    // the longest the held scope jobs take to run once the glide has landed
-// (steps_glide_warm's FIRST_MS, a warm page's first glide frame: the press's first copy took 59-99 ms here)
-const BAR_MS = 150;
+// (steps_glide_warm's FIRST_MS, read from that suite, a warm page's first glide frame: the press's first copy took 59-99 ms here)
+const BAR_MS = +(/const FIRST_MS = (\d+);/.exec(fs.readFileSync(DIR + '/../steps_glide_warm_cmd.js', 'utf8')) || [0, NaN])[1];
+if (!(BAR_MS > 0)) throw new Error("steps_glide_warm_cmd.js's FIRST_MS was not found");
 const MOVED_MS = 300;        // the handler to the first moved frame: 94-221 ms with no scope job's GPU work ahead
 const SWITCH_MS = 1000;      // a scope switch's input hold and first frame (#4115's stop line)
 const os = process.mainModule.require('os'), BUSY = process.mainModule.require(path.join(DIR, '..', '..', 'ci', 'perf_busy.js'));
@@ -111,7 +112,8 @@ const sat = await openAtRest(null, '.sv-scope button:not([aria-pressed="true"]),
 if (!sat) noCheck.push('timing: the scope switch: no scope control or no rest, not judged');
 else {
   await press(sat[0], sat[1]);
-  await settled({ max: 30000, panes: false, until: '__sw.scopeAt != null && performance.now() - __sw.scopeAt > 500' });
+  // (the switch's frames looked at for SWITCH_MS after it, the latest its first frame may come)
+  await settled({ max: 30000, panes: false, until: `__sw.scopeAt != null && performance.now() - __sw.scopeAt > ${SWITCH_MS}` });
   const sw = info.switch = await ev(`(() => { const R = __sw, b = R.scopeAt == null ? null : R.blits.find(([ms]) => ms >= R.scopeAt - R.press);
     return { scope: __cmwSteps().scope, handler: R.press == null ? null : Math.round(R.press - R.ts), toScope: R.scopeAt == null ? null : Math.round(R.scopeAt - R.press), frame: b ? b[0] + b[1] : null, blits: R.blits.slice(0, 6) }; })()`);
   if (timed) ok(`timing: a switch to Everywhere before any Play reaches its handler within ${SWITCH_MS} ms and draws its first frame in the new scope within ${SWITCH_MS} ms`, sw.scope === 'all' && sw.handler != null && sw.handler <= SWITCH_MS && sw.frame != null && sw.frame <= SWITCH_MS, sw);

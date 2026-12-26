@@ -69,10 +69,13 @@ await ev('window.__moves = []; window.addEventListener("pointermove", () => __mo
 await ev(`window.__wrStart = () => ${WATCH}; 1`);
 // A2: the first table, let go from the page once a job that does not plan with it has run and jobs are left
 {
-  await ev(`(() => { const R = window.__ra = { on: true, t0: performance.now(), before: null, left: null };
+  // (read from one queue of Inside regions' key alone, svInvGen's: a queue made again in between (the switch's prestart)
+  // starts the read again, so a job of the queue before it is never counted as run)
+  await ev(`(() => { const R = window.__ra = { on: true, t0: performance.now(), before: null, gen: null, left: null };
     const rev = ${rev};
-    const tick = () => { const js = ${JOBS};
-      if (!R.before && __cmwGlideRev().busy && js.some((j) => !rev(j))) R.before = js;
+    const tick = () => { const s = __cmwSteps(), js = ${JOBS}, cur = s.scope === 'in' && s.invKeyOk && !s.prestartPending;
+      if (R.before && (!cur || s.invGens.gen !== R.gen)) R.before = null;
+      if (!R.before && cur && __cmwGlideRev().busy && js.some((j) => !rev(j))) { R.before = js; R.gen = s.invGens.gen; }
       const has = (j) => js.some((x) => JSON.stringify(x) === JSON.stringify(j));
       const gone = R.before && R.before.filter((j) => !rev(j)).some((j) => !has(j));
       if (gone && js.length) {

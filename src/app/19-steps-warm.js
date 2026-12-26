@@ -210,13 +210,20 @@
   // frame's first draw of a program builds its pipeline, 0.5-0.8 s of the GPU process on lavapipe, behind which a press
   // made then waits before its first moving frame (input and frames alike). Held, they leave the queue at its idle step once
   // they are all it holds (svScopeLater, with the key they were queued under), and the queue ends as an empty one does, its
-  // last tier (svFullWarm) as before; the first arrival at another plane (svArrive, a glide's landing) puts them back at its
-  // end, and they run when the queue next reaches them, at rest and idle as every job. A queue made again under another key drops them, and once released they are never held again.
+  // last tier (svFullWarm) as before. Each frame of the steps view looks (svScopeLook, from svInvRequeue): its first keeps
+  // the plane the view is at (svScopeFrom), and the first frame at rest on another plane (a glide's landing) releases them
+  // (svScopeLand), back at the queue's end, to run when the queue next reaches them, at rest and idle as every job. A queue
+  // made again under another key drops them, and once released they are never held again.
   // svScopeWait false runs them at once (set by a test hook alone, __cmwSteps({ scopeWait: false }))
   let svScopeWait = true, svScopeFree = false, svScopeLater = { key: null, jobs: [] };
+  let svScopeFrom = /** @type {{ at: number | null } | null} */ (null);
   const svScopeHeld = (job) => svScopeWait && !svScopeFree && !!job.scope;
-  function svScopeLand() {
+  function svScopeLook() {
     if (svScopeFree) return;
+    if (!svScopeFrom) { svScopeFrom = { at: SV.at }; return; }
+    if (SV.at != null && SV.at !== svScopeFrom.at && !svMoving()) svScopeLand();
+  }
+  function svScopeLand() {
     svScopeFree = true;
     const { key, jobs } = svScopeLater;
     svScopeLater = { key: null, jobs: [] };
@@ -231,6 +238,7 @@
   // warm-up's idle step when it drops the jobs of a key that is no longer svInvKey's, with no frame drawn. Another key
   // reached otherwise (a plane or colour plane set, a style) is queued by its own prestart, or by svReady
   function svInvRequeue() {
+    svScopeLook();
     if (svMoving() || svInvJobs.length || svInvFlushing || svInvWarmKey === null || svInvWarmKey === svInvKey()) return;
     if (!svInvQueuedParked && SV.scope !== 'in') return;
     svPrestartInv();
@@ -543,7 +551,8 @@
   // (gen: the queue's, svInvGen; a step of an earlier queue ends it, so two queues of one key never both go on)
   function svInvWarmNext(gen = svInvGen) {
     if (gen !== svInvGen) return;
-    if (!svInvJobs.length) { glideRevWarmed(); svFullWarm(); return; }
+    const end = () => { glideRevWarmed(); svFullWarm(); };
+    if (!svInvJobs.length) { end(); return; }
     const key = svInvWarmKey, again = () => svInvWarmNext(gen);
     svIdle(() => {
       if (gen !== svInvGen || key !== svInvWarmKey || !svInvJobs.length) return;
@@ -564,7 +573,12 @@
       if (failed) { svInvJobs = []; requestRender('L'); return; }
       if (key !== svInvKey()) { svInvJobs = []; svReady(null); svInvRequeue(); return; }
       // (the scope jobs held, svScopeHeld, all that is left: they leave the queue, which ends as an empty one does)
-      if (svInvJobs.every(svScopeHeld)) { svScopeLater = { key, jobs: svScopeLater.jobs.concat(svInvJobs) }; svInvJobs = []; glideRevWarmed(); svFullWarm(); return; }
+      if (svInvJobs.every(svScopeHeld)) {
+        svScopeLater = { key, jobs: svScopeLater.jobs.concat(svInvJobs) };
+        svInvJobs = [];
+        end();
+        return;
+      }
       if (interacting() || svGliding() || typingHold() > 0) { setTimeout(again, SV_INV_WARM_AGAIN_MS); return; }
       // (a seed job, svSeedJob, first: a t of its check an idle slot, until the check is done, waiting neither for the
       // rest of svReady nor for the idle wait after input, as the check is the CPU's alone (no program, no draw) and
