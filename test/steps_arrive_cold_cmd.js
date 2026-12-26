@@ -34,7 +34,7 @@
 //   upsample left out (invUpWarm: false), R2 is red;
 // - ready, cold: the page's time from its start to the press is at most READY_COLD_MS for its scene and dpr (the largest
 //   of six cold runs on the fix and twice their standard deviation, rounded down to 5 ms, as #3946's press rows: cold
-//   ready spreads over 0.7-1.2 s, so a bar of the largest and 75 is beaten by a seventh run about one time in seven; a
+//   ready spreads over 0.7-1.7 s, so a bar of the largest and 75 is beaten by a seventh run about one time in seven; a
 //   ratchet on what the warm-up costs before ready, which with the small target is the compile alone, and #3961 makes
 //   cheaper); judged as R1 is, only with a cold cache, as R3's must-fail, and only at a dpr it has a bar for;
 // - timing (reported, ci/browser_suites.js's TIMING): with a warm cache, ready within READY_WARM_MS, built as the cold
@@ -56,10 +56,14 @@ const ARRIVE_MS = 20000;     // the longest from the press to the rest on the la
 // largest of twelve runs on the fix, six with a cold cache and six warm; mk: 217 ms, steps_arrive_cold#warm on #3963
 // alone at 6f55f02d9, judged under LOAD_MAX 4, 21 Dec)
 const PRESS_MOVE_MS = { op: 155, mk: 290 };
-// (per scene and dpr, 'op@1': the ready bars, the largest of six runs on the fix and twice their SD, rounded down to
-// 5 ms; see the header. Cold: 10746-11610 ms (SD 389) and 9589-10573 (SD 437); warm: 4263-5228 (SD 356) and
-// 4071-8634 (SD 1807: the run after a cold one finds the Mountain King's programs half in the default cache))
-const READY_COLD_MS = { 'op@1': 12385, 'mk@1': 11445 };
+// (per scene and dpr, 'op@1': the ready bars; see the header. Cold: noisy ms, the largest + 2 SD, rounded down to 5;
+// gate runner A-P6, 6 solo runs at b366a3828, 2026-12-26, on lavapipe, Vulkan 1.4.318, Xeon @ 2.30GHz with 4 cores,
+// 1-minute load 0.56-1.77 (#3603): op@1 10763, 10829, 10928, 12412, 11395, 10813 (SD 641.7); mk@1 10061, 9314, 9613,
+// 10745, 10162, 9315 (SD 560.5). A regression ceiling on what the warm-up costs before ready: a build without the
+// landing mask's and the upsample's warm-ups reads ready sooner (cold, 10136 and 8463 ms), so R2 and R4 are the rows
+// that catch it. Warm: the largest of six runs on the fix and twice their SD, rounded down to 5 ms: 4263-5228 (SD 356)
+// and 4071-8634 (SD 1807: the run after a cold one finds the Mountain King's programs half in the default cache))
+const READY_COLD_MS = { 'op@1': 13695, 'mk@1': 11865 };
 const READY_WARM_MS = { 'op@1': 5940, 'mk@1': 12245 };
 // (a cold driver cache, which R3's must-fail and the cold ready bar need: MESA_SHADER_CACHE_DIR set, to a directory that
 // holds no more than COLD_START_BYTES as the suite starts: what Chrome's own start-up writes there, 1.31 MB, and none of
