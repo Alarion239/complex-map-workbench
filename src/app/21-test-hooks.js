@@ -103,7 +103,7 @@
   // own); a slot whose kept mesh is not its published one reads null
   window.__cmwSmChords = (re, lines) => {
     const st = lines && (S.dc === 'modulus' || S.dc === 'grid');
-    const ln = st ? { style: S.dc, sectors: S.sectors || 12, grid: dcGridStep() } : null;
+    const ln = st ? smLineStyle() : null;
     return [...(smKeep || new Map()).entries()].filter(([slot]) => new RegExp(re).test(slot))
       .map(([slot, x]) => ({ slot, key: x.key, chords: sm.entries.has(x.key) ? x.mesh.chords(ln) : null }));
   };

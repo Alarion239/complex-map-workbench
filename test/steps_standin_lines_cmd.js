@@ -19,7 +19,9 @@
 // - the interim publication leaves the last frame as a pass with none draws it: the t1 frame's hash is T1_HASH (on
 //   llvmpipe, whose hashes they are; elsewhere listed in noCheck).
 // info: each case's counts, the window's place, the frames' times from the first wheel, t1inT2: the t1 frame's count
-// in the window where the t2 frame's is the most, and the t1 and linked frames' hashes.
+// in the window where the t2 frame's is the most, and the t1 and linked frames' hashes; pass: each finer mesh's pane
+// pass (its mid, midWork, work, late and cut counts, midMs and settleMs); dev: each kept triangle mesh's line offsets
+// (__cmwSmChords with lines), by slot.
 // A command file for a CDP daemon (test/cdp_kit README); prints {pass, fails, info, noCheck}.
 const fails = [], info = {}, noCheck = [];
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
@@ -28,8 +30,9 @@ const P5 = { type: 'poly', params: { co: '1, 0, 0, 0, 1, 0' }, on: true };
 const OFF = 48, WIN = 200, BORDER = 150, LINE_Y = 200, SEARCH = 12;
 // (the cases: line style, zoom; LINES_MAX and SWITCH_MAX by case, device px, from 6 runs of #3908's head, the same in
 // each. LINES_MAX is the t1 frame's own worst window (rvC's ruling on #3861); base 10f93fb86, whose pass bounds the
-// chords alone, reads 278, 270, 272 and 181. In the window where the t2 frame is farthest off (t1inT2, info) the head's
-// t1 frame reads 53, 102, 78 and 30. Grid 2x's SWITCH_MAX is null, info: base 9192c548a, whose pass had no bound
+// chords alone, reads 278, 270, 272 and 181. Grid 2x's bar is new: the head reads 160 in each of its 6 runs, so the
+// bar is the measured value, and its must-fail is base's 181 against it. In the window where the t2 frame is
+// farthest off (t1inT2, info) the head's t1 frame reads 53, 102, 78 and 30. Grid 2x's SWITCH_MAX is null, info: base 9192c548a, whose pass had no bound
 // for a leaf no boundary crosses, switched its lines by 1 px there as #3861's head did, so no bar could be red on it)
 const CASES = [['modulus', 1.5], ['modulus', 2], ['grid', 1.5], ['grid', 2]];
 const LINES_MAX = { modulus: { 1.5: 225, 2: 270 }, grid: { 1.5: 215, 2: 160 } };
