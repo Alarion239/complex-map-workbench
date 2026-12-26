@@ -1,16 +1,14 @@
-// A formula part of a recognized chain that has a branch cut, and would take the generic zoom, plays the straight line
-// from z to its value instead (#3898; the amended decision on #3898, 8055261347): the zoom would carry the part's cuts
-// and branch points in across the plane mid-glide (example 15's last glide, u 0.30-0.335). Cut-free parts and whole
-// formulas keep their zoom. The hashes (each value's bits, -0 kept) are those of the integration head f4754564a, in
-// test/fixtures/chain_part_path.json (written by --write at that commit):
-// (a) example 15's step 2 (src/seasong.js): its part plays the straight line, its homTex gives the reason;
-// (b) r.f bit for bit, and the glide for u >= 1/3 and its ends, r.hom at u 0, 1/3, 0.4, 1/2, 2/3, 0.9, 1;
-//     (must-fails: r.f set to r.hom(1 - 2^-52) turns every (b) row red; a hand-over that starts the second sub-step
-//     from w + (L(w) - w) turns u 1/3, 0.4 and 1/2 red; one from (1 - 1) w + 1 L(w) keeps every bit, so it cannot)
-// (c) the path moved where it should: r.hom at u 0.3325 differs;
-// (d) must not change: the other formulas of the examples, a chain with a cut-free part (it keeps its zoom), and whole
-//     formulas on the zoom, cut-free and with cuts.
-// Run: node test/t_chain_part_path.js [--write]
+// Example 15's last glide (src/seasong.js's step 2, a formula read as a chain whose formula part has branch cuts) and
+// the other formulas of the examples glide bit for bit as at the integration head f4754564a: the hashes (each value's
+// bits, -0 kept) in test/fixtures/chain_glide_bits.json, written by --write at that commit. The base the spike on a cut
+// part's path (#4192, #3898) is judged against.
+// (a) example 15's step 2: its formula part, which has branch cuts, keeps the generic zoom (nat gzoom);
+// (b) r.f, and r.hom at u 0, 1/3, 0.4, 1/2, 2/3, 0.9, 1 and in the window of #3651's transient, u 0.3325;
+//     (must-fails: r.f set to r.hom(1 - 2^-52) turns the r.f and u 1 rows red; the part on the straight line, the build
+//     of claude/ref-3898-straight, turns u 0.3325 red)
+// (c) the other formulas of the examples, a chain with a cut-free part, and whole formulas on the zoom, cut-free and
+//     with cuts.
+// Run: node test/t_chain_glide_bits.js [--write]
 global.CX = require('../src/cx.js');
 global.Expr = require('../src/parse.js');
 global.Funcs = require('../src/funcs.js');
@@ -18,7 +16,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { SEASONG } = require('../src/seasong.js');
-const FIX = path.join(__dirname, 'fixtures', 'chain_part_path.json');
+const FIX = path.join(__dirname, 'fixtures', 'chain_glide_bits.json');
 let fails = 0, n = 0;
 const ok = (c, msg, got) => { n++; if (!c) { fails++; console.log('FAIL', msg, got === undefined ? '' : JSON.stringify(got).slice(0, 400)); } };
 const C = (re, im) => ({ re, im });
@@ -67,28 +65,19 @@ function measure() {
 }
 const now = measure();
 if (process.argv.includes('--write')) {
-  fs.writeFileSync(FIX, JSON.stringify(Object.assign({ _about: 'test/t_chain_part_path.js: hashes at f4754564a (node test/t_chain_part_path.js --write)' }, now), null, 1) + '\n');
+  fs.writeFileSync(FIX, JSON.stringify(Object.assign({ _about: 'test/t_chain_glide_bits.js: hashes at f4754564a (node test/t_chain_glide_bits.js --write)' }, now), null, 1) + '\n');
   console.log('wrote', FIX);
   process.exit(0);
 }
 const REF = JSON.parse(fs.readFileSync(FIX, 'utf8'));
-// (a) the part plays the straight line, and says why
+// (a) the part keeps the zoom
 const part = s2.rec && s2.rec.built[0];
-ok(!!part && part.def.id === 'custom' && part.nat === null && !!part.usesCut,
-  'example 15 step 2: its formula part, which has branch cuts, takes no natural path (the straight line)', part && { id: part.def.id, nat: part.nat });
-if (part) {
-  const lin = (t) => (z) => CX.add(CX.scale(z, 1 - t), CX.scale(part.f(z), t));
-  ok(at(part.hom(0.5), W1) === at(lin(0.5), W1), "example 15 step 2: its part's path at t 0.5 is the straight line, bit for bit");
-  const tex = part.homTex('z').tex;
-  ok(!/no usable point to zoom about/.test(tex) && /a zoom would move the branch cuts of this part of the formula/.test(tex),
-    "example 15 step 2: its part's caption gives the reason (a zoom would move its cuts), not 'no usable point to zoom about'", tex);
-}
-// (b) r.f, and the glide for u >= 1/3 and its ends, bit for bit
+ok(!!part && part.def.id === 'custom' && !!part.usesCut && !!part.nat && part.nat.kind === 'gzoom',
+  'example 15 step 2: its formula part, which has branch cuts, keeps the generic zoom', part && { id: part.def.id, nat: part.nat });
+// (b) r.f, and the glide at KEEP_U and u 0.3325, bit for bit
 ok(now.ex15.f === REF.ex15.f, 'example 15 step 2: r.f bit for bit');
-for (const u of KEEP_U) ok(now.ex15['h' + u] === REF.ex15['h' + u], `example 15 step 2: its glide at u ${u.toFixed(4)} bit for bit`);
-// (c) the path moved where it should
-ok(now.ex15['h0.3325'] !== REF.ex15['h0.3325'], 'example 15 step 2: its glide at u 0.3325 is no longer the zoom');
-// (d) must not change
+for (const u of KEEP_U.concat([0.3325])) ok(now.ex15['h' + u] === REF.ex15['h' + u], `example 15 step 2: its glide at u ${u.toFixed(4)} bit for bit`);
+// (c) the other formulas
 ok(Object.keys(REF.others).length >= 10 && Object.keys(REF.others).every((e) => JSON.stringify(now.others[e]) === JSON.stringify(REF.others[e])),
   'the other formulas of the examples: r.f and the glide at u 0.1, 1/3, 0.5, 0.9 bit for bit',
   Object.keys(REF.others).filter((e) => JSON.stringify(now.others[e]) !== JSON.stringify(REF.others[e])));
