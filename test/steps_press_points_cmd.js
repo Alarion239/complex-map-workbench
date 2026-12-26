@@ -107,13 +107,13 @@ const RECORDER = `(() => {
     fbs.set(fb, col);
     return col;
   };
-  // (tfRegion's line mode, the lines' map cache: its uLine uniform reads 1; the key ends ' L1' then)
+  // (tfRegion's line mode, the lines' map cache: its uP uniform reads below 0; the key ends ' L1' then)
   const uLines = new WeakMap();
   const lineMode = (gl) => {
     const p = gl.getParameter(gl.CURRENT_PROGRAM);
-    if (!uLines.has(p)) uLines.set(p, gl.getUniformLocation(p, 'uLine'));
+    if (!uLines.has(p)) uLines.set(p, gl.getUniformLocation(p, 'uP'));
     const l = uLines.get(p);
-    return l && gl.getUniform(p, l) === 1 ? ' L1' : '';
+    return l && gl.getUniform(p, l) < 0 ? ' L1' : '';
   };
   const keyOf = (gl, mode, inst) => {
     const b = gl.isEnabled(gl.BLEND);

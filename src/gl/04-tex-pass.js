@@ -61,7 +61,7 @@
   }
   // The map cache's evaluation of mesh res at template size L (isMesh), or of lines res at template size L, into tex
   // (W x H RG32F; alloc: give it storage), one texel a point, TF_EMIT's layout (template point k of instance n at n * P
-  // + k). tfRegion where floats can be drawn into is a fragment pass (TF_REGION_FS, uLine 1 for lines): units uMesh and
+  // + k). tfRegion where floats can be drawn into is a fragment pass (TF_REGION_FS, uP negative for lines): units uMesh and
   // uTpl hold the mesh's (or the segments') and the template's textures for it, and get back what they held; any other
   // program (tfRegionPts, tfLine) is runRT's point pass
   function runPts(P, res, L, tex, W, H, alloc, isMesh) {
@@ -73,7 +73,7 @@
       if (alloc) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG32F, W, H, 0, gl.RG, gl.FLOAT, null);
       for (const [u, t] of [[SAMPLER_UNITS.uMesh, mt.tex], [SAMPLER_UNITS.uTpl, tt]]) { gl.activeTexture(gl.TEXTURE0 + u); bound.push([u, gl.getParameter(gl.TEXTURE_BINDING_2D)]); gl.bindTexture(gl.TEXTURE_2D, t); }
       intoTex(tex, W, H, null, () => {
-        u1i(P, 'uP', tpl.P); u1i(P, 'uRtW', W); u1i(P, 'uLine', isMesh ? 0 : 1);
+        u1i(P, 'uP', isMesh ? tpl.P : -tpl.P); u1i(P, 'uRtW', W);
         gl.bindVertexArray(empty());
         gl.drawArrays(gl.TRIANGLES, 0, 3);
         gl.bindVertexArray(null);
