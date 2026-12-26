@@ -33,12 +33,12 @@ const compare = async (tag) => {
     if (!r.made || JSON.stringify(r.made) !== JSON.stringify(r.now)) off.push({ q, made: r.made && r.made.length, now: r.now.length });
   }
   info[tag] = { made, off };
-  // (what a failing control says about why: the twentieths not made (q), the glides svPreAhead gave up on and the jobs it ran with
-  // their times against its limit (a contiguous tail of missing twentieths after a job cut as slow), the job under way, the idle job's
-  // state, and how many of the missing twentieths' grids are given up after failed builds)
+  // (what a failing control says about why: the twentieths not made (q), those deferred past svPreAhead's bound and still waiting,
+  // the jobs it ran with their evaluations against the bound and their times, the job under way, the idle job's state, and how many
+  // of the missing twentieths' grids are given up after failed builds)
   const why = async () => {
-    const ids = [...new Set(missing.flatMap((m) => m.ids || []))], pre = await ev(`__cmwSvPreAhead(${JSON.stringify(ids)})`), idle = await ev('__cmwSvIdle()');
-    return { made, missing: missing.map((m) => m.q), slow: pre.slow.length, limit: pre.limit, jobs: pre.jobs.slice(-12), job: pre.job, wants: pre.wants, gridsFailed: pre.failed.length, gridsGivenUp: pre.given.filter(Boolean).length, idle: { busy: idle.busy, left: idle.left } };
+    const ids = [...new Set(missing.flatMap((m) => m.ids || []))], pre = await ev(`__cmwSvPre(${JSON.stringify(ids)})`), idle = await ev('__cmwSvIdle()');
+    return { made, missing: missing.map((m) => m.q), late: pre.late, deferred: pre.deferred, limit: pre.limit, jobs: pre.jobs.slice(-12), job: pre.job, wants: pre.wants, gridsFailed: pre.failed.length, gridsGivenUp: pre.given.filter(Boolean).length, idle: { busy: idle.busy, left: idle.left } };
   };
   ok(`${tag}: every twentieth's boxes are made (control)`, made === Q + 1, made === Q + 1 ? { made } : await why());
   ok(`${tag}: each twentieth's boxes are those its inputs give now`, off.length === 0, off);
