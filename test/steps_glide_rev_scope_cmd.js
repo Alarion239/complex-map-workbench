@@ -171,6 +171,10 @@ const s2parts = (r) => r.before.cur && r.before.rev >= 1 && r.press.frames > 0 &
 // S2: a page of its own with Everywhere shown, opened after S1's page drew Inside's programs (a warm driver cache)
 {
   await open('c', 'all');
+  // (the first glide lands on plane 1 and back on plane z: the Inside jobs wait for a first landing, svScopeHeld)
+  await settled({ max: WAIT_MS, until: READY0 });
+  await pressOnce();
+  await ev('__cmwSteps({ go: 0, now: true }), 1');
   const r = info.s2 = await switchIn();
   ok(S2_ROW, s2parts(r) && r.readyMs <= S2_MS, r);
 }
