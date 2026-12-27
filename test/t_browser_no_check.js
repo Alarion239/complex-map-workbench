@@ -12,6 +12,12 @@ ok('a result with a noCheck list gives its rows', JSON.stringify(noCheckOf({ pas
 ok('a result with an empty list has none', noCheckOf({ noCheck: [] }).length === 0);
 for (const [what, out] of [['no noCheck', { pass: 1, of: 1 }], ['a noCheck that is not a list', { noCheck: 'x' }], ['null', null], ['undefined', undefined], ['a number', 3]]) ok(`${what}: none`, noCheckOf(out).length === 0, out);
 ok('a row that is not a string is read as its text', noCheckOf({ noCheck: [3] })[0] === '3');
+const objRows = noCheckOf({ noCheck: [{ name: 's: ready, cold', why: 'no cache', got: { readyMs: 12 } }, { name: 's: bar', why: 'no bar' }, { name: 's: bare' }, { a: 1 }, 'plain'] });
+ok('an object row prints as its name, why and got', objRows[0] === 's: ready, cold: no cache (got {"readyMs":12})', objRows[0]);
+ok('an object row without got or without why drops that part', objRows[1] === 's: bar: no bar' && objRows[2] === 's: bare', objRows);
+ok('an object of an unknown shape prints as its JSON', objRows[3] === '{"a":1}', objRows[3]);
+ok('a string row is unchanged', objRows[4] === 'plain');
+ok('no row reads "[object Object]"', !objRows.some((r) => /\[object Object\]/.test(r)), objRows);
 ok('a suite\'s own `skipped` (the tour\'s "step skipped" log lines) is not read', noCheckOf({ pass: 1, of: 1, skipped: ['[tour] step skipped: c3'] }).length === 0);
 
 ok('nothing without a check: no lines in the summary', noCheckMarkdown([], esc, short).length === 0);
