@@ -8,12 +8,12 @@
   "scenarios": {
    "default example": {
     "prestart": {
-     "region0:0": "bb55d68388b0",
-     "region0:1": "bb55d68388b0",
-     "regionC:0": "d77cb231f916",
-     "regionC:1": "d77cb231f916",
-     "regionP:0": "8a38fa24cd42",
-     "regionP:1": "8a38fa24cd42",
+     "region0:0": "bf152f6661cd",
+     "region0:1": "bf152f6661cd",
+     "regionC:0": "7e6e6176d6a5",
+     "regionC:1": "7e6e6176d6a5",
+     "regionP:0": "9c5bd08f061c",
+     "regionP:1": "9c5bd08f061c",
      "line0:0": "42a20188bab5",
      "line0:1": "42a20188bab5",
      "lineC:0": "49516465ae3d",
@@ -22,27 +22,27 @@
      "tfRegion:1": "dfd7c0c91835",
      "tfLine:0": "112f4157294c",
      "tfLine:1": "615a49fe4ca6",
-     "color:0": "8060e4829e3c",
-     "color:1": "70dd46dc1e60",
+     "color:0": "44e9015e6ed8",
+     "color:1": "c3ca6ee87000",
      "pre:0": "bb084e177fc6",
      "pre:1": "180f9509f494",
-     "regionP": "8a38fa24cd42",
+     "regionP": "9c5bd08f061c",
      "keepA": "aaf2f0cd5163",
-     "regionPKid": "f34bee5fdf9b"
+     "regionPKid": "1479587ae1e5"
     },
     "glide": {
-     "carried": "3227257b6899",
-     "plain": "b7f4fd62d672"
+     "carried": "7f175ece95e7",
+     "plain": "f03e58a14073"
     }
    },
    "Mountain King": {
     "prestart": {
-     "region0:0": "bb55d68388b0",
-     "region0:1": "bb55d68388b0",
-     "regionC:0": "d77cb231f916",
-     "regionC:1": "d77cb231f916",
-     "regionP:0": "8a38fa24cd42",
-     "regionP:1": "8a38fa24cd42",
+     "region0:0": "bf152f6661cd",
+     "region0:1": "bf152f6661cd",
+     "regionC:0": "7e6e6176d6a5",
+     "regionC:1": "7e6e6176d6a5",
+     "regionP:0": "9c5bd08f061c",
+     "regionP:1": "9c5bd08f061c",
      "line0:0": "42a20188bab5",
      "line0:1": "42a20188bab5",
      "lineC:0": "49516465ae3d",
@@ -51,17 +51,17 @@
      "tfRegion:1": "7d87f9e23f3a",
      "tfLine:0": "2ad372b890ea",
      "tfLine:1": "b20b81f94ac2",
-     "color:0": "510cb1e7359e",
-     "color:1": "71a535a74bf4",
+     "color:0": "1503f2a0798f",
+     "color:1": "f11624569934",
      "pre:0": "9dbf181636bb",
      "pre:1": "03e8de77618a",
-     "regionP": "8a38fa24cd42",
+     "regionP": "9c5bd08f061c",
      "keepA": "aaf2f0cd5163",
-     "regionPKid": "f34bee5fdf9b"
+     "regionPKid": "1479587ae1e5"
     },
     "glide": {
-     "carried": "be1635bc83b8",
-     "plain": "d0e11d2b68c9"
+     "carried": "27e8de0b9133",
+     "plain": "71ae80adfb1d"
     }
    }
   }
