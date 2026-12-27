@@ -12,10 +12,10 @@
   // The marks are drawn level by level, the floor's under the glass's (LD_LAYERS), as the Stack draws them from any
   // angle: where a critical value is a critical point (z² at 0), its dot lies over the cross.
   // It shows with the disc's readout card (readoutOn), unless the card's Look down switch is off. The ring and the
-  // lines are LD_HIT css px wide to a mouse, and to a finger (or a pen) LD_HIT_TOUCH: a press there with the Pick tool
+  // lines are LD_HIT css px wide to a mouse, and to a finger (or a pen) LD_HIT_TOUCH: a press there with the Preimages tool (pick)
   // drags the target with the pointer (pickDown). A finger's band about the ring is lopsided (ldRingNear): it reaches
   // LD_HIT_TOUCH / 2 out from the ring, and in from it a third of the ring's drawn radius, from LD_HIT / 2 up to
-  // LD_HIT_TOUCH / 2, so that a small ring's inside, where its lit patches are, stays theirs. With the Pick tool the
+  // LD_HIT_TOUCH / 2, so that a small ring's inside, where its lit patches are, stays theirs. With the Preimages tool (pick) the
   // target's square, its radius handle at c + r (ldSquare: the Stack's glass draws it too), resizes it; a press there
   // comes first.
   const LD_HIT = 16;                     // css px: the ring's and the lines' width to a mouse
@@ -110,7 +110,7 @@
     return Math.sqrt(Math.max(0, (sq - Math.sqrt(Math.max(0, sq * sq - 4 * det * det))) / 2));
   }
   // The target's square, its radius handle (Region.handlesOf's 'r', at c + r), drawn on the level G maps the flat plane's
-  // css px to: the flat plane's own (LD_ID) for Look down, the glass's on the Stack. It shows with the Pick tool while
+  // css px to: the flat plane's own (LD_ID) for Look down, the glass's on the Stack. It shows with the Preimages tool (pick) while
   // the target's marks show and its radius is free (not bound to a construction, s.at.r, as drawHandles and handleAt read
   // it): {s, p, o, minor}, p its place and o the centre's in the canvas's css px, minor the ring's drawn half minor axis;
   // or null
