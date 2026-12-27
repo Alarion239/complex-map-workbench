@@ -1263,8 +1263,11 @@
       else if ((P = programLinked('color', st.map, st.exact))) { cp = cz = null; pname = 'color'; }
     }
     // TEST-HOOK (dropped from the published page by build.py)
-    // (tests: what the last plot that may stand in drew, plotLast: its chain's own program, an earlier version's, the stand-in, or nothing)
-    if (st.standIn !== undefined) plotLast = { kind: P ? (P.ch === cur ? 'own' : 'hist') : 'standIn', key: cur.key, t: performance.now() };
+    // (tests: what the last plot that may stand in drew, plotLast: its chain's own program, an earlier version's, the
+    // stand-in, or nothing)
+    if (st.standIn !== undefined) {
+      plotLast = { kind: P ? (P.ch === cur ? 'own' : 'hist') : 'standIn', key: cur.key, t: performance.now() };
+    }
     // TEST-HOOK
     if (!P) {
       if (!st.standIn || st.noValue || !(P = program('colorStandIn'))) {

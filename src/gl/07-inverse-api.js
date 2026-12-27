@@ -1824,7 +1824,8 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     // nothing to draw (0: they draw); linkHeld(map, name): the colour plot's link the typing holds, or its link since;
     // and the tests' hold on its links; slowLinks: whether links are slow on this renderer
     // (ANGLE's Direct3D 11), and forceSlowLinks the tests' override of that (null: the renderer decides)
-    bareMs, linkHeld, holdLinks, failLinks, holdInverse, colourHeld: () => plotHeld, chainProgs, colorProgName, slowLinks, forceSlowLinks,
+    bareMs, linkHeld, holdLinks, failLinks, holdInverse, colourHeld: () => plotHeld, chainProgs, colorProgName,
+    slowLinks, forceSlowLinks,
     // the app drew a stand-in for programs still linking (a SphereMesh for bareMs): the frame stays pending, so what
     // waits for the final picture (the quality harness's settle, onReady's redraw) still waits
     markPending() { framePending = true; },
@@ -1867,8 +1868,8 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     // or no chainSheetRange in the chain's GLSL)
     sheetInfo(map, W, end, uniq) { const p = ok ? sheetPlan(map, W, end, uniq) : null; return p ? { K: p.K, total: p.total, W: p.W, infinite: p.infinite, hom: !!p.hom } : null; },
     // TEST-HOOK (dropped from the published page by build.py)
-    // (tests, #2910) what the last colour plot that may stand in drew (drawColorPlot): { kind: 'own', 'hist' (an earlier
-    // chain version's program), 'standIn' or 'none'; key: the current chain's then; t }, null before one
+    // (tests, #2910) what the last colour plot that may stand in drew (drawColorPlot): { kind: 'own', 'hist' (an
+    // earlier chain version's program), 'standIn' or 'none'; key: the current chain's then; t }, null before one
     plotLast: () => plotLast,
     // (tests, #3685) the staged exclusion's switches and its float64 twin (02-glsl-inverse-staged.js)
     stSkipTest, stSkipTwin, stSpec, stTUni, stSkipProbe, stSkipStats: () => Object.assign({}, stTally), invIdOf, coarseReached: (on) => coarseReachLog(on),
@@ -1966,7 +1967,8 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     // TEST-HOOK
     // no program of chain structure key is still compiling (the ones its draws asked for landed or failed)
     ready(key) { for (const e of progs.values()) if (e.key === key && e.state === 'pending') return false; return true; },
-    // colourHold(id): the app's hold of the colour plot's link (program id) while a formula is typed (-> ms left, 0: none; heldAt)
+    // colourHold(id): the app's hold of the colour plot's link (program id) while a formula is typed (-> ms left, 0:
+    // none; heldAt)
     onRestore: null, onLost: null, onReady: null, onReptPending: null, colourHold: null,
   };
   // a half-resolution batch is upsampled before any other draw (drawInverse flushes it itself)

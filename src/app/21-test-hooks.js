@@ -49,7 +49,10 @@
   // first draw) forced on (true) or off (false), or left to the renderer (null); no argument only reads it. Answers
   // whether the path is on, and the pause the colour plot's link waits for while a formula is typed there
   // ({ on, pauseMs: TYPED_LINK_PAUSE_MS })
-  /** @type {any} */ (window).__cmwSlowLinks = (...a) => { if (a.length) GLR.forceSlowLinks(a[0]); return { on: GLR.slowLinks(), pauseMs: TYPED_LINK_PAUSE_MS }; };
+  /** @type {any} */ (window).__cmwSlowLinks = (...a) => {
+    if (a.length) GLR.forceSlowLinks(a[0]);
+    return { on: GLR.slowLinks(), pauseMs: TYPED_LINK_PAUSE_MS };
+  };
   // (walls tests) a step's parameter set as its field sets it (live, chainChanged(false)): a log's cut
   /** @type {any} */ (window).__cmwStepParam = (k, key, v) => { const st = S.steps[k]; if (!st) return false; st.params[key] = v; chainChanged(false); return true; };
   // the label pass's count and time, and what the last pass of the left plane placed ({ text, x, y, x1, y1, leader }: its box in the pane's px, and whether a leader joins it to a point that a control covers)
