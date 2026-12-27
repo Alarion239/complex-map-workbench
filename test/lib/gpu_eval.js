@@ -60,7 +60,11 @@ const GPU_EVAL = `(() => {
 // state it ('<fn> at distance d from the <o.kind> …: relative error under tol'), worst { rel, z, w, ref }.
 async function nearPoints(o) {
   const pts = [];
-  for (const d of o.dists) for (const n of o.centres) for (const a of o.angles) pts.push([Math.fround(-n + d * Math.cos(a)), Math.fround(d * Math.sin(a)), d]);
+  for (const d of o.dists) {
+    for (const n of o.centres) {
+      for (const a of o.angles) pts.push([Math.fround(-n + d * Math.cos(a)), Math.fround(d * Math.sin(a)), d]);
+    }
+  }
   const got = JSON.parse(await o.ev(`(() => {
   const pts = ${JSON.stringify(pts)};
   try {
@@ -80,7 +84,8 @@ async function nearPoints(o) {
         const rel = fin ? Math.hypot(wx - rx, wy - ry) / Math.hypot(rx, ry) : Infinity;
         if (!(rel <= worst.rel)) worst = { rel, z: [x, y], w: [wx, wy], ref: [rx, ry] };
       });
-      rows.push({ name: `${fn} at distance ${d} from the ${o.kind} ${o.centres.map((n) => -n).join(', ')}: relative error under ${o.tol[fn]}`, key: `${fn} ${d}`, pass: worst.rel < o.tol[fn], worst });
+      const name = `${fn} at distance ${d} from the ${o.kind} ${o.centres.map((n) => -n).join(', ')}: relative error under ${o.tol[fn]}`;
+      rows.push({ name, key: `${fn} ${d}`, pass: worst.rel < o.tol[fn], worst });
     }
   });
   return { rows };

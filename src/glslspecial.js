@@ -19,17 +19,14 @@ const GLSLSpecial = (() => {
   // chain's (or a region formula's) source only when it calls them, so no other program compiles them (specialLib)
   // sin(πz) and sin(πs/2) with the real part reduced first (float32 keeps the phase). cx_pimod: π(z − n), n the integer
   // nearest Re z (z − n is exact near n, so a small offset from a pole of Γ or a zero of ζ keeps its bits); for sine, times
-  // (−1)^n (cx_parity(n)), so that its sine is sin(πz) (without, its tangent is tan(πz)). cx_halfpimod: cx_pimod(s/2), (−1)^n in sg
+  // (−1)^n, so that its sine is sin(πz) (without, its tangent is tan(πz)). cx_halfpimod: cx_pimod(s/2), (−1)^n in sg
   const GAMMA_LIB = glsl`
-float cx_parity(float n) {
-  return fract(0.5 * n) != 0.0 ? -1.0 : 1.0;
-}
 vec2 cx_pimod(vec2 z, bool sine) {
   float n = floor(z.x + 0.5);
-  return CX_PI * vec2(z.x - n, z.y) * (sine ? cx_parity(n) : 1.0);
+  return CX_PI * vec2(z.x - n, z.y) * (sine && fract(0.5 * n) != 0.0 ? -1.0 : 1.0);
 }
 vec2 cx_halfpimod(vec2 s, out float sg) {
-  sg = cx_parity(floor(0.5 * s.x + 0.5));
+  sg = fract(0.5 * floor(0.5 * s.x + 0.5)) != 0.0 ? -1.0 : 1.0;
   return cx_pimod(0.5 * s, false);
 }
 // log sin w, some branch, without overflow for large |Im w|
