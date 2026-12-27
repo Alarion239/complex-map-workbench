@@ -3511,6 +3511,16 @@
           GLR.begin(pane.pw, pane.ph);
           const map = svWarmMap(), key = svSheetKey(1);
           done = GLR.drawRegion(r.meshRes, { map, view: pane.view, dpr: pane.dpr, L: SV_CARRY_L, alpha: 1, pattern: 'carry', cell: 1, lines: false, carry: svCarryStyle(svT()), key, lim: 1e30 });
+          // (and the speck's outline under each plane's rest map, whose map cache is tfRegion's mode 0 program: a state no
+          // frame before the landing draws, so the landing's frame would build it, svWarmLines' draw too late for a press
+          // at ready)
+          if (done && r.lineRes) {
+            const stroke = shapeStroke(SV_WARM, pane.dpr, { plane: 0 });
+            for (let k = 0; k <= nSteps(); k++) {
+              const rest = stageMap(k);
+              if (GLR.linked(['tfLine', 'lineC'], rest)) GLR.drawLines(r.lineRes, Object.assign({ map: rest, view: pane.view, dpr: pane.dpr, cpu: () => cpuMap(rest) }, stroke));
+            }
+          }
         }
       } catch (e) { done = false; }
       // the speck is no shape of the scene: its cache entry goes, or the line job's "every shape refined" never holds
