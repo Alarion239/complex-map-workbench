@@ -10,7 +10,10 @@
 // - at rest, ×3 and ×5: no pixel inside the canvas less MARGIN of its shorter side on every side (the rulers) differs
 //   by more than PAPER_TOL levels in a channel between the two themes: at most PAPER_MAX;
 // - in the glide (held still on the rail at x: test/lib/held_frames.js's hold, each a REPT frame with a head, the
-//   glide record's ops), ×3 and ×5, at x of GLIDE_US (none a copy's end at ×3 or ×5): the same;
+//   glide record's ops), ×3 and ×5, at x of GLIDE_US (none a copy's end at ×3 or ×5; 0.15 and 0.18 in the first copy
+//   at both, 0.3 in it at ×3, where the head is the frame's one level): the same. A first copy's frame covers the
+//   window once its copy has glided about 0.45 of the way (x 0.1 at ×3, s 0.3, reads 48,980 pixels of paper beyond the
+//   square's image; 0.15, s 0.45, none: one run, llvmpipe, Vulkan 1.4.318, 2026-12-27), so its cells lie past that;
 // - control: plane 0's frame (the square on the paper, its paper outside the square) differs between the themes at
 //   more than PAPER_CONTROL_MIN of its pixels, so the reading sees the paper.
 // Each frame's record of the glide (its ops and the regions' opacity, alpha) is in info.
@@ -21,7 +24,8 @@
 // partial leaf and then the next member's full one, and the composite orders the two by the inverse pass's key order
 // (02-glsl-inverse.js's ixAdmit and ixTieOrder), not by the walk: the full leaf in front at the regions' opacity, the partial one
 // behind it as the farthest layer, opaque in its coverage alone, so the paper shows through the rest of the pixel. At
-// opacity 1 the same pixels are the full leaf's colour alone, a hard step with no blend.
+// opacity 1 the same pixels are the full leaf's colour alone, a hard step with no blend. The first copy's cells: at
+// e9a38a1bd their frames are the plain ops AFF RAT3 AFF, not one REPT op (the REPT row fails there).
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the steps view (ci/suite_views.js). Prints
 // {pass, fails, info}.
 const fails = [], info = {};
@@ -30,7 +34,7 @@ const VIEW_W = 1200, VIEW_H = 800;     // px: the page
 const SETTLE = 60000;                  // ms: the waits for the page and for the plane
 const MARGIN = 0.14;                   // share of the canvas's shorter side left out on every side (the rulers)
 const NS = [3, 5];                     // the gallery's repeat counts
-const GLIDE_US = [0.45, 0.55, 0.7, 0.85];
+const GLIDE_US = [0.15, 0.18, 0.3, 0.45, 0.55, 0.7, 0.85];
 // PAPER_TOL: levels (0..255) by which a pixel's channel may differ between the themes and still show no paper: the
 // papers differ by about 240 levels, so 3 is a pixel's coverage short of whole by about 1.25 %. PAPER_MAX: such pixels
 // a frame may have. A pixel covered in full composites its farthest layer opaque and draws no paper at all, so the bar

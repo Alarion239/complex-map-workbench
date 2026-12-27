@@ -2039,15 +2039,14 @@ const Inverse = (() => {
       const all = ops.concat(mark(r, j));
       // (a Repeat that its plane plans as one REPT op, opts.rept or the step's own ops (Inverse.homBuilt's, a glide's
       // skeleton: the chain's options, Inverse.chainOpts): the copies passed and the copy gliding as one REPT op of their
-      // levels, the gliding copy its head (reptHead), once it has passed a copy; the ops above where the gliding copy's
-      // homotopy is not the copy between affine maps)
+      // levels, the gliding copy its head (reptHead), from the first copy on, so that every frame of the glide and the
+      // plane at rest show the first covering member in root order; the ops above where the gliding copy's homotopy is
+      // not the copy between affine maps)
       const whole = b.__homOps ? b.__homOps() : null;
       const asRept = opts.rept === true || !!(whole && whole.ok && whole.ops.length === 1 && whole.ops[0].kind === 'REPT');
       const rf = b.repeat && asRept ? reptForm(b) : null;
-      if (rf && j >= 1) {
-        const head = r.ops.length ? reptHead(rf.P, rf.Q, r.ops) : null, levels = j + (head ? 1 : 0);
-        if (levels >= 2 && (head || !r.ops.length)) return { ok: true, ops: [opRept(rf.P, rf.Q, levels, (z) => all.reduce((u, o) => o.fwd(u), z), { head })] };
-      }
+      const head = rf && r.ops.length ? reptHead(rf.P, rf.Q, r.ops) : null;
+      if (head || (rf && !r.ops.length && j >= 2)) return { ok: true, ops: [opRept(rf.P, rf.Q, j + (head ? 1 : 0), (z) => all.reduce((u, o) => o.fwd(u), z), { head })] };
       return { ok: true, ops: all };
     }
     // (f's own ops; for a generic zoom (t >= t0) of an f with none, its REV op where opts.revOf(b) gives a table of its
