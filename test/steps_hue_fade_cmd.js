@@ -302,10 +302,10 @@ ok(`the product's colours near its roots do not step in blocks: at most ${STEPS_
     // it point-sampled, PAIRS pairs back to back: the median of the paired differences is at most PAIR_MS ms. Both
     // sides make one filtered 8-texel fetch (GLR._palPoint copies level 0 into every level of the texture, so the
     // point-sampled side reads the same texels through the same call), so the paired difference is frame-time noise:
-    // on llvmpipe the six differences of a run span -17.5 to +10.3 ms and their median has read -5.4 to +2.4 ms. The row
-    // is reported only; the gate is the fetch count below
-    // judged where ci/perf_busy.js's guard reads the machine quiet from the start (a quiet wait first) to the end (sectionGuard:
-    // foreign CPU where /proc is, else the 1-min load), else no check
+    // on llvmpipe the six differences of a run span -17.5 to +10.3 ms and their median has read -5.4 to +2.4 ms. The
+    // row is reported only; the gate is the fetch count below
+    // judged where ci/perf_busy.js's guard reads the machine quiet from the start (a quiet wait first) to the end
+    // (sectionGuard: foreign CPU where /proc is, else the 1-min load), else no check
     {
       const l0 = await quietLoad();
       await frame(PROD_EXPR, S_PROD, 'phase', 0, 'arbPhase');
