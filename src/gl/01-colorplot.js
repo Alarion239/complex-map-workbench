@@ -13,24 +13,35 @@ uniform vec2 uCenter; uniform vec2 uInvScale; uniform vec4 uVp; uniform int uNoV
 out vec4 o;
 const int NV_N = 4;
 vec3 noValueCol(vec2 w) { return abs(w.x) > 3e38 || abs(w.y) > 3e38 ? vec3(0.96078) : nanHatch(gl_FragCoord.xy, uDpr); }
+// the sample s's offset from the pixel's centre p, in pixels: 0 the centre, 1 to 4 the corners, then the NV_N x NV_N points
+// of the pixel, row i by column j at s = NV_CORNERS + 1 + i NV_N + j
+const int NV_CORNERS = 4;
+vec2 nvOffset(int s) {
+  if (s <= NV_CORNERS) return 0.5 * vec2(s == 2 || s == 4 ? 1.0 : -1.0, s >= 3 ? 1.0 : -1.0);
+  int k = s - NV_CORNERS - 1;
+  return (vec2(float(k / NV_N), float(k % NV_N)) + 0.5) / float(NV_N) - 0.5;
+}
 void main() {
-  vec2 p = gl_FragCoord.xy - uVp.xy - 0.5 * uVp.zw, z = uCenter + p * uInvScale, w = mapF(z);
+  vec2 p = gl_FragCoord.xy - uVp.xy - 0.5 * uVp.zw, w = vec2(0.0), wn = vec2(0.0);
+  // (F is evaluated at one place in the program, in this loop: the centre alone for the plain plot; for uNoValue, the
+  // corners too, and the pixel's points where the corners and the centre do not all agree. A loop whose count the uniform
+  // sets is not unrolled, so the compiler builds one copy of F where unrolled loops would build 21)
+  bool c = false, edge = false;
+  float n = 0.0;
+  int last = uNoValue == 1 ? NV_CORNERS : 0;
+  for (int s = 0; s <= last; s++) {
+    vec2 q = s == 0 ? p : p + nvOffset(s), wq = mapF(uCenter + q * uInvScale);
+    if (s == 0) { w = wq; wn = wq; c = noFin(wq); }
+    else if (s <= NV_CORNERS) {
+      if (noFin(wq) != c) edge = true;
+      if (s == NV_CORNERS && edge) last = NV_CORNERS + NV_N * NV_N;
+    } else if (noFin(wq)) { n += 1.0; wn = wq; }
+  }
   if (uNoValue == 1) {
-    bool c = noFin(w), edge = false;
-    for (int k = 0; k < 4; k++) {
-      vec2 q = p + 0.5 * vec2(k == 1 || k == 3 ? 1.0 : -1.0, k >= 2 ? 1.0 : -1.0);
-      if (noFin(mapF(uCenter + q * uInvScale)) != c) edge = true;
-    }
     if (!edge) {
       if (!c) discard;
       o = vec4(noValueCol(w), 1.0);
       return;
-    }
-    float n = 0.0;
-    vec2 wn = w;
-    for (int i = 0; i < NV_N; i++) for (int j = 0; j < NV_N; j++) {
-      vec2 wq = mapF(uCenter + (p + (vec2(float(i), float(j)) + 0.5) / float(NV_N) - 0.5) * uInvScale);
-      if (noFin(wq)) { n += 1.0; wn = wq; }
     }
     float a = n / float(NV_N * NV_N);
     if (!(a > 0.0)) discard;
