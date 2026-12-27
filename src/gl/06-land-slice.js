@@ -13,17 +13,18 @@
   // so that every slice sets them alike). A frame of the left pane that is not sliced (one moving, one while the Play gate
   // waits, carryHeld, an export's) ends the slices and frees the target; a slice whose draws differ ends them too, and
   // the frame is drawn again at once, in one frame (sliceOne).
-  // A frame is sliced when the app allows it (st.slice: the left pane on the screen at rest, with no hand-over fade) and
-  // its carried grids' refinement is drawn or is being built (o.rfOn, or its levels in flight, o.rbFence): the target
-  // (8 bytes a sample, then a 4-byte layer at the end) is made in a sliced frame's first slice and freed in its last. A
-  // frame of more than SLICE_PX device pixels (a phone's at dpr 2 and up) is drawn in one frame. SLICE_PX = 0: none is sliced
+  // A frame is sliced when the app allows it (st.slice: the left pane on the screen, the steps view not moving, no hand-over
+  // fade) and its carried grids' refinement is drawn or is being built (o.rfOn, or its levels in flight, o.rbFence): the
+  // target (8 bytes a sample, then a 4-byte layer at the end) is made in a sliced frame's first slice and freed in its
+  // last. A frame of more than SLICE_PX device pixels (a phone's whole screen at dpr 2) is drawn in one frame. SLICE_PX = 0:
+  // none is sliced
   const SLICE_VERTS = 5e5, SLICE_PX = 1 << 20;
   // sl: the slices under way ({ fbo, rbs, w, h, k: the slice, sig: the first slice's draws, done: how many of them are
   // in the target, n: this slice's count, cut: this slice has issued its share, bad: its draws differ, ... }), or null.
-  // sliceHold: the frame just drawn is a slice before the last (blit copies nothing). sliceOne: the next sliced frame
+  // sliceHold: the frame just drawn is a slice before the last (sliceHeld). sliceOne: the next sliced frame
   // draws in one frame
   let sl = null, sliceHold = false, sliceOne = false, sliceSamples = -1;
-  // (the tests' __cmwLandSlice: sliced frames begun and drawn to the end, slices drawn, sequences ended by another frame or
+  // (GLR.sliceStats, the tests': sliced frames begun and drawn to the end, slices drawn, sequences ended by another frame or
   // by a slice whose draws differ, the target's bytes now and at most, the last sequence's slices and draws)
   const sliceStats = { begun: 0, done: 0, slices: 0, ended: 0, differ: 0, bytes: 0, peak: 0, last: null };
   const SLICE_DRAWS = { drawArrays: (a) => a[2], drawArraysInstanced: (a) => a[2] * a[3], drawElements: (a) => a[1], drawElementsInstanced: (a) => a[1] * a[4], drawRangeElements: (a) => a[3] };
@@ -50,6 +51,9 @@
       if (sl) { sliceFree(); sliceStats.ended++; }
       return false;
     }
+    // (slices of a context since lost and made again hold nothing; those of another size start again)
+    if (sl && sl.gl !== gl) sl = null;
+    if (sl && (sl.w !== fw || sl.h !== fh)) { sliceFree(); sliceStats.ended++; }
     if (!sl && !(sl = sliceMake())) return false;
     sl.k++; sl.n = 0; sl.verts = 0; sl.cut = false; sl.prog = null; sl.pend = new Map(); sl.discard = false;
     UHELD = new WeakMap();
@@ -73,7 +77,7 @@
     gl.bindRenderbuffer(gl.RENDERBUFFER, null);
     const complete = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    const o = { fbo, rbs, w, h, k: -1, sig: [], done: 0, n: 0, bytes: w * h * Math.max(s, 1) * 8 };
+    const o = { gl, fbo, rbs, w, h, k: -1, sig: [], done: 0, n: 0, bytes: w * h * Math.max(s, 1) * 8 };
     if (!complete) { sliceFree(o); return null; }
     sliceStats.begun++;
     sliceBytes(o.bytes);
