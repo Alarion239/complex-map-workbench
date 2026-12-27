@@ -14,10 +14,11 @@
   // waits, carryHeld, an export's) ends the slices and frees the target; a slice whose draws differ ends them too, and
   // the frame is drawn again at once, in one frame (sliceOne).
   // A frame is sliced when the app allows it (st.slice: the left pane on the screen, the steps view not moving, no hand-over
-  // fade) and its carried grids' refinement is drawn or is being built (o.rfOn, or its levels in flight, o.rbFence): the
-  // target (8 bytes a sample, then a 4-byte layer at the end) is made in a sliced frame's first slice and freed in its
-  // last. A frame of more than SLICE_PX device pixels (a phone's whole screen at dpr 2) is drawn in one frame. SLICE_PX = 0:
-  // none is sliced
+  // fade) and its carried grids' refinement is being built (its levels in flight, o.rbFence) or was drawn at its scale by
+  // the frame before, of the same camera (sliceRefined; a zoom's first frame, which draws the refinement of the scale
+  // before, is drawn in one frame): the target (8 bytes a sample, then a 4-byte layer at the end) is made in a sliced
+  // frame's first slice and freed in its last. A frame of more than SLICE_PX device pixels (a phone's whole screen at dpr
+  // 2) is drawn in one frame. SLICE_PX = 0: none is sliced
   const SLICE_VERTS = 5e5, SLICE_PX = 1 << 20;
   // sl: the slices under way ({ fbo, rbs, w, h, k: the slice, sig: the first slice's draws, done: how many of them are
   // in the target, n: this slice's count, cut: this slice has issued its share, bad: its draws differ, ... }), or null.
@@ -39,8 +40,13 @@
   function sliceWanted(st) {
     if (st.slice === undefined) return null;
     if (!st.slice || !SLICE_PX || !st.carry || st.motion || carryHeld || st.full || st.card || vpX || vpY || preActive || fw * fh > SLICE_PX || (api._lw && api._lw.noSlice)) return false;
-    return [landC, ...landPP].some((o) => o && (o.rfOn || o.rbFence));
+    const grids = [landC, ...landPP].filter(Boolean);
+    return grids.some((o) => o.rbFence) || (grids.some((o) => o.rfOn) && sliceSig(st) === sliceRefined);
   }
+  // (the camera, block and carried state of a frame: a frame of the last one that drew its own scale's refinement,
+  // sliceRefined, draws it again)
+  const sliceSig = (st) => JSON.stringify([st.cam, st.box, st.carry && st.carry.key]);
+  let sliceRefined = null;
   // drawLandscape's frame st on the screen: its slice begun (-> true: the frame draws into sl's target, sliceEnd after
   // it), else false, and the slices under way ended unless st is another pane's frame
   function sliceBegin(st) {
@@ -170,8 +176,10 @@
   // GLR.drawLandscape: drawLandscape's frame, sliced where sliceBegin begins a slice
   function landSliced(st) {
     const on = !!st && sliceBegin(st);
-    if (!on) return drawLandscape(st);
-    try { return drawLandscape(st); } finally { sliceEnd(); }
+    try { return drawLandscape(st); } finally {
+      if (on) sliceEnd();
+      if (st && st.slice !== undefined) sliceRefined = [landC, ...landPP].some((o) => o && o.rfOn && o.rfCur) ? sliceSig(st) : null;
+    }
   }
   // GLR.sliceHeld: true, once, after a slice before a sliced frame's last, whose pane (ctx) keeps its picture: nothing is
   // to be copied to it or drawn on it (sl.ctx: the pane the slices are for)
