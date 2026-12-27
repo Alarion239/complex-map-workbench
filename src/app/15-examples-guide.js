@@ -104,7 +104,7 @@
     // rectangle 0 ≤ Re z ≤ 1, |Im z| ≤ 120, its ends drawn: the GPU's ζ is defined up to |Im z| = 120 (CX_ZETA_TMAX,
     // src/glslspecial.js) and blank past it, so the whole rectangle and its outline's image are drawn exactly (#3559)
     {
-      name: $t('Zeros of the zeta function'), try: $t('Try: choose Landscape and look for the zeros on the line Re z = 1/2.'), tryDone: [[{ on: 'surface-changed', test: (e) => e.s === 'land' }]], tour: 'planes', tex: 'w=\\zeta(z)', blurb: $t('The phase portrait of ζ over the critical strip 0 < Re z < 1. Its first zeros, ½ + 14.13i, ½ + 21.02i and ½ + 25.01i, lie on the line Re z = ½, where every colour meets.'), view: { cx: 0.5, cy: 19.5, s: 40 },
+      name: $t('Zeros of the zeta function'), try: $t('Try: choose Landscape and look for the zeros on the line Re z = 1/2.'), tryDone: [[{ on: 'surface-changed', test: (e) => e.s === 'land' }]], tour: 'planes', tex: 'w=\\zeta(z)', blurb: $t('The phase portrait of ζ over the critical strip, here the rectangle 0 ≤ Re z ≤ 1, |Im z| ≤ 120. Its first zeros, ½ + 14.13i, ½ + 21.02i and ½ + 25.01i, lie on the line Re z = ½, where every colour meets.'), view: { cx: 0.5, cy: 19.5, s: 40 },
       shapes: [
         { kind: 'rect', a: [0, -120], b: [1, 120] },
         { kind: 'line', a: [0.5, 0], b: [0.5, 1] },
