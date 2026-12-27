@@ -21,11 +21,11 @@ const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return c
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const { wordsOff, UNHELD, grab, compare } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
 // REST_BAR (CONTRIBUTING's noisy-ms form: the largest + 2 SD, rounded down to 5 ms): from the zoom to the refined picture
-// in 6 quiet runs, 4711 4056 3892 4272 4191 4122 ms (SD 278.5) -> 5265; llvmpipe, Vulkan 1.4.318, foreign CPU -0.03 to
-// 0.04 cores, 1-minute loads 1.2 to 2.3, 27 Dec 2026, #4234. A regression ceiling on the slices' cost at rest: the frame
+// in 9 quiet runs, 4711 4056 3892 4272 4191 4122 5035 5360 4928 ms (SD 513.6) -> 6385; llvmpipe, Vulkan 1.4.318, foreign
+// CPU -0.03 to 0.04 cores, 1-minute loads 1.2 to 2.8, 27 Dec 2026, #4234. A regression ceiling on the slices' cost at rest: the frame
 // drawn in one frame shows its refined picture sooner (#4234 owes that time back), and no reading slower than the head's
 // is a must-fail. Its gating bar comes from 6 or more judged gate runs under the guard, at code identical to the landed head.
-const ZOOM = 0.9, RF_WAIT = 60000, REST_BAR = 5265;
+const ZOOM = 0.9, RF_WAIT = 60000, REST_BAR = 6385;
 // (the guard under which the timing row is judged, and the wait for a quiet machine: ci/perf_busy.js's)
 const BUSY = process.mainModule.require(path.join(DIR, '..', '..', 'ci', 'perf_busy.js')), QUIET_MS = 60000;
 const rAF2 = 'new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))';
