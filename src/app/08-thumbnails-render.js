@@ -58,15 +58,22 @@
   // linked would queue its link on FXC ahead of the formula the user wants; meanwhile the plane draws the CPU stand-in of
   // the formula as typed (colourStandIn), not an earlier prefix's picture. The pause is longer than the 450 ms between
   // two keystrokes of a paced typing (test/typed_links_cmd.js), so a formula typed at that pace links once, and shorter
-  // than TYPED_COMMIT_MS. typedLinkHold() -> the ms left of the hold (0: none); while it holds, a frame of the left pane
-  // is asked for at its end (typedLinkT), which starts the link; a commit asks for one at once
+  // than TYPED_COMMIT_MS. typedLinkHold() -> the ms left of the hold (0: none); at a keystroke's first ask it asks for
+  // the next frame of the left pane, which starts the stand-in, and one at the hold's end (typedLinkT), which starts the
+  // link; a commit asks for one at once
   const TYPED_LINK_PAUSE_MS = 600;
   let typedLinkT = 0, typedLinkAt = 0;
   function typedLinkHold() {
     if (!typedEl || document.activeElement !== typedEl || !slowNow()) return 0;
     const left = TYPED_LINK_PAUSE_MS - (performance.now() - typedT);
     if (left <= 0) return 0;
-    if (typedLinkAt !== typedT) { typedLinkAt = typedT; clearTimeout(typedLinkT); typedLinkT = setTimeout(() => requestRender('L'), left + 5); }
+    if (typedLinkAt !== typedT) {
+      typedLinkAt = typedT;
+      // (the next frame: the plane's stand-in starts from the ask GLR has just recorded, heldAt)
+      setTimeout(() => requestRender('L'), 0);
+      clearTimeout(typedLinkT);
+      typedLinkT = setTimeout(() => requestRender('L'), left + 5);
+    }
     return left;
   }
   // (committed: what waited starts now. Whether anything waited is read from the time since the last keystroke, not from

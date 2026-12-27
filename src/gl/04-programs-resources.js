@@ -421,7 +421,7 @@ float wabs(vec2 w) {
     const id = progId(name, ch, map);
     let e = progs.get(id);
     if (!e) {
-      if (!start || colourHeld(name, ch, id)) return null;
+      if (!start || colourLinkDeferred(name, ch, id)) return null;
       e = { id, name, key, mode, chain: !!d.chain, ch: d.chain ? ch : null, state: 'pending', used: ++useClock, side: !!(sideMode && d.chain), born: performance.now(), offView: !!offView };
       // (a link the typing's hold deferred: counted from its first ask, and nothing earlier stands in for it while it links)
       if (heldAt.has(id)) { e.born = heldAt.get(id); e.wasHeld = true; heldAt.delete(id); }
@@ -796,13 +796,13 @@ float wabs(vec2 w) {
     return !pcExt || syncDepth > 0 || syncFwd > 0 || (gl.getProgramParameter(e.p, pcExt.COMPLETION_STATUS_KHR) && (!e.chain || groupDone(e)));
   }
   // Where links are slow, the app holds the colour plot's link while a formula is typed (api.colourHold, the app's
-  // typedLinkHold: the ms left of the pause after the last keystroke, 0 when nothing is held). colourHeld: the current
-  // chain's color program `name` (id: its progId), not started, is not started now; it records its first ask in heldAt
-  // (id -> ms). While it waits (until a draw starts it, the hold over), and while that link runs (e.wasHeld), no earlier
-  // chain version stands in for it (noEarlier): the app draws its CPU stand-in (colourStandIn) of the formula as typed,
-  // which bareMs counts from that ask
+  // typedLinkHold: the ms left of the pause after the last keystroke, 0 when nothing is held). colourLinkDeferred, at
+  // getProg's ask to start a program: whether the current chain's color program `name` (id: its progId), not started, is
+  // held back now; it records its first ask in heldAt (id -> ms). While it waits (until a draw starts it, the hold
+  // over), and while that link runs (e.wasHeld), no earlier chain version stands in for it (noEarlier): the app draws its
+  // CPU stand-in (colourStandIn) of the formula as typed, which bareMs counts from that ask
   const heldAt = new Map();
-  function colourHeld(name, ch, id) {
+  function colourLinkDeferred(name, ch, id) {
     if (name !== 'color' || ch !== cur || sideMode || progs.has(id) || !(api.colourHold && api.colourHold() > 0)) return false;
     if (!heldAt.has(id)) { heldAt.clear(); heldAt.set(id, performance.now()); }
     return true;
@@ -815,7 +815,14 @@ float wabs(vec2 w) {
     if (!ok || lost || sideMode || !cur.info) return 0;
     const maps = modeOf(map) ? [map, startOf(map)] : [map];
     const own = maps.flatMap((m) => names.map((n) => progs.get(progId(n, cur, m)))).filter(Boolean);
-    const held = maps.flatMap((m) => names.map((n) => { const id = progId(n, cur, m); colourHeld(n, cur, id); return progs.has(id) ? null : heldAt.get(id); })).filter((t) => t != null);
+    // (a link the typing's hold deferred, not started yet: counted from its first ask, heldAt)
+    const held = [];
+    for (const m of maps) {
+      for (const n of names) {
+        const id = progId(n, cur, m);
+        if (!progs.has(id) && heldAt.has(id)) held.push(heldAt.get(id));
+      }
+    }
     if (held.length) return Math.max(1e-3, performance.now() - Math.min(...held));
     if (!own.length || own.some((e) => e.state === 'error' || drawable(e))) return 0;
     if (!own.some((e) => e.wasHeld)) for (const h of hist) for (const n of names) { const q = progs.get(progId(n, h, map)); if (q && q.state === 'ready') return 0; }
