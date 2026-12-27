@@ -62,6 +62,10 @@
   // (test hook, __cmwSteps({ holdLayer }): while set, the layer jobs (svLayerJob) stay queued and the other jobs go on;
   // the queue, which looks again every SV_INV_WARM_AGAIN_MS while jobs are left, takes them once it is cleared)
   let svLayerHold = false;
+  // (test hook, __cmwSteps({ holdInvLast }): while set, the queue keeps its last job, or its held scope jobs (svScopeHeld)
+  // once they are all that is left: it looks at them again every SV_INV_WARM_AGAIN_MS and never ends, so __cmwSteps's
+  // invWarm reads false; test/steps_ready_mask_cmd.js's must-fail)
+  let svInvLastHold = false;
   // when an edit last changed the chain shown, as svPrestart sees it: 0 for the chain the page opened with, which no edit
   // made, so its warm draw (svWarmCarry's t0) waits for input alone
   let svChainSeen = null, svChainAt = 0;
@@ -196,7 +200,7 @@
   const svMaskDrawnAt = (k, areas = visibleAreas()) => k != null && areas.some((x) => shapeStage(x) < k && !derivIn(shapeStage(x), k));
   // whether the glide M of a press from rest lands on a plane whose frame draws the regions' mask, Inside regions on the flat plane:
   // while that program links, its landing would wait for the rest of the link, so the press's wait counts it (svReady). G: the
-  // steps the wait is for (a Play's first step, whose landing is the last of them, forward): the landing is the last of G, else M's end
+  // steps the wait is for (a Play's, svPlayG, whose landing is the last of them, forward): the landing is the last of G, else M's end
   function svMaskLanding(M, G = null) {
     if (!M || svInvWarmOff || SV.surf !== 'plane' || !lFlat() || !GLR.inverseRequest || !GLR.inverseWarmup || !svMaskOn()) return false;
     const P = svPlanes();
@@ -643,7 +647,7 @@
   }
   // whether job waits while a press waits behind the gate (SV.gate): the scope not shown's, a layer job (svLayerJob), a
   // plane's frame at rest that no glide the jobs make ready lands on (land), and, for a wait for the glides through steps G
-  // (SV.gate.G, a step's press or a play's first), a job of a step outside G other than the regions' mask and the half job,
+  // (SV.gate.G, a step's press or a play's), a job of a step outside G other than the regions' mask and the half job,
   // which svInvList and svInvCount count for any G (a seed job waits as its step's glide jobs do)
   const svInvPutOff = (job) => !!SV.gate && !job.half && (!!job.scope || !!job.layer || (job.u == null && !job.land && !job.seed) || (!!SV.gate.G && !job.mask && !SV.gate.G.includes(job.b)));
   // (gen: the queue's, svInvGen; a step of an earlier queue ends it, so two queues of one key never both go on)
@@ -670,6 +674,8 @@
       const R0 = svReady(null, true), failed = R0.failed;
       if (failed) { svInvJobs = []; requestRender('L'); return; }
       if (key !== svInvKey()) { svInvJobs = []; svReady(null); svInvRequeue(); return; }
+      // (the test hook's hold of the queue's last job, svInvLastHold)
+      if (svInvLastHold && (svInvJobs.length === 1 || svInvJobs.every(svScopeHeld))) { setTimeout(again, SV_INV_WARM_AGAIN_MS); return; }
       // (the scope jobs held, svScopeHeld, all that is left: they leave the queue, which ends as an empty one does. svReady
       // is read first, not peek, as the step below reads it while jobs are left: a part short of programs no job asks for
       // (a change of the seed check, an evicted program) queues the warm-up again (svPrestartInv, a new gen) while the jobs
