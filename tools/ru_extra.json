@@ -771,7 +771,7 @@
  },
  "{n} preimages of {w} found on {plane}, and there may be more": "Найдено прообразов точки %{w} в плоскости %{plane}: %{n}; возможно, есть и другие",
  "{n} preimages found on {plane}, and there may be more": "Найдено прообразов в плоскости %{plane}: %{n}; возможно, есть и другие",
- "tool\u0004Preimages": "Про­образы",
+ "tool\u0004Preimages": "Про\u00adобразы",
  "phone tile\u0004Preimages": "Прообр.",
  "Tilt": "Наклон",
  "Stack view": "Вид стопки",
