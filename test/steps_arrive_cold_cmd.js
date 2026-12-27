@@ -37,7 +37,9 @@
 //   with a program or a pipeline state still cold (a cold first draw of a later glide's inverse program froze the glide
 //   for 2 s). Over its motion, from the first frame with the thread moved until REST_AFTER_MS after the rest: control (the
 //   press is made before ready, and the thread rests on plane 2), E2: no program is linked; E4: no pipeline state is
-//   first drawn; timing (reported): no main-thread task over BUILD_MS starts (judged as R3);
+//   first drawn; timing (reported): no main-thread task over BUILD_MS starts (judged as R3). Info (reported, no bar):
+//   info.scenes.mk.early.times: the press to the first moved frame (pressToMotion), the page's start to it (loadToMotion)
+//   and to the first frame after the press that read ready (readyAt), and the page's own first ready (firstReady);
 // - ready, cold: the page's time from its start to the press is at most READY_COLD_MS for its scene and dpr (the largest
 //   of six cold runs on the fix and twice their standard deviation, rounded down to 5 ms, as #3946's press rows: cold
 //   ready spreads over 0.7-1.7 s, so a bar of the largest and 75 is beaten by a seventh run about one time in seven; a
@@ -151,7 +153,8 @@ const SCENES = [
 const renderer = async () => String(await ev("(() => { const g = window.GLR && GLR.gl, e = g && g.getExtension('WEBGL_debug_renderer_info'); return e ? String(g.getParameter(e.UNMASKED_RENDERER_WEBGL) || '') : ''; })()"));
 // scene sc on a fresh page, __cmwSteps' switches o made once the hook is there, pressed at its first ready frame (early:
 // at its first frame with its planes up, before ready) -> the press's window: { pressed, early, readyAtPress, readyMs,
-// frame0, rested, links, long, fresh, renderer, load }
+// frame0, rested, links, long, fresh, renderer, load }, and early, times: { pressToMotion, loadToMotion, readyAt, firstReady }
+// (ms; readyAt: the page's clock at the first frame from the press that read ready, null if none did by the window's end)
 async function pressCold(sc, o, early = false) {
   const ns = 'svac' + Date.now();
   await go(`http://localhost:${PORT}/gl-helpers.html`);
@@ -161,7 +164,9 @@ async function pressCold(sc, o, early = false) {
   await settled({ max: 30000, until: `typeof __cmwSteps === 'function' && !!window.__ac` });
   if (o) await ev(`(__cmwSteps(${JSON.stringify(o)}), 1)`);
   await ev(`(() => { const tick = () => { let s = null; try { s = __cmwSteps(); } catch (e) { s = null; }
-    if (s && (${early} ? s.planes.length > ${sc.land} && !!document.querySelector('${sc.press}') : s.ready.ready && !s.moving)) { __ac.press = performance.now(); __ac.readyAtPress = s.ready.ready; __ac.x0 = __cmwSvX(); document.querySelector('${sc.press}').click(); return; }
+    if (s && (${early} ? s.planes.length > ${sc.land} && !!document.querySelector('${sc.press}') : s.ready.ready && !s.moving)) { __ac.press = performance.now(); __ac.readyAtPress = s.ready.ready; __ac.x0 = __cmwSvX(); document.querySelector('${sc.press}').click();
+      if (${early}) { const rd = () => { let q = false; try { q = __cmwSteps().ready.ready; } catch (e) { q = false; } if (q) __ac.readyAt = performance.now(); else if (__ac.rest == null) requestAnimationFrame(rd); }; requestAnimationFrame(rd); }
+      return; }
     requestAnimationFrame(tick); }; requestAnimationFrame(tick); return 1; })()`);
   const w = await settled({ max: READY_MS, panes: false, until: '__ac.press != null' });
   if (!w.ok) return { pressed: false, parts: await ev('JSON.stringify(__cmwSteps().ready.parts)') };
@@ -174,6 +179,7 @@ async function pressCold(sc, o, early = false) {
       links: R.links.filter(([t]) => t <= end).map(([t, h]) => [Math.round(t), h]),
       long: R.long && R.long.filter(([a]) => a >= t0 - 5 && a - t0 <= end).map(([a, d]) => [Math.round(a - t0), Math.round(d)]),
       fresh: [...R.all].filter(([, t]) => t >= t0 && t - t0 <= end).map(([k, t]) => [Math.round(t - t0), k]),
+      times: ${early} ? { pressToMotion: moved ? Math.round(moved[0]) : null, loadToMotion: moved ? Math.round(t0 + moved[0]) : null, readyAt: R.readyAt != null ? Math.round(R.readyAt) : null, firstReady: Math.round(__cmwSteps().firstReady) || null } : undefined,
       near: [...R.all].filter(([, t]) => t >= t0 - ${NEAR_MS} && t < t0).map(([k, t]) => [Math.round(t - t0), k]) }; })()`);
   r.renderer = await renderer();
   r.dpr = await ev('devicePixelRatio');
