@@ -62,6 +62,10 @@
   // (test hook, __cmwSteps({ holdLayer }): while set, the layer jobs (svLayerJob) stay queued and the other jobs go on;
   // the queue, which looks again every SV_INV_WARM_AGAIN_MS while jobs are left, takes them once it is cleared)
   let svLayerHold = false;
+  // (test hook, __cmwSteps({ holdInvLast }): while set, the queue keeps its last job, or its held scope jobs (svScopeHeld)
+  // once they are all that is left: it looks at them again every SV_INV_WARM_AGAIN_MS and never ends, so __cmwSteps's
+  // invWarm reads false; test/steps_ready_mask_cmd.js's must-fail)
+  let svInvLastHold = false;
   // when an edit last changed the chain shown, as svPrestart sees it: 0 for the chain the page opened with, which no edit
   // made, so its warm draw (svWarmCarry's t0) waits for input alone
   let svChainSeen = null, svChainAt = 0;
@@ -196,7 +200,7 @@
   const svMaskDrawnAt = (k, areas = visibleAreas()) => k != null && areas.some((x) => shapeStage(x) < k && !derivIn(shapeStage(x), k));
   // whether the glide M of a press from rest lands on a plane whose frame draws the regions' mask, Inside regions on the flat plane:
   // while that program links, its landing would wait for the rest of the link, so the press's wait counts it (svReady). G: the
-  // steps the wait is for (a Play's first step, whose landing is the last of them, forward): the landing is the last of G, else M's end
+  // steps the wait is for (a Play's, svPlayG, whose landing is the last of them, forward): the landing is the last of G, else M's end
   function svMaskLanding(M, G = null) {
     if (!M || svInvWarmOff || SV.surf !== 'plane' || !lFlat() || !GLR.inverseRequest || !GLR.inverseWarmup || !svMaskOn()) return false;
     const P = svPlanes();
@@ -643,7 +647,7 @@
   }
   // whether job waits while a press waits behind the gate (SV.gate): the scope not shown's, a layer job (svLayerJob), a
   // plane's frame at rest that no glide the jobs make ready lands on (land), and, for a wait for the glides through steps G
-  // (SV.gate.G, a step's press or a play's first), a job of a step outside G other than the regions' mask and the half job,
+  // (SV.gate.G, a step's press or a play's), a job of a step outside G other than the regions' mask and the half job,
   // which svInvList and svInvCount count for any G (a seed job waits as its step's glide jobs do)
   const svInvPutOff = (job) => !!SV.gate && !job.half && (!!job.scope || !!job.layer || (job.u == null && !job.land && !job.seed) || (!!SV.gate.G && !job.mask && !SV.gate.G.includes(job.b)));
   // (gen: the queue's, svInvGen; a step of an earlier queue ends it, so two queues of one key never both go on)
@@ -670,6 +674,8 @@
       const R0 = svReady(null, true), failed = R0.failed;
       if (failed) { svInvJobs = []; requestRender('L'); return; }
       if (key !== svInvKey()) { svInvJobs = []; svReady(null); svInvRequeue(); return; }
+      // (the test hook's hold of the queue's last job, svInvLastHold)
+      if (svInvLastHold && (svInvJobs.length === 1 || svInvJobs.every(svScopeHeld))) { setTimeout(again, SV_INV_WARM_AGAIN_MS); return; }
       // (the scope jobs held, svScopeHeld, all that is left: they leave the queue, which ends as an empty one does. svReady
       // is read first, not peek, as the step below reads it while jobs are left: a part short of programs no job asks for
       // (a change of the seed check, an evicted program) queues the warm-up again (svPrestartInv, a new gen) while the jobs
@@ -1077,6 +1083,74 @@
     // TEST-HOOK
     if (kicked && step() === true) return;
     svWarmWhenIdle(svWarmLines, n, t0, step);
+  }
+  // The steps view's carried colour drawn from a SphereMesh at rest (svCarryRegions: GLR.drawPreMapped with carry, regionPK
+  // or a variant of it by the colour style and the colour plane) links that program and builds its pipeline at its first
+  // draw, in the frame that publishes the mesh (about 0.34 s of the GPU on lavapipe with a cold shader cache, which the
+  // frame's copy to the pane waits for), where the frames before drew the tessellated mesh with other programs.
+  // svSmWarm, called by each slice of such a mesh's job (smPump's: the left pane's role SV on the flat plane, not a
+  // linking stand-in's), makes both while the job runs: it starts the program (GLR.warmPreMapped, no frame marked waiting
+  // for it) and, once it has linked, with nothing dragged or typed, the thread at rest, no press waiting behind the gate
+  // and no hand-over fade, draws a speck (SV_SM_SPECK, one triangle of a pre-mapped mesh) with it as the publishing frame
+  // draws the mesh: the plane shown's map and sheet key, the colour style and plane, below full opacity through the
+  // layers (GLR.carryLayers) and through the resolve of ties where that frame's sheets can tie (svCarryTies), into the GL
+  // canvas, which no pane shows until a frame draws it anew. The carried colour's peel state is put back (svOffscreen).
+  // Once for what svSmWarmKey names, made once the GPU has run the draw (GLR.gpuDone's fence, as svWarmCarry's). A draw that
+  // throws or draws nothing, and a program that fails to link, mark the key made too: the publishing frame then links the
+  // program at its first draw, as it does with the warm off.
+  // svSmWarmOff turns it off (set by a test hook alone, __cmwSteps({ preWarm: false }), and false in the app)
+  let svSmWarmOff = false;
+  const SV_SM_SPECK = { n: 1, pos: [0, 0, 1, 0, 0, 1], attr: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], tri: [0], cart: [0], origin: [0, 0] };
+  const svSmWarmKey = () => `${chainSig[nSteps()]}|${SV.scope}|${svT()}|${S.dc}|${svOpacity()}|${Math.round(SV.g.x)}`;
+  // (svSmSpeck: the speck's GPU mesh, made again after a lost context; svSmWarmMade: the key of the draw made; svSmWarmFlushing: the
+  // key of the draw whose fence is pending)
+  let svSmSpeck = null, svSmWarmMade = null, svSmWarmFlushing = null;
+  // TEST-HOOK (dropped from the published page by build.py)
+  // (test/steps_sm_warm_cmd.js, read by __cmwSvWarm().pre) each speck drawn: [ms, key, the thread's place, moving], and when
+  // its fence was passed: [ms, key, 'made']
+  const svSmWarmLog = [];
+  // TEST-HOOK
+  function svSmWarm() {
+    if (svSmWarmOff || !GLR.warmPreMapped || !paneL || !paneL.view || SV.surf !== 'plane' || !lFlat() || nSteps() < 1) return;
+    const k = svSmWarmKey();
+    if (svSmWarmMade === k || svSmWarmFlushing === k || svMoving() || svGateWaiting() || interacting() || svHandFading()) return;
+    const P = svPlanes(), b = P[svPlaneShown(P)], T = svT(), map = svBetween(svPlaneShown(P)).map, key = svSheetKey(b);
+    if ((map.mode || 0) !== 0) return;
+    if (!svSmSpeck || !svSmSpeck.n) svSmSpeck = GLR.createPreMesh(SV_SM_SPECK);
+    if (!svSmSpeck) return;
+    const carry = Object.assign(svCarryStyle(T), { s: 0 }), v = paneL.view;
+    const st = {
+      map, view: { cx: v.cx, cy: v.cy, s: v.s }, dpr: paneL.dpr, alpha: 1, pattern: 'carry', cell: 1, lines: false,
+      carry, key, depth: 'only', preZ: GLR.PATTERNS[S.pattern] === GLR.PATTERNS.grid, peel: false, own: null, farClip: null,
+    };
+    const ties = GLR.carryResolve ? svCarryTies(map, b, key) : 0, a = svOpacity(), layers = a < 0.999 && !!GLR.carryLayers;
+    st.peel = layers || !!ties;
+    const q = GLR.warmPreMapped(null, st);
+    if (q === 'error') svSmWarmMade = k;
+    if (q !== 'ready') return;
+    // (the speck at the view's centre: SV_SM_SPECK's triangle has unit sides from its origin)
+    svSmSpeck.org = [v.cx, v.cy];
+    let r = 'none';
+    svOffscreen(1);
+    try {
+      GLR.begin(paneL.pw, paneL.ph);
+      const draw = () => (r = GLR.warmPreMapped(svSmSpeck, st)) === 'drawn';
+      const done = layers ? GLR.carryLayers(a, draw, ties ? svTieBand() : null, ties || 0, false, null) : ties ? GLR.carryResolve(svTieBand(), draw, ties) : null;
+      if (done === null) draw();
+    } catch (e) { r = 'none'; } finally { svOffscreen(-1); }
+    if (r !== 'drawn') { svSmWarmMade = k; return; }
+    // TEST-HOOK (dropped from the published page by build.py)
+    svSmWarmLog.push([performance.now(), k, SV.g.x, svMoving()]);
+    // TEST-HOOK
+    const made = () => {
+      svSmWarmFlushing = null;
+      svSmWarmMade = k;
+      // TEST-HOOK (dropped from the published page by build.py)
+      svSmWarmLog.push([performance.now(), k, 'made']);
+      // TEST-HOOK
+    };
+    svSmWarmFlushing = k;
+    if (GLR.gpuDone) GLR.gpuDone().then(made, made); else made();
   }
   // The regions' mask of the plane Play lands on, Inside regions (svInvMaskLand), drawn once before ready in the states the
   // landing's frame at rest draws it in (#3603): svMask's fills write the frame's alpha alone, by the chain's inverse

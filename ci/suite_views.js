@@ -126,6 +126,7 @@ const VIEWS = {
   'steps_paths_rest_cmd.js': steps(),
   'steps_ahead_sound_cmd.js': steps(),
   'steps_refine_gate_cmd.js': steps(),
+  'steps_sm_warm_cmd.js': steps(),
   'steps_wait_say_cmd.js': steps(),
   'steps_wait_unknown_cmd.js': steps(),
   'steps_idle_forced_cmd.js': steps(),
@@ -386,6 +387,7 @@ const VIEWS = {
   'steps_glide_period_stop_cmd.js': steps(),
   'steps_glide_lazy_shade_cmd.js': steps(),
   'steps_lazy_idle_cmd.js': steps(),
+  'steps_land_press_refine_cmd.js': steps(),
   'steps_glide_rev_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
   'steps_glide_exterior_cmd.js': steps(),
   'steps_dh_stop_cmd.js': steps(),
@@ -393,6 +395,7 @@ const VIEWS = {
   'steps_parked_repeat_cmd.js': steps(),
   'steps_rept_outline_cmd.js': steps({ pin: true }),
   'steps_rept_cuts_cmd.js': steps(),
+  'steps_rept_seam_paper_cmd.js': steps(),
   'steps_parked_repeat_catalog_cmd.js': steps(),
   'steps_parked_repeat_refusal_cmd.js': steps(),
   'steps_rept_rim_cmd.js': steps(),

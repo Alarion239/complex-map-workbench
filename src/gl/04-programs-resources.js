@@ -421,8 +421,11 @@ float wabs(vec2 w) {
     const id = progId(name, ch, map);
     let e = progs.get(id);
     if (!e) {
-      if (!start) return null;
+      if (!start || colourLinkDeferred(name, ch, id)) return null;
       e = { id, name, key, mode, chain: !!d.chain, ch: d.chain ? ch : null, state: 'pending', used: ++useClock, side: !!(sideMode && d.chain), born: performance.now(), offView: !!offView };
+      // (a link the typing's hold deferred: counted from its first ask, and nothing earlier stands in for it while it
+      // links)
+      if (heldAt.has(id)) { e.born = heldAt.get(id); e.wasHeld = true; heldAt.delete(id); }
       progs.set(id, e);
       e.rt = d.tf === 'rt' && rtOK;
       try { const [vs, fs] = sources(name, ch, mode); startLink(e, vs, failedOf(e) ? fs + '\n#error forced to fail' : fs, d.tf === 'rt' ? !rtOK : d.tf); } catch (err) { e.state = 'error'; e.error = String(err.message || err); lastError = e.error; }
@@ -794,12 +797,46 @@ float wabs(vec2 w) {
     if (e.state !== 'pending' || heldOf(e)) return false;
     return !pcExt || syncDepth > 0 || syncFwd > 0 || (gl.getProgramParameter(e.p, pcExt.COMPLETION_STATUS_KHR) && (!e.chain || groupDone(e)));
   }
+  // Where links are slow, the app holds the colour plot's link while a formula is typed (api.colourHold(id), the app's
+  // typedLinkHold: the ms left of the pause after the last keystroke, 0 when nothing is held). colourLinkDeferred, at
+  // getProg's ask to start a program: whether the current chain's color program `name` (id: its progId), not started,
+  // is held back now; it records its first ask in heldAt (id -> ms). While it waits (until a draw starts it, the hold
+  // over), and while that link runs (e.wasHeld), no earlier chain version stands in for it (noEarlier): the app draws
+  // its CPU stand-in (colourStandIn) of the formula as typed, which bareMs counts from that ask
+  const heldAt = new Map();
+  function colourLinkDeferred(name, ch, id) {
+    if (name !== 'color' || ch !== cur || sideMode || progs.has(id)) return false;
+    if (!(api.colourHold && api.colourHold(id) > 0)) return false;
+    if (!heldAt.has(id)) { heldAt.clear(); heldAt.set(id, performance.now()); }
+    return true;
+  }
+  const noEarlier = (e, name, map) => (e ? !!e.wasHeld && e.state === 'pending' : heldAt.has(progId(name, cur, map)));
+  // whether the colour plot's program `name` for map is one the typing's hold deferred, or its link since
+  // (colourStandIn draws its stand-in at once, with no SM_LINKING_MS wait)
+  const linkHeld = (map, name = 'color') =>
+    !!cur.info && !sideMode && noEarlier(progs.get(progId(name, cur, map)), name, map);
   function bareMs(map, names = AREA_PROGS) {
     if (!ok || lost || sideMode || !cur.info) return 0;
     const maps = modeOf(map) ? [map, startOf(map)] : [map];
     const own = maps.flatMap((m) => names.map((n) => progs.get(progId(n, cur, m)))).filter(Boolean);
+    // (a link the typing's hold deferred, not started yet: counted from its first ask, heldAt)
+    const held = [];
+    for (const m of maps) {
+      for (const n of names) {
+        const id = progId(n, cur, m);
+        if (!progs.has(id) && heldAt.has(id)) held.push(heldAt.get(id));
+      }
+    }
+    if (held.length) return Math.max(1e-3, performance.now() - Math.min(...held));
     if (!own.length || own.some((e) => e.state === 'error' || drawable(e))) return 0;
-    for (const h of hist) for (const n of names) { const q = progs.get(progId(n, h, map)); if (q && q.state === 'ready') return 0; }
+    if (!own.some((e) => e.wasHeld)) {
+      for (const h of hist) {
+        for (const n of names) {
+          const q = progs.get(progId(n, h, map));
+          if (q && q.state === 'ready') return 0;
+        }
+      }
+    }
     return performance.now() - Math.min(...own.map((e) => e.born || performance.now()));
   }
   // (tests) holdLinks(true): the current chain's forward programs stay linking (COMPLETION_STATUS held false, and no
@@ -887,7 +924,7 @@ float wabs(vec2 w) {
     if (!cur.info) return null;
     framePending = true;
     if (e && e.state === 'pending') standIn(e.id);
-    if (exact || sideMode) return null;   // a side chain draws only with its own programs
+    if (exact || sideMode || noEarlier(e, name, map)) return null;   // a side chain draws only with its own programs
     for (const h of hist) { const Q = getProg(name, h, false, map); if (Q) return Q; }
     return modeOf(map) ? getProg(name, cur, false, startOf(map)) : null;
   }
@@ -897,6 +934,7 @@ float wabs(vec2 w) {
   function programLinked(name, map, exact) {
     const P = getProg(name, cur, false, map);
     if (P || exact || !DEFS[name].chain || !cur.info || sideMode) return P;
+    if (noEarlier(progs.get(progId(name, cur, map)), name, map)) return P;
     for (const h of hist) { const Q = getProg(name, h, false, map); if (Q) return Q; }
     return modeOf(map) ? getProg(name, cur, false, startOf(map)) : null;
   }
@@ -1320,8 +1358,12 @@ float wabs(vec2 w) {
     if (!ok || !res || !res.n) return false;
     const sph = !!st.sphere, carry = !!st.carry && !sph;
     if ((carry && st.carry.w && (!res.wBuf || carryCauchyOn(st.carry))) || (st.posed && (sph || !res.gvao))) return false;
-    const P = carry ? (st.carry.w ? program('regionPW') : program(carryCauchyOn(st.carry) ? 'regionPKZ' : st.carry.s === st.carry.T ? 'regionPKid' : 'regionPK', st.map)) : program(sph ? 'regionSP' : 'regionP');
+    const name = preProgName(st), P = program(name, DEFS[name].chain ? st.map : undefined);
     if (!P) return false;
+    // TEST-HOOK (dropped from the published page by build.py)
+    // (test/steps_sm_warm_cmd.js) api._preNames = []: the program each draw is made with, in order
+    if (api._preNames) api._preNames.push(name);
+    // TEST-HOOK
     // (moved to the end: preAll is kept least recently drawn first, the order its byte cap drops meshes in)
     preAll.delete(res); preAll.set(res, true);
     if (carry) use(P, st.map); else use(P);
@@ -1380,6 +1422,24 @@ float wabs(vec2 w) {
     gl.bindVertexArray(null);
     if (sc) { if (scOn) setScissor(prevSc[0], prevSc[1], prevSc[2], prevSc[3]); else gl.disable(gl.SCISSOR_TEST); }
     return true;
+  }
+  // the program drawPreMapped draws with under st
+  function preProgName(st) {
+    if (st.sphere) return 'regionSP';
+    if (!st.carry) return 'regionP';
+    return st.carry.w ? 'regionPW' : carryCauchyOn(st.carry) ? 'regionPKZ' : st.carry.s === st.carry.T ? 'regionPKid' : 'regionPK';
+  }
+  // drawPreMapped's first draw with st's program made ahead, on res (a speck's): 'pending' while that program links (its
+  // link started if it was not, no frame marked waiting for it and no stand-in drawn), 'error' when it cannot link, else
+  // 'drawn' (false from drawPreMapped: 'none'); res null draws nothing: 'ready' once the program has linked
+  function warmPreMapped(res, st) {
+    if (!ok || lost || !cur.info) return 'error';
+    const name = preProgName(st), map = DEFS[name].chain ? st.map : undefined;
+    let P = null;
+    try { P = getProg(name, DEFS[name].chain ? cur : null, true, map); } catch (e) { return 'error'; }
+    if (!P) { const e = progs.get(progId(name, cur, map)); return e && e.state === 'error' ? 'error' : 'pending'; }
+    if (!res) return 'ready';
+    return drawPreMapped(res, st) ? 'drawn' : 'none';
   }
   // the carried colour's stand-in on pre-mapped mesh res: w, each vertex's colour-plane point G (PRE_VS's aW), 3 floats a
   // vertex in the mesh's order: the point in a form its triangle shares (the third float: 0, (ln |G|, arg G) * 16 / tau,
