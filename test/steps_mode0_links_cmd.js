@@ -37,9 +37,9 @@
 // - All at once (map mode 3), eᶻ then (z − 1)/(z + 1) with a disc staged on the last plane (pulled back to the planes
 //   before it), Everywhere: none from the load to the end of the warm-up, nor in the glide from plane z to the last;
 // controls: the colour plot (color, cauchyF), the globe's (sphereP), the pre-mapped carried colour, the
-// Landscape's sheets and probe, and the pull-backs are linked in mode 0, the glide's meshes and lines (tfRegion, tfLine) in mode 1,
+// Landscape's sheets and probe, and the pull-backs are linked in mode 0, the glide's meshes and lines (tfRegion, both) in mode 1,
 // the carried mesh draws the globe glide's frames, the order is All at once there, and the glides move and end on their
-// planes.
+// planes. The default example also links no tfLine: the lines' map cache is tfRegion's line mode (#4041).
 // Every page runs with test/lib/late_links.js installed before it loads: its parallel-compile extension is what lets the
 // warm-up's modes group and the steps view's prestart plan map modes on a back end that links at once (lavapipe), as on a
 // GPU machine. Links are read from GLR.profile() (the page opened with ?glprof).
@@ -87,7 +87,8 @@ try {
     const atRest = await links();
     ok('the default example: the warm-up at rest ends, with the parallel-compile extension (control)', w0.ok && await ev('!!window.__lateLinks && __lateLinks.links > 0'), { wait: w0, warm: await ev('__cmwWarm()'), late: await ev('window.__lateLinks') });
     ok(`the default example, from the load to the end of the warm-up: ${NONE}`, others(atRest).length === 0, others(atRest));
-    ok('the default example: the colour plot is linked in mode 0, and the glide\'s meshes and lines in mode 1 (control)', atRest.includes('color:0') && atRest.includes('tfRegion:1') && atRest.includes('tfLine:1'), atRest);
+    ok('the default example: the colour plot is linked in mode 0, and the glide\'s meshes and lines in mode 1 (control)', atRest.includes('color:0') && atRest.includes('tfRegion:1'), atRest);
+    ok('the default example: the lines\' map cache has no program of its own (tfRegion draws it: no tfLine linked)', !atRest.some((p) => /^tfLine:/.test(p)), atRest);
     await ev("__cmwSteps({ surf: 'sphere' }), 1");
     await settled({ max: GLIDE_MS, only: true, until: '__cmwSteps().surf === "sphere" && GLR.profile().some((p) => p.name === "sphereP")' });
     await warmed();
