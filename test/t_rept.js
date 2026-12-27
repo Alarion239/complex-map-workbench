@@ -38,6 +38,9 @@
 //     rays the step does not map into themselves). Across each ray the solver's first root jumps, and on either side of
 //     a ray at 0, 60, 180 and 300 deg it does not; a glide frame's cuts are its head's rays, R's moved by the head's at
 //     ({a, b}: v = a s + b), across which the head's first root jumps, and R's rays carried by the head.
+// 10. the composite order (#4140): at the gallery's step x 3 on the gallery square, at pixels on the image of its edge
+//     Re z = -2, the search's buffer (Inverse.enumerate's entries) holds the first covering member's partial leaf and the
+//     next member's full one, and the partial leaf, the first walked, is in front: the walk's order, not the keys'.
 // node test/t_rept.js [-v]
 global.CX = require('../src/cx.js');
 global.Expr = require('../src/parse.js');
@@ -748,6 +751,17 @@ let vals0own = null;   // (the parked plane's own flag, cell 0's y, read again i
     const own = cs.filter((c) => !c.F), carried = cs.filter((c) => c.F);
     check(`frame x = ${x}: the head's two rays and R's two carried by the head`, !!h && !!h.at && own.length === 2 && carried.length === 2 && carried.every((c) => g.cs.some((r) => near(r.p, c.p.re, c.p.im) && Math.abs(r.ang - c.ang) < 1e-12)), cs.length);
     check(`frame x = ${x}: across each of the head's rays the head's first root jumps`, own.every((c) => jumps(h.P, h.Q, o.p.sg, CX.add(c.p, C(2 * Math.cos(c.ang), 2 * Math.sin(c.ang))), c.ang, 1e-6)));
+  }
+}
+
+// ---- 10. the composite order
+{
+  const N3 = newton(3), plan = Inverse.planChain(N3.steps, N3.built, 0, 1), prep = Inverse.prepare(plan, { win: WIN, shape: SQUARE });
+  for (const t of [-1.5, -0.5, 0.5, 1.5]) {
+    const w = Nf(Nf(Nf(C(-2, t)))), e = Inverse.enumerate(plan, prep, w, PIX, {}), ent = e.entries;
+    check(`Newton x 3 at the image of -2 + ${t}i: the first walked covering leaf, a partial one, is in front of the next member's full one`,
+      ent.length === 2 && ent[0].lf === e.leaves.find((l) => l.cov) && ent[0].cv < 1 && ent[1].cv === 1,
+      JSON.stringify(ent.map((x) => [x.lf.path, +x.cv.toFixed(3), +x.D.toFixed(3)])));
   }
 }
 
