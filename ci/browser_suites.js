@@ -199,7 +199,7 @@ const griegCaptionsAll = (d) => Array.isArray(d) && d[0] > 0 && Array.isArray(d[
 const TIMING = {
   'perp_cmd.js': [t(/^I8 rAF work no worse than the whole-circle run/)],
   'series_edit_cmd.js': [t(/^timing: /)],
-  'steps_ready_mask_cmd.js': [t(/^timing: /)],
+  'steps_ready_mask_cmd.js': [t(/^timing: /), t(/^[^:]+: timing: the warm-up's queue drains within/)],
   'link_standin_cmd.js': [t(/^timing: /)],
   'steps_sm_warm_cmd.js': [t(/^timing: /)],
   'steps_line_standin_cmd.js': [t(/^timing: /)],
