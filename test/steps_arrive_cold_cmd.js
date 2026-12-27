@@ -32,15 +32,16 @@
 //   draw of the fix makes); with it drawn writing every channel (warmMaskAll: the state the
 //   app's cold-program warm-up drew it in), R4 is red (its alpha-only state first drawn in the window); with the
 //   upsample left out (invUpWarm: false), R2 is red;
-// - the Mountain King pressed early, on a page of its own, the suite's last (after every scene's pages, the cold ready's
-//   reloads included, so those read the cache their own scene's pages left): Play in the first animation frame with its
-//   planes up and ready not yet read (#4216). Play waits behind the gate for every glide it plays (svPlay's G), so none of them is in motion
-//   with a program or a pipeline state still cold (a cold first draw of a later glide's inverse program froze the glide
-//   for 2 s). Over its motion, from the first frame with the thread moved until REST_AFTER_MS after the rest: control (the
-//   press is made before ready, and the thread rests on plane 2), E2: no program is linked; E4: no pipeline state is
-//   first drawn; timing (reported): no main-thread task over BUILD_MS starts (judged as R3). Info (reported, no bar):
-//   info.scenes.mk.early.times: the press to the first moved frame (pressToMotion), the page's start to it (loadToMotion)
-//   and to the first frame after the press that read ready (readyAt), and the page's own first ready (firstReady);
+// - the Mountain King pressed early, on a page of its own, the suite's last (after every scene's pages, the cold
+//   ready's reloads included, so those read the cache their own scene's pages left): Play in the first animation frame
+//   with its planes up and ready not yet read (#4216). Play waits behind the gate for every glide it plays (svPlay's
+//   G), so none of them is in motion with a program or a pipeline state still cold (a cold first draw of a later
+//   glide's inverse program froze the glide for 2 s). Over its motion, from the first frame with the thread moved until
+//   REST_AFTER_MS after the rest: control (the press is made before ready, and the thread rests on plane 2), E2: no
+//   program is linked; E4: no pipeline state is first drawn; timing (reported): no main-thread task over BUILD_MS
+//   starts (judged as R3). Info (reported, no bar): info.scenes.mk.early.times: the press to the first moved frame
+//   (pressToMotion), the page's start to it (loadToMotion) and to the first frame after the press that read ready
+//   (readyAt), and the page's own first ready (firstReady);
 // - ready, cold: the page's time from its start to the press, over the ready of the same scene on a page of its own
 //   loaded again straight after it, in the cache the cold page filled (same scope, dpr and size, in the same run), is
 //   at most READY_COLD_RATIO for its scene and dpr. Cold ready is the warm-up's pipeline builds, serial on llvmpipe's
@@ -194,7 +195,9 @@ async function pressCold(sc, o, { early = false, readyOnly = false } = {}) {
     const tick = () => {
       let s = null;
       try { s = __cmwSteps(); } catch (e) { s = null; }
-      const at = s && (${early} ? s.planes.length > ${sc.land} && !!document.querySelector('${sc.press}') : s.ready.ready && !s.moving);
+      const at = s && (${early}
+        ? s.planes.length > ${sc.land} && !!document.querySelector('${sc.press}')
+        : s.ready.ready && !s.moving);
       if (!at) { requestAnimationFrame(tick); return; }
       __ac.press = performance.now();
       __ac.readyAtPress = s.ready.ready;

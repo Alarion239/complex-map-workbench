@@ -47,7 +47,9 @@ const quietWatch = (q) => `(() => { const q = window.${q} = { since: 0, longest:
 // the live region's words as they change (said); and the frames with the 10 s message on the screen (toast, ms from t0),
 // until the play stops on the last plane
 const watchPlay = (o) => `(() => {
-  const w = window.__sviNext = { t0: performance.now(), inv: null, moved: 0, cue: [], said: [], toast: [], last: __cmwSteps().planes.length - 1 };
+  const w = window.__sviNext = {
+    t0: performance.now(), inv: null, moved: 0, cue: [], said: [], toast: [], last: __cmwSteps().planes.length - 1,
+  };
   const live = document.querySelector('.sr-only[aria-live]');
   const t = () => {
     const q = __cmwSteps(), now = performance.now();
@@ -65,7 +67,8 @@ const watchPlay = (o) => `(() => {
   return 1;
 })()`;
 // for each link (ms after the motion), whether a frame with the hold's cue up came before it and after the link before it
-const cuedOf = (cue, links) => links.map((t, k) => cue.cue.some((c) => c - cue.moved < t && (k === 0 || c - cue.moved > links[k - 1])));
+const cuedOf = (cue, links) => links.map((t, k) =>
+  cue.cue.some((c) => c - cue.moved < t && (k === 0 || c - cue.moved > links[k - 1])));
 const readyWait = (q, max) => settled({ max, only: true, until: `(__cmwSteps().ready.ready === true && (window.${q}.readyAt ||= performance.now())) || window.${q}.longest > ${READY_AFTER_MS}` });
 const readsReady = (wait, q) => wait.ok && q.readyAt > 0 && q.longest <= READY_AFTER_MS;
 await nav(`${base}/test.html?ns=${ns}&view=steps`);
