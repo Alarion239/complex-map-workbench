@@ -198,6 +198,8 @@
     // (the bar reads which group the driver is in: 'modes', 'globe', 'land', then 'done')
     warmDriver = { finished: () => warmI >= WARM.length, phase: () => (warmI >= WARM.length ? (GLR.compiling ? 'land' : 'done') : ['modes', 'globe', 'land'][Math.max(0, warmI - 1)]) };
     const prestartModesIdle = () => { clearTimeout(modesT); warmI = 0; modesT = setTimeout(warmNext, 400); };
+    // (the hold of the colour plot's link while a formula is typed, where links are slow: typedLinkHold)
+    GLR.colourHold = typedLinkHold;
     GLR.onReady = (w) => {
       // an inverse program that landed is warmed first, at once unless something moves (scheduleWarm)
       if (GLR.inverseColdWaiting) scheduleWarm(0);
