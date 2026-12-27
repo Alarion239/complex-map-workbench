@@ -239,12 +239,12 @@ float wang(vec2 w) { return w.y == 0.0 ? (w.x < 0.0 ? PI : 0.0) : atan(w.y, w.x)
   // domain coloring styles (spec 6.8); needs UTIL. Phase colors (issue 8, src/palette.ts): uPal is the chosen
   // palette's index in Palette.LIST, 0 the wheel; an Arb palette is baked in uPalT (Palette.bakeLevels, level 0): column i is
   // arg 2pi i / W, row j is 1 - 1/(1 + |w|^0.2) = j / (H - 1)
-  // uGlide: x the |w| = 1 line's rim (iso0lr's, named uRim), y a glide frame's motion (#2824): the change of the style's
-  // finest pattern level at a pixel over one frame, in its cells, or in the pane's spans where the pane spans less than a
-  // cell (svPatMove, 0 at rest). glideFade(k) weighs a level whose cell is 1 / k of the finest one's: 1 while it moves a
-  // quarter cell a frame or less, 0 from half a cell, so the finest level fades first. It multiplies the pattern's terms
-  // (the Tiles' saws, the contour and grid lines, Modulus's lines) beside their footprint fades; the wheel colour under
-  // them, the single lines (|w| = 1, the axes) and the Phase style are as they are
+  // uGlide: x the |w| = 1 line's rim (iso0lr's, named uRim), y a glide frame's motion (#2824): the change of the
+  // style's finest pattern level at a pixel over one frame, in its cells, or in the pane's spans where the pane spans
+  // less than a cell (svPatMove, 0 at rest). glideFade(k) weighs a level whose cell is 1 / k of the finest one's: 1
+  // while it moves a quarter cell a frame or less, 0 from half a cell, so the finest level fades first. It multiplies
+  // the pattern's terms (the Tiles' saws, the contour and grid lines, Modulus's lines) beside their footprint fades;
+  // the wheel colour under them, the single lines (|w| = 1, the axes) and the Phase style are as they are
   const DCOLOR = glsl`
 uniform int uStyle; uniform float uSectors; uniform float uGrid; uniform vec3 uPlane; uniform vec3 uInk; uniform float uDark; uniform float uDpr; uniform vec2 uGlide;
 float glideFade(float k) { return 1.0 - smoothstep(0.25, 0.5, k * uGlide.y); }

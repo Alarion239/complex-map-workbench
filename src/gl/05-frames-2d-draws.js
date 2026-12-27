@@ -1133,7 +1133,8 @@
     u1f(P, 'uDpr', dpr || 1);
     u2f(P, 'uGlide', st.rim || 0, st.move || 0);
   }
-  // st: {map, view, dpr, style, sectors, grid, plane, ink, dark, rim (the |w| = 1 line's: iso0lr's), move (a glide frame's pattern motion: DCOLOR's uGlide.y),
+  // st: {map, view, dpr, style, sectors, grid, plane, ink, dark, rim (the |w| = 1 line's: iso0lr's),
+  //      move (a glide frame's pattern motion: DCOLOR's uGlide.y),
   //      cauchy: {nodes: Float32Array [x, y, wre, wim] * n (Calc.cauchyNodes), n} (the Cauchy integral of the nodes
   //      instead of F; the map is not used, style 'cauchy' colours like 'enhanced')}
   let nodeTex = null, nodeKey = null, nodeO = [0, 0], nodeW = 1;

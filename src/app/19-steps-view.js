@@ -1016,8 +1016,8 @@
     return Object.assign({}, k, { sing: Inverse.keyClasses(acc.concat(poles), per).slice(0, 4), per });
   }
   // (an: the chain up to plane T analytic, as the F tile and the Inspector read it, so the colour's footprint across a
-  // pixel gives the one down it; move: the frame's pattern motion, svPatMove, which is 0 outside the moving frame that set it:
-  // a warm draw's, the Landscape's and the globe's read 0)
+  // pixel gives the one down it; move: the frame's pattern motion, svPatMove, which is 0 outside the moving frame that
+  // set it: a warm draw's, the Landscape's and the globe's read 0)
   const svCarryStyle = (T) => ({ s: 0, T, style: S.dc, sectors: S.sectors || 12, grid: dcGridStep(), plane: TH.planeRGB, ink: TH.inkRGB, dark: TH.dark, move: SV.surf === 'sphere' && lGlobe() ? 0 : svPatMove,
     an: Funcs.composeProps(activeSteps().filter((k) => k <= T).map((k) => built[k - 1].props)).analytic, cauchy: svCauchyCarry() });
   // the Cauchy style's residue data (plan, edges at the shared camera's scale, part shown) with the chain's length, for the carried colour on a plane past z; null for
@@ -2039,8 +2039,8 @@
     const frame = { open: false };
     // (noValue: only where plane k's map has no value, its no-value colour: GLR.drawColorPlot's)
     // (under: under what the frame holds, drawColorPlot's under)
-    // (stand: while the plot's program links, its stand-in, as renderColor draws the plane at rest: colourStandIn; its pattern
-    // weighed by the frame's motion, svPatMove, as the carried colour's)
+    // (stand: while the plot's program links, its stand-in, as renderColor draws the plane at rest: colourStandIn; its
+    // pattern weighed by the frame's motion, svPatMove, as the carried colour's)
     const plot = (k, al, noValue, under, stand) => {
       if (al <= 0.01 || !svColoured(k)) return;
       if (!frame.open) { GLR.begin(pane.pw, pane.ph); frame.open = true; }
