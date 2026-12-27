@@ -246,7 +246,8 @@ float wang(vec2 w) { return w.y == 0.0 ? (w.x < 0.0 ? PI : 0.0) : atan(w.y, w.x)
   // (the Tiles' saws, the contour and grid lines, Modulus's lines) beside their footprint fades; the wheel colour under
   // them, the single lines (|w| = 1, the axes) and the Phase style are as they are
   const DCOLOR = glsl`
-uniform int uStyle; uniform float uSectors; uniform float uGrid; uniform vec3 uPlane; uniform vec3 uInk; uniform float uDark; uniform float uDpr; uniform vec2 uGlide; float glideFade(float k) { return 1.0 - smoothstep(0.25, 0.5, k * uGlide.y); }
+uniform int uStyle; uniform float uSectors; uniform float uGrid; uniform vec3 uPlane; uniform vec3 uInk; uniform float uDark; uniform float uDpr; uniform vec2 uGlide;
+float glideFade(float k) { return 1.0 - smoothstep(0.25, 0.5, k * uGlide.y); }
 #define uRim uGlide.x
 uniform int uPal; uniform highp sampler3D uPalT;
 // the Arb palette's color of w (arg th, ln|w| = lr) averaged over the argument's footprint fa (radians, a triangle's half-width): one trilinear fetch of
