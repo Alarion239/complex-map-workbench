@@ -17,9 +17,15 @@ const SPLIT_EXAMPLE = 10;
 const SPLIT_U = [0.3, 0.325, 0.5, 0.7];
 const EXAMPLE_MAX = 60;
 // (the fill across u = 1/3: FILL_MAX, a share of the pane's pixels by device and dpr, is the share measured (info
-// '<device> example 15, fill') with a margin; FILL_US, the held u of info 'fill steps')
+// '<device> example 15, fill') plus FILL_MARGIN, an absolute 0.001; FILL_US, the held u of info 'fill steps')
+const FILL_MARGIN = 0.001;
 const FILL_DU = 1e-4, FILL_LEVELS = 40;
-const FILL_MAX = { desk: { 1: 1, 2: 1 }, phone: { 1: 1, 2: 1 } };
+const FILL_MEASURED = { desk: { 1: 0.0023, 2: 0.0023 }, phone: { 1: 0.0051, 2: 0.0055 } };
+const FILL_MAX = {};
+for (const dev of Object.keys(FILL_MEASURED)) {
+  FILL_MAX[dev] = {};
+  for (const k of Object.keys(FILL_MEASURED[dev])) FILL_MAX[dev][k] = +(FILL_MEASURED[dev][k] + FILL_MARGIN).toFixed(4);
+}
 const FILL_US = [0.05, 0.1, 0.15, 0.2, 0.3, 0.31, 0.325, 0.33, 0.3325, 0.333];
 const DRAWN = '__cmwSteps().ready.ready && GLR.pendingLinks === 0 && !GLR.frameStatus().pending';
 const REFINED = "__cmwLines().every((l) => l.id.startsWith('__') || (l.refined && l.current && !l.running))";
