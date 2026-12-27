@@ -162,6 +162,11 @@ uniform vec2 uIxK;
   // A window farther out takes the member past each end, as do a globe (its footprint depends on lg), a root's sector
   // copy (IX_SEC_IS: ixSecAt holds its levels at -1/2 px or more, so ixApply keeps members past delta), a pixel past
   // a critical value (the level's sign alone decides) and a dl of 1 or more or NaN: ceil(min) - 1 to floor(max) + 1
+  // IX_BN, the buffer's length in use, and IX_LAST(a, v), v = a[IX_BN - 1]: a program of B 8 draws the B 5 class too (uIxBn 5,
+  // drawInverse's invBProg: one program, one pipeline to build), its buffer kept to 5 entries, the B 5 walk's arithmetic
+  // throughout; uIxBn 0 keeps IX_B. A program of B 3 has IX_B alone
+  const IX_BN_DEFS = (B) => (B >= 8 ? 'uniform int uIxBn;\n#define IX_BN (uIxBn > 0 ? uIxBn : IX_B)\n#define IX_LAST(a, v) for (int k = 0; k < IX_B; k++) if (k == IX_BN - 1) v = a[k];\n'
+    : '#define IX_BN IX_B\n#define IX_LAST(a, v) v = a[IX_B - 1];\n');
   const INV_HEAD = (B, forms) => glsl`
 #ifndef IX_RECORD
 #define IX_RECORD(L, D, cov)
@@ -272,7 +277,7 @@ ${PAT_UNIFORMS}layout(location = 0) out vec4 o;
 ${PAT_FNS}${forms ? '#define IX_FORMS 1\n' + forms : ''}
 vec2 ixDwX, ixDwY;
 const int IX_B = ${B};
-float bD[IX_B]; float bQ[IX_B]; vec2 bZ[IX_B]; float bC[IX_B]; float bG[IX_B]; highp uint bCol[IX_B];   // colour: 8 bits per channel
+${IX_BN_DEFS(B)}float bD[IX_B]; float bQ[IX_B]; vec2 bZ[IX_B]; float bC[IX_B]; float bG[IX_B]; highp uint bCol[IX_B];   // colour: 8 bits per channel
 // IX_LAZY (a carried colour pass, GLR.setLazyShade): an entry keeps its shading's arguments (bS: the point, its finiteness
 // and footprints, as ixShadeAdm takes them, highp) in place of a colour, and main shades only the entries its composite
 // reads. IX_SMV(i, j): entry j's arguments into entry i; IX_SNEW(i): the admitted candidate's (ixSNew) into entry i
@@ -863,7 +868,7 @@ void ixRangeLog(int j, Lf L, vec2 L0, vec2 S, vec4 P, vec4 Q, out float lo, out 
 }
 // ---- compositing buffer (4.2): in key steps during the walk (ties larger Im z, then larger Re z); ixTieOrder puts it front to back ----
 // the buffer is indexed by loop counters only (unrolled: entries stay in registers, no thread-memory spill)
-int ixK() { return min(uKsat, IX_B); }
+int ixK() { return min(uKsat, IX_BN); }
 // The key the early stops compare their lower bounds with (InvPatterns.satKey, Inverse.enumerate's DK): the front's,
 // the key of the first entry, the K-th or past it, at which the transmittance of the buffer's layers up to it,
 // prod (1 - a cv) at the drawn alpha a, falls below IX_SAT_T, half a level (a member behind it shows less than that);
@@ -911,12 +916,12 @@ float ixCompA(int i) {
   return ixLayerA(i, farthest ? 1.0 : uAlpha, bC[i] / U, uAlpha);
 }
 float ixDK() {
-  if (uKall > 0 && uKsat > IX_B) return 1e38;      // the K-th key is not kept: no early stop
+  if (uKall > 0 && uKsat > IX_BN) return 1e38;      // the K-th key is not kept: no early stop
   float T = 1.0, a = uAlpha >= 0.999 ? 1.0 : uAlpha, dk = 1e38;
   for (int i = 0; i < IX_B; i++) {
     if (dk == 1e38 && i < nb) { T *= 1.0 - ixLayerA(i, a, bC[i], a); if (T < IX_SAT_T && i >= ixK() - 1) dk = bD[i]; }
   }
-  if (dk == 1e38 && uKall == 0 && uKsat > IX_B && nb == IX_B) dk = bD[IX_B - 1];
+  if (dk == 1e38 && uKall == 0 && uKsat > IX_BN && nb == IX_BN) IX_LAST(bD, dk)
   return IX_FADE_DK(dk);
 }
 // The tail rule (K > IX_B for the shape's own alpha, where ixDK() turns the early stop off). Every covering candidate the
@@ -931,8 +936,9 @@ float ixDK() {
 // B + 2 members instead of the whole window.) Not in a staged program (uIxTail), nor its check in the walker
 #ifndef IX_STAGED
 float ixDKTail() {
-  if (uIxTail == 0 || !(uKall > 0 && uKsat > IX_B) || nb < IX_B || !(U >= 1.0)) return 1e38;
-  return IX_FADE_DK(bD[IX_B - 1]);
+  if (uIxTail == 0 || !(uKall > 0 && uKsat > IX_BN) || nb < IX_BN || !(U >= 1.0)) return 1e38;
+  float d = 0.0; IX_LAST(bD, d)
+  return IX_FADE_DK(d);
 }
 #endif
 // a covering candidate the buffer does not keep (not admitted, or dropped off its end): its transmittance, with the
@@ -1192,11 +1198,11 @@ ${B >= 8 ? glsl`  // (B = 8, alpha < 0.5: up to 17 covering candidates per pixel
   // from the end, entries behind it moving back one slot, up to the first entry in front of it (one comparison for
   // the walk's usual, key-ordered arrivals). The same buffer as the scan and shift below, which candidates that may
   // merge with a twin (partial and bound) still take. exp(H) at alpha 0.3, dpr 2: 6.0 -> 4.5 ms per pass (for B 3
-  // and 5 this path measured 4-10 % slower: the scan below stays there). Both paths decide first, then shade a kept
-  // candidate at the one ixShadeAdm call site and insert it their own way: a shader compiler inlines every call, so two
-  // call sites would hold two copies of the shading. (The scan keeps its indentation inside if (!fast): the text B 3 and
-  // 5 compile stays the same.)
-  bool fast = (cv >= 1.0 || ga >= 50.0) && ixK() + 2 >= IX_B;
+  // and 5 this path measured 4-10 % slower: the scan below stays there, and the B 5 class this program draws, IX_BN
+  // under IX_B, takes it). Both paths decide first, then shade a kept candidate at the one ixShadeAdm call site and
+  // insert it their own way: a shader compiler inlines every call, so two call sites would hold two copies of the
+  // shading. (The scan keeps its indentation inside if (!fast): the text B 3 compiles stays the same.)
+  bool fast = IX_BN == IX_B && (cv >= 1.0 || ga >= 50.0) && ixK() + 2 >= IX_B;
   if (fast && nb == IX_B && !ixFront(q, tz, bQ[IX_B - 1], bZ[IX_B - 1])) { ixRest(cv, ga); return; }
 ` : ''}  // position: the entries in front of the candidate (a prefix of the sorted buffer)
   int pos = 0;
@@ -1214,7 +1220,7 @@ ${B >= 8 ? '  if (!fast) {\n' : ''}  for (int i = 0; i < IX_B; i++) if (i < nb &
   }
   // (past the admission limit only a candidate within the tie band above the K-th smallest kept key, which may still be
   // among the first K by ixTieOrder, and only while the buffer has room)
-  if (pos >= min(IX_B, ixK() + 2)) {
+  if (pos >= min(IX_BN, ixK() + 2)) {
     float dK = 1e38;
     for (int i = 0; i < IX_B; i++) {
       if (i >= nb) break;
@@ -1222,9 +1228,9 @@ ${B >= 8 ? '  if (!fast) {\n' : ''}  for (int i = 0; i < IX_B; i++) if (i < nb &
       for (int j = 0; j < IX_B; j++) if (j < nb && bD[j] < bD[i]) below++;
       if (below < min(ixK(), nb)) dK = dK == 1e38 ? bD[i] : max(dK, bD[i]);
     }
-    if (pos >= IX_B || !(D - dK <= ixKeepBand(dK))) { ixRest(cv, ga); return; }
+    if (pos >= IX_BN || !(D - dK <= ixKeepBand(dK))) { ixRest(cv, ga); return; }
   }
-${B >= 8 ? '  }\n' : ''}  if (nb == IX_B) ixRest(bC[IX_B - 1], bG[IX_B - 1]);
+${B >= 8 ? '  }\n' : ''}  if (nb == IX_BN) { float lc = 0.0, lg = 0.0; IX_LAST(bC, lc) IX_LAST(bG, lg) ixRest(lc, lg); }
 #ifdef IX_LAZY
   highp uint col = 0u;
   ixSNew = IxS(z, dX, dY, zf);
@@ -1251,7 +1257,7 @@ ${B >= 8 ? `  if (fast) {
     else if (i == pos) { bD[i] = D; bQ[i] = q; bZ[i] = tz; bC[i] = cv; bG[i] = ga; bCol[i] = col; IX_SNEW(i) }
   }
   if (pos == 0) { bD[0] = D; bQ[0] = q; bZ[0] = tz; bC[0] = cv; bG[0] = ga; bCol[0] = col; IX_SNEW(0) }
-  nb = min(nb + 1, IX_B);
+  nb = min(nb + 1, IX_BN);
 }
 float invLeaf(Lf L, out bool cov) {
 #if IX_PRE

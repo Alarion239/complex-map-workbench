@@ -176,7 +176,7 @@
   let invFrame = 0;                     // begin() / viewport() count: "this or the previous frame" = the last 4
   const invFailed = new Set();          // inverse keys whose program failed (session)
   // (inv.srcKey: what the program's text is built from, GLChain's inverse key and the constants it bakes in)
-  function invProgKey(inv, B, globe, formsKey) { return `${globe ? 'invS' : 'inv'}|${inv.srcKey || inv.key}|${formsKey}|B${B}`; }
+  function invProgKey(inv, B, globe, formsKey) { return `${globe ? 'invS' : 'inv'}|${inv.srcKey || inv.key}|${formsKey}|B${invBProg(B)}`; }
   // coldNonce (tests: the perf suite's cold-compile units, SPEC 13.12): every new inverse program gets a uniform the
   // compilers cannot fold, so its text is new to the machine (macOS caches compiled Metal libraries system-wide, and
   // ANGLE strips comments): its compile and first draw are cold, as on a user's first visit
@@ -377,7 +377,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
       // (a carried program's variant and what warmLazy needs to link its lazy one)
       if (extra && extra.carry && !extra.staged) e.lz = { B, globe, extra, invOv, lazy: lazyOf(extra) };
       try {
-        const [vs, fs] = invSources(info, B, globe, pack ? pack.forms : [], extra);
+        const [vs, fs] = invSources(info, invBProg(B), globe, pack ? pack.forms : [], extra);
         e.srcLen = fs.length;
         startLink(e, vs, fs, false);
       } catch (err) { e.state = 'error'; e.error = String(err.message || err); if (!invFailed.has(ik)) { invFailed.add(ik); console.info('exact images: inverse program not built (' + e.error + ')'); } }
@@ -653,6 +653,9 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
   // B (the tail closure covers the rest).
   const INV_B_MAX = 8;
   const invB = (alphaOwn) => (alphaOwn >= 0.999 ? 3 : alphaOwn >= 0.5 ? 5 : INV_B_MAX);
+  // the program a B class draws with: B 5 by the B 8 program, its buffer kept to 5 entries (uIxBn 5, INV_HEAD's IX_BN), so
+  // that a glide drawing both classes builds one pipeline, not two (llvmpipe builds each at its first draw, one at a time)
+  const invBProg = (B) => (B === 5 ? INV_B_MAX : B);
   // the front count a draw at the shape's own alpha stops against (ixDK: uKsat = invK(alpha), every covering candidate
   // counted), or Infinity where it is past B and the walk has no early stop: Inverse.prepare's o.K
   const invStopK = (alphaOwn) => { const K = invK(alphaOwn); return K > invB(alphaOwn) ? Infinity : K; };
@@ -901,6 +904,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     if (globe || !half || cmake) flushHalf();
     const hw = half ? Math.max(1, Math.ceil(fw / (st.coarseK || 2))) : fw, hh = half ? Math.max(1, Math.ceil(fh / (st.coarseK || 2))) : fh;
     gl.useProgram(P.p);
+    u1i(P, 'uIxBn', invBProg(B) !== B ? B : 0);
     if (!cur.invData || cur.invData.length !== 4 * inv.slots) { cur.invData = new Float32Array(4 * inv.slots); inv.fill(cur.invData); cur.invFill = inv; }
     else if (cur.invFill !== inv) { inv.fill(cur.invData); cur.invFill = inv; }
     if (P.loc.uInv) gl.uniform4fv(P.loc.uInv, cur.invData);
