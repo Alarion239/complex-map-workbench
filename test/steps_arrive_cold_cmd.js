@@ -36,9 +36,11 @@
 //   again straight after it, in the cache the cold page filled (same scope, dpr and size, in the same run), is at most
 //   READY_COLD_RATIO for its scene and dpr. Cold ready is the warm-up's pipeline builds, serial on llvmpipe's one queue
 //   thread, so it follows the host's single-core speed; the reload's ready is the same page's work without those builds,
-//   and the ratio cancels most of the host (#4212). A regression ceiling on what the warm-up costs before ready (the
-//   largest of the cold runs and twice their standard deviation, rounded up to 0.01, as a ratio of two scenes measured in
-//   the same run): a build without the landing mask's and the upsample's warm-ups reads ready sooner, so R2 and R4 are the
+//   and the ratio cancels part of the host (#4212). A regression ceiling on what the warm-up costs before ready (the
+//   largest of the cold runs on two runners and twice their standard deviation, rounded up to 0.01, as a ratio of two
+//   scenes measured in the same run), and a loose one: llvmpipe's cold codegen cost varies by host more than the reload
+//   does, so one runner's ratios sit well above another's (#4224 tracks a compile-speed normaliser measured in the same
+//   run, which would tighten it). Its sensitivity, measured: see READY_COLD_RATIO. A build without the landing mask's and the upsample's warm-ups reads ready sooner, so R2 and R4 are the
 //   rows that catch the build moving back into the press. A warm-side regression lowers the ratio, which the warm ready
 //   bar (below) covers. Judged as R1 is, both pages, only with a cold cache, as R3's must-fail, and only at a dpr it has a
 //   bar for. The cold ready in ms, the reload's and the ratio go to info with the host's CPU model (info.host);
@@ -61,17 +63,24 @@ const ARRIVE_MS = 20000;     // the longest from the press to the rest on the la
 // largest of twelve runs on the fix, six with a cold cache and six warm; mk: 217 ms, steps_arrive_cold#warm on #3963
 // alone at 6f55f02d9, judged under LOAD_MAX 4, 21 Dec)
 const PRESS_MOVE_MS = { op: 155, mk: 290 };
-// (per scene and dpr, 'op@1': the cold ready's ratio bars; see the header. PROVISIONAL, PENDING THE SECOND RUNNER'S RUNS:
-// one runner's runs alone, largest + 2 SD (sample), rounded up to 0.01; the bar is derived again from these and at least
-// six more on a gate runner (#4212). 6 cold runs at ec202ad97 with this suite, 2026-12-27, one container, on lavapipe,
-// Vulkan 1.4.318, Intel(R) Xeon(R) Processor @ 2.30GHz with 4 cores, 1-minute load 0.64-1.82, a fresh
-// MESA_SHADER_CACHE_DIR each (cold ms / reload ms = ratio):
-// op@1 10180/3748 = 2.716, 10313/3731 = 2.764, 10213/3714 = 2.750, 10231/3731 = 2.742, 10247/3748 = 2.734,
-// 10313/3764 = 2.740 (SD 0.0160: 2.796);
-// mk@1 8738/3648 = 2.395, 8810/3694 = 2.385, 8759/3647 = 2.402, 8874/3681 = 2.411, 8908/3631 = 2.453,
-// 8874/3647 = 2.433 (SD 0.0254: 2.504).
-// Red first: 30 extra programs linked and drawn once in the upsample's warm-up, before ready, read 3.091 and 2.650)
-const READY_COLD_RATIO = { 'op@1': 2.80, 'mk@1': 2.51 };
+// (per scene and dpr, 'op@1': the cold ready's ratio bars; see the header. A regression ceiling, loose: llvmpipe's cold
+// codegen cost varies by host more than the reload does (#4224 tracks a compile-speed normaliser). The largest of twelve
+// cold runs on two runners and twice their SD (sample), rounded up to 0.01, at ec202ad97 with this suite, 2026-12-27, on
+// lavapipe, Vulkan 1.4.318, a fresh MESA_SHADER_CACHE_DIR each (cold ms / reload ms = ratio):
+// - a container, Intel(R) Xeon(R) Processor @ 2.30GHz with 4 cores, 1-minute load 0.64-1.82:
+//   op@1 10180/3748 = 2.716, 10313/3731 = 2.764, 10213/3714 = 2.750, 10231/3731 = 2.742, 10247/3748 = 2.734,
+//   10313/3764 = 2.740;
+//   mk@1 8738/3648 = 2.395, 8810/3694 = 2.385, 8759/3647 = 2.402, 8874/3681 = 2.411, 8908/3631 = 2.453, 8874/3647 = 2.433;
+// - gate runner B-P1P12, its CPU model as the suite's info read it Intel(R) Xeon(R) Processor @ 2.80GHz:
+//   op@1 16459/4544 = 3.62, 15811/4546 = 3.48, 15327/4463 = 3.43, 14645/4444 = 3.30, 14994/4311 = 3.48, 15777/4529 = 3.48;
+//   mk@1 13196/4213 = 3.13, 13630/4407 = 3.09, 13044/4429 = 2.95, 12933/4245 = 3.05, 11801/4430 = 2.66, 12307/4229 = 2.91;
+// op@1: 3.62 + 2 × 0.3846 = 4.389; mk@1: 3.13 + 2 × 0.3109 = 3.752.
+// Its sensitivity, red first on the container above at 94244a94d: N extra fragment programs, unique per scene, each linked
+// and drawn once in svWarmUp before ready, cold / reload ms = ratio: N = 60: op@1 13313/3898 = 3.415, mk@1
+// 11639/3764 = 3.092; 90: 14546/3981 = 3.654, 13169/3798 = 3.467; 120: 16696/3864 = 4.321, 15200/3913 = 3.884 (mk@1
+// red); 150: 17647/3913 = 4.510, 16675/4064 = 4.103 (both red). mk@1 trips at 120 programs, about 6.4 s of extra cold
+// work over its 8.8 s; op@1 at 150, about 7.4 s over its 10.2 s)
+const READY_COLD_RATIO = { 'op@1': 4.39, 'mk@1': 3.76 };
 // (the ready bars with a warm cache: the largest of six runs on the fix and twice their SD, rounded down to 5 ms:
 // 4263-5228 (SD 356) and 4071-8634 (SD 1807: the run after a cold one finds the Mountain King's programs half in the
 // default cache))
