@@ -26,7 +26,8 @@
   // the exact picture.
   // SV_PAT_FADE: the fade's switch; false draws every frame exact, as at rest
   const SV_PAT_FADE = true;
-  const SV_PAT_PTS = [[0.5, 0.5], [0.25, 0.25], [0.75, 0.25], [0.25, 0.75], [0.75, 0.75]], SV_PAT_WIN = 8, SV_PAT_RAMP = 6, SV_PAT_SLOPE = 0.25 / SV_PAT_RAMP;
+  const SV_PAT_PTS = [[0.5, 0.5], [0.25, 0.25], [0.75, 0.25], [0.25, 0.75], [0.75, 0.75]];
+  const SV_PAT_WIN = 8, SV_PAT_RAMP = 6, SV_PAT_SLOPE = 0.25 / SV_PAT_RAMP;
   // (svPatMove: the frame drawn now's, svCarryStyle's move and the plots' under it, back to 0 once the frame's synchronous
   // draw is done, so a draw outside it (a warm draw, the Landscape's frame, a frame after a switch of surface) reads 0;
   // svPatMs: the ms its estimate took, the glide record's patMs; svPatRunXs: an export's places (svPatRun), while it draws a
@@ -96,9 +97,11 @@
     // (a plan with a NEWT op: its roots are seeded by the GPU's roots pass, which the CPU twin does not have)
     if (!kp || !kp.plan || !kp.prep || kp.plan.ops.some((o) => o.kind === 'NEWT')) return 0;
     // (each place's map once: the steps share their ends, and places past the motion's ends repeat)
-    const byX = new Map(), Fs = xs.map((p) => byX.get(p) || byX.set(p, svBetween(p).F).get(p)), G = stageF(svT()), v = pane.view, pw = pane.w / v.s, ph = pane.h / v.s, out = [];
+    const byX = new Map(), Fs = xs.map((p) => byX.get(p) || byX.set(p, svBetween(p).F).get(p));
+    const G = stageF(svT()), v = pane.view, pw = pane.w / v.s, ph = pane.h / v.s, out = [];
     for (const [fx, fy] of SV_PAT_PTS) {
-      const e = Inverse.enumerate(kp.plan, kp.prep, C(v.cx + (fx - 0.5) * pw, v.cy - (fy - 0.5) * ph), 1 / (v.s * pane.dpr), { K: 1, B: 3, leaves: false }).entries[0];
+      const at0 = C(v.cx + (fx - 0.5) * pw, v.cy - (fy - 0.5) * ph);
+      const e = Inverse.enumerate(kp.plan, kp.prep, at0, 1 / (v.s * pane.dpr), { K: 1, B: 3, leaves: false }).entries[0];
       if (!e || !e.lf || !CX.isFin(e.z)) continue;
       // (Jw: dz for a change dw at the point; Gw: the colour value's change for dz)
       const z = e.z, J = e.lf.J, Jw = (q) => C(J[0] * q.re + J[1] * q.im, J[2] * q.re + J[3] * q.im), h = 1e-7 * (1 + CX.abs(z));
@@ -118,6 +121,7 @@
     // (the steps with no change nearest the frame's, either way)
     const still = xs.slice(0, n).map((p, k) => (p === xs[k + 1] ? Math.abs(k - SV_PAT_WIN) : Infinity));
     // (under a quarter cell the weight is 1 whatever the motion: 0 then, so a slow frame sets no uniform of its own)
-    const m = out.length ? Math.min(out.sort((p, q) => p - q)[(out.length - 1) >> 1], 0.25 + Math.max(0, Math.min(...still) - 2) * SV_PAT_SLOPE) : 0;
+    const cap = 0.25 + Math.max(0, Math.min(...still) - 2) * SV_PAT_SLOPE;
+    const m = out.length ? Math.min(out.sort((p, q) => p - q)[(out.length - 1) >> 1], cap) : 0;
     return m > 0.25 ? m : 0;
   }

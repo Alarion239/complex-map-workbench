@@ -1,8 +1,7 @@
 // A glide frame's pattern fades only while it moves fast (#2824): DCOLOR's glideFade weighs the pattern by the frame's motion
 // (the glide record's move: its finest level's change over one nominal frame, in cells), 1 up to a quarter cell. So a frame whose
 // move is under a quarter cell is the picture the colour has with no fade at all: pixel for pixel the frame the same glide draws
-// with the fade off (__cmwSteps({ patFade: false }): every frame's move 0, glideFade exactly 1, the colour pass's arithmetic as
-// it was before the fade).
+// with the fade off (__cmwSteps({ patFade: false }): every frame's move 0, glideFade exactly 1, so the pattern's terms carry no fade term).
 // Scenes: the default example (strip -> exp -> Möbius, Everywhere), (z² − 1)/(z² + 1) with a disc, and z² then z + 0.2·z̄ with a
 // disc (tools/glide_perf.js's def, rat and poly), at their own srcView scale (x1) and four times it (x4), 700 x 450: a glide
 // 0 -> last plane at a fixed clock (1/60 s a frame), render-ahead held live and the colour at full resolution, the left pane read
