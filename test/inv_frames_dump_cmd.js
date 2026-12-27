@@ -6,12 +6,14 @@
 // linked and warm; then, for each place x of the scene, the thread at rest on plane floor(x), the glide clock fixed
 // (GLIDE_MS a frame) and a glide to the next plane, frozen (FREEZE ms a frame) by a page callback in the first animation
 // frame whose thread is at x or past it, so that the frozen frame is the same frame of the glide in either build. The
-// frame is read forced at full resolution, then at half (__cmwSteps({ half })), each once two reads agree. Each frame's
+// frame is read forced at full resolution, then at half (__cmwSteps({ half })), each once two reads agree. The view is bare
+// (the colour layer alone, no outlines or paths over it). Each frame's
 // record: the thread's place and the glide's record (u, path, half), the size, the bytes' sha256 (and the bytes in a
 // file), and the inverse programs' buffer classes drawn while it was held (the B a draw keeps: a program's IX_B, or its
 // uIxBn where it has one and that is set), read by a recorder of every linked program's fragment text.
 // The scenes: z³ on two discs (steps_arrive_cold_cmd.js's op, opacity 0.85: the B 5 class, and the rotation's tie frames
-// with the keep band: B 8), the same at opacity 0.3 (B 8 by opacity), and the Mountain King (mk, opacity 0.85).
+// with the keep band: B 8), the same at opacity 0.3 (B 8 by opacity), the Mountain King (mk, opacity 0.85, and 0.55), and
+// exp of the left half-plane at opacity 0.55 (more covering candidates than B 5 keeps: B 5 and B 8 draw it apart).
 // A command file for a CDP daemon (test/cdp_kit README). Prints {pass, fails, info}.
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
@@ -54,10 +56,16 @@ const MK = { v3: true, v4: true, v5: true, v6: true, dc: 'enhanced', alpha: 0.85
     { id: 's3', kind: 'point', ci: 2, visible: true, p: [0, 0], label: 'z₀', num: 0 }],
   steps: [{ type: 'exp', params: {}, on: true }, { type: 'mobius', params: { a: '1', b: '-1', c: '1', d: '1' }, on: true }],
   nextId: 4, focus: 0, srcView: { cx: 0, cy: 0, s: 52 }, sv: { at: 0, T: -1, scope: 'in', surf: 'plane' } };
+// (exp of the left half-plane: every member z + 2 pi i k of a point covers it, so a pixel has more covering candidates than
+// the B 5 class keeps: at opacity 0.55, K is 7, which B 5 composites through its transmittance and B 8 keeps)
+const EX = { v3: true, v4: true, v5: true, v6: true, alpha: 0.55, shapes: [{ id: 's1', kind: 'formula', ci: 0, visible: true, expr: '\\Re z<0' }],
+  steps: [{ type: 'exp', params: {}, on: true }], nextId: 4, focus: 0, srcView: { cx: 0, cy: 0, s: 52 }, sv: { at: 0, T: -1, scope: 'in', surf: 'plane' } };
 const SCENES = [
   { id: 'op', st: OP, last: 1, xs: [0.2, 0.45, 0.7, 0.9] },
   { id: 'op30', st: Object.assign({}, OP, { alpha: 0.3 }), last: 1, xs: [0.3, 0.6, 0.85] },
   { id: 'mk', st: MK, last: 2, xs: [0.3, 0.7, 1.3, 1.7] },
+  { id: 'mk55', st: Object.assign({}, MK, { alpha: 0.55 }), last: 2, xs: [0.7, 1.3] },
+  { id: 'ex55', st: EX, last: 1, xs: [0.3, 0.7] },
 ];
 // (a frame grab kept in the page, brought out as its bytes, as held_frames.js's keep does)
 const bytesOf = async (tag) => {
@@ -71,6 +79,9 @@ const recs = [];
 for (const sc of SCENES) {
   await loadView('steps', 'invfd' + sc.id + Date.now(), sc.st);
   ok(`${sc.id}: ready`, (await settled({ max: 120000, until: '__cmwSteps().ready.ready && !__cmwSteps().moving' })).ok, null);
+  // (the colour layer alone, bare: the inverse pass's picture, without the outlines and the paths of the points over it, which
+  // idle jobs refine as they find them, so that a frame may hold more of them in one build than in the other)
+  await ev("__cmwSet('paths', false); __cmwSteps({ bare: true }); 1");
   // (every program the frames draw, linked and warm: the glide there and back, at the app's own clock)
   await ev(`__cmwSteps({ go: ${sc.last} }); 1`);
   await settled({ max: 120000, until: `!__cmwSteps().moving && Math.abs(__cmwSvX() - ${sc.last}) < 1e-6` });
