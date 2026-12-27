@@ -536,11 +536,12 @@
     // press from here meets in its first glide, so the gauge and the Play gate's question (svGateNeeded, G its glides'
     // steps) both count them, and the gate does not put them off, svInvPutOff. The gate counts a glide's only until its
     // layer job has been done once (svLayerDone): a window seen after that queues them again (svInvKey names the
-    // window), but they build nothing then, and a press would wait for their seed check and draws alone. And, while a
-    // press waits behind the gate, one more while the last job's draws are still on the GPU, svInvFlushing, which the
-    // first glide frame's copy would wait for)
+    // window), but they build nothing then, and a press would wait for their seed check and draws alone. And one more
+    // while the last job's draws are still on the GPU (svInvFlushing), which the first glide frame's copy would wait for:
+    // while a press waits behind the gate, whatever the job; else while they are a layer job's (svLayerFlushing), whose
+    // draws build the pipelines its unit stood for, so ready does not read true while the GPU still builds them)
     const due = svPrestartTimer && svInvSteps.length > 0 && (!G || svInvGlides().some((g) => G.includes(g.b) && svLayerCold(G, g.b, g.u))) ? 1 : 0;
-    const layer = SV.surf === 'sphere' ? 0 : svInvJobs.filter((j) => svLayerOf(j, G)).length + due + (SV.gate && svInvFlushing ? 1 : 0);
+    const layer = SV.surf === 'sphere' ? 0 : svInvJobs.filter((j) => svLayerOf(j, G)).length + due + (svInvFlushing && (SV.gate || svLayerFlushing) ? 1 : 0);
     return late || seed || mask || half || layer
       ? { done: inv.done, total: inv.total + late + seed + (landing ? mask : 0) + half + layer, mask, half, layer } : inv;
   }
@@ -612,10 +613,49 @@
   // the glides whose layer job has been done on this page, by chain, surface, scope, T, colour, step and place
   // (svLayerDoneKey: not the window, which changes no program or pipeline the job builds)
   const svLayerDone = new Set();
+  // (a layer job's draws on the GPU: svInvFlushing set by a layer job, which svInvCount counts as a layer unit)
+  let svLayerFlushing = false;
   const svLayerDoneKey = (b, u) => `${chainSig[nSteps()]}|${SV.surf}|${SV.scope}|${svT()}|${S.dc}|${b}|${u}`;
   function svLayerJob(job) {
     const i = svInvJobs.findIndex((j) => (j.u == null && !j.seed) || j.scope || j.layer);
     svInvJobs.splice(i < 0 ? svInvJobs.length : i, 0, { layer: true, b: job.b, u: job.u });
+  }
+  // The front-to-back states of glide (b, u)'s frame, drawn by a layer job (svInvWarmNext's job.layer) the first time it
+  // is done for its place (svLayerDone), into a frame no pane shows (svWarmPane's): where svRenderMoving's colour() draws
+  // that frame front to back (the other sheets' copies, svCopySheets, an exact glide, no REPT), its plots into two layers
+  // (svPlotsInto: plane b's picture drawn back into the plots' layer, unblended, and plane a's no-value colour blended over
+  // it), the carried colour blended by SRC_ALPHA_SATURATE (frame.sat) into the frame, and the plots' layer drawn under it
+  // (layerDraw's under). Each is a pipeline state of a program the jobs have drawn in other states, which the press's first
+  // glide frame would build otherwise; the gate counts the layer job (svInvCount's layer unit), so a press waits for them.
+  // Plane b's own plot into its layer is left out: the rest frame draws it in that state. -> whether it drew (false on a
+  // throw: the glide frame builds them then)
+  const SV_SAT_A = 'svSatWarmA', SV_SAT_B = 'svSatWarmB';
+  function svSatWarm(job) {
+    if (SV.surf !== 'plane' || SV.glideSat === 0 || SV.glideSheets === 1 || svMaskOn()) return false;
+    const { a, b, u, map } = svBetween(svPlanes().indexOf(job.b) - 1 + job.u);
+    if (u <= SV_REST_U || b === a || map.mode !== 1 || isDeriv(b) || !svColoured(b)) return false;
+    if (!svCopySheets(true, a, b).length || !svExactGlide(b, u, null)) return false;
+    if (svHomPaths(b, u, null).h.paths.some((p) => p.plan.ops.some((o) => o.kind === 'REPT'))) return false;
+    const pane = svWarmPane(), frame = { open: true, offView: false, sat: false };
+    GLR.begin(pane.pw, pane.ph);
+    const plot = (k, al, noValue) => {
+      if (k !== a || !noValue || !svColoured(a)) return;
+      GLR.drawColorPlot(svPlotSt(pane, svColourMap(a), { alpha: al, noValue, under: undefined, standIn: null, rim: 0 }));
+    };
+    let drew = false;
+    try {
+      if (!svPlotsInto(plot, a, b, SV_SAT_A, SV_SAT_B)) return false;
+      frame.sat = true;
+      drew = svCarryExactHom(pane, b, u, svT(), frame, { r: null }, null);
+      frame.sat = false;
+      if (drew) GLR.layerDraw(SV_SAT_A, true);
+    } catch (e) {
+      drew = false;
+    } finally {
+      GLR.layerDrop(SV_SAT_A);
+      GLR.layerDrop(SV_SAT_B);
+    }
+    return drew;
   }
   // the half job: the half-resolution pipelines the programs asked for (svInvCount's half, a layer job's bands;
   // GLR.warmInverse(true)), built in the queue's turn once no program svReady counts still links, after the jobs of svReady's
@@ -794,9 +834,15 @@
         if (r === 'pending') { setTimeout(again, SV_INV_WARM_AGAIN_MS); return; }
         GLR.wantHalfSince(mark);
         if (GLR.inverseHalfCold() > 0) svHalfJob();
+        // (and, the first time for its place, the glide frame's front-to-back states, svSatWarm)
+        if (!svLayerDone.has(svLayerDoneKey(job.b, job.u))) glideRevWarmJob(() => svSatWarm(job));
         svLayerDone.add(svLayerDoneKey(job.b, job.u));
         done();
-        if (GLR.gpuDone) { svInvFlushing = true; GLR.gpuDone().then(() => { svInvFlushing = false; again(); }); return; }
+        if (GLR.gpuDone) {
+          svInvFlushing = svLayerFlushing = true;
+          GLR.gpuDone().then(() => { svInvFlushing = svLayerFlushing = false; again(); });
+          return;
+        }
         again();
         return;
       }
