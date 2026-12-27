@@ -39,7 +39,11 @@
     carryRfAgain = null;
     if (rf.motion) { rfLater(); return false; }
     if (carryHeld) return false;
-    if (now - carryStillT < CARRY_STILL_MS) { carryRfAgain = { key, again }; rfLater(Math.ceil(CARRY_STILL_MS - (now - carryStillT)) + 1, true, carryRfLevels); return false; }
+    if (now - carryStillT < CARRY_STILL_MS) {
+      carryRfAgain = { key, again };
+      rfLater(Math.ceil(CARRY_STILL_MS - (now - carryStillT)) + 1, true, carryRfLevels);
+      return false;
+    }
     return true;
   }
   // The still wait's end, between frames: the last still frame's refinement call (carryRfAgain: its key and the call)
@@ -60,7 +64,8 @@
       a.again();
       if (carryRfStats.passes === p0) { if (api.onReady) api.onReady({ main: true }); return; }
       // (the passes' own redraw, rfPoll's 24 ms on, goes: that frame would find their levels still on the GPU under load)
-      clearTimeout(pollTimer); pollTimer = 0;
+      clearTimeout(pollTimer);
+      pollTimer = 0;
       gpuDone().then(() => { if (!carryHeld && api.onReady) api.onReady({ main: true }); });
     };
     if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => setTimeout(run, 0)); else run();
@@ -130,7 +135,8 @@
   // A screen frame of a Landscape with no carried grids to draw (a plane at rest, All sheets): the carried grids'
   // refinement goes, as it would in another carried state's first frame
   function carryRfDrop() {
-    carryRfStats.pending = false; carryRfAgain = null;
+    carryRfStats.pending = false;
+    carryRfAgain = null;
     for (const o of [landC, ...landPP]) if (o && o.rfStill != null) { rfFree(o); o.rfStill = null; }
   }
   // the GL bytes the carried grids' refinement holds: the levels, the list, the vertex records, the levels pass's
