@@ -20,7 +20,12 @@
 //   every slow frame and the frame at rest set it once);
 // - after each frame's draw (in the next task) the motion reads 0, so a draw outside the frame (a warm draw, the Landscape's
 //   frame, a frame after a switch of surface) takes none (red first without svPatAt's reset: def and rat at x1 and x4,
-//   whose faded frames' motion was still there after them).
+//   whose faded frames' motion was still there after them);
+// - def at x200 (its pattern faded before plane 1 and after it, the glide 0 -> 2 passing it): the frame drawn on plane 1 draws
+//   with its neighbours' fade (a uGlide.y over a quarter cell, the most its draws drew with), and the changes into and out of it
+//   are no pop (glide_frames.js's measure: per unit of x, at most POP times the median of the 6 frames about them). Red first
+//   on bdfff6696, whose frame on plane 1 found no paths of the glide frame before it (the frame's hold test had dropped them):
+//   uGlide.y 0 between frames at 0.5, its changes 413 and 415 a unit of x where the median about them is 0.13.
 // svPatAt's time per moving frame is reported in info as a TIMING line, not gated.
 // Control: at x1 a second fade-off glide draws the same pixels at every place both drew (the frames repeat, so a difference above is
 // the fade's). Red first: with glideFade's start lowered from a quarter cell to 0.05 (a fade that comes too early) every scene's row
@@ -30,7 +35,7 @@ const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const { BASE, sceneState } = process.mainModule.require(path.join(DIR, '..', 'regress', 'perf', 'scenes.js'));
-const LOAD_MAX_MS = 60000, GLIDE_MAX_MS = 480000, CLOCK = 1000 / 60, QUARTER = 0.25, MIN = 30, SLOW_MIN = 10, ARRIVE_F = 200;
+const LOAD_MAX_MS = 60000, GLIDE_MAX_MS = 480000, CLOCK = 1000 / 60, QUARTER = 0.25, MIN = 30, SLOW_MIN = 10, ARRIVE_F = 200, POP = 2;
 const SCENES = {
   def: sceneState('default'),
   rat: Object.assign({}, BASE, { shapes: [{ id: 's1', kind: 'disc', c: [0.3, 0.2], r: 0.8 }], steps: [{ type: 'custom', params: { expr: '\\frac{z^2-1}{z^2+1}', cut: 180 }, on: true }], srcView: { cx: 0, cy: 0, s: 110 } }),
@@ -39,10 +44,14 @@ const SCENES = {
 const quiet = async () => { await settled({ max: LOAD_MAX_MS }); await ev('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))'); };
 await view(700, 450, false, false);
 // (the calls that set a program's uGlide, counted from the page's start, before the app's context takes its methods:
-// window.__gfdUni.n; the locations getUniformLocation answers for the name uGlide are those calls' first argument)
-const UNI = `(() => { if (window.__gfdUni) return; const C = window.__gfdUni = { n: 0 }, G = WebGL2RenderingContext.prototype, L = new WeakSet();
-  const gl = G.getUniformLocation; G.getUniformLocation = function (p, name) { const l = gl.apply(this, arguments); if (l && name === 'uGlide') L.add(l); return l; };
-  const u2 = G.uniform2f; G.uniform2f = function (l) { if (l && L.has(l)) C.n++; return u2.apply(this, arguments); }; })();`;
+// window.__gfdUni.n; the locations getUniformLocation answers for the name uGlide are those calls' first argument. y: the
+// most uGlide.y a draw call drew with since it was reset, null while no draw's program has a uGlide: each program's value
+// as its last uniform2f set it, 0 before any, the program in use the context's last useProgram's)
+const UNI = `(() => { if (window.__gfdUni) return; const C = window.__gfdUni = { n: 0, y: null }, G = WebGL2RenderingContext.prototype, L = new WeakMap(), V = new WeakMap(), U = new WeakMap();
+  const gl = G.getUniformLocation; G.getUniformLocation = function (p, name) { const l = gl.apply(this, arguments); if (l && name === 'uGlide') { L.set(l, p); if (!V.has(p)) V.set(p, 0); } return l; };
+  const up = G.useProgram; G.useProgram = function (p) { U.set(this, p); return up.apply(this, arguments); };
+  const u2 = G.uniform2f; G.uniform2f = function (l, x, y) { if (l && L.has(l)) { C.n++; V.set(L.get(l), y); } return u2.apply(this, arguments); };
+  for (const k of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced']) { const d = G[k]; G[k] = function () { const p = U.get(this); if (p && V.has(p)) C.y = Math.max(C.y ?? 0, V.get(p)); return d.apply(this, arguments); }; } })();`;
 await send('Page.addScriptToEvaluateOnNewDocument', { source: UNI });
 const open = async (key, f) => {
   const ns = 'glfade' + Date.now();
@@ -56,9 +65,18 @@ const open = async (key, f) => {
     const raf = window.__rafOrig || requestAnimationFrame.bind(window);
     const R = window.__gfd = { on: false, fr: [], rec: null };
     Object.defineProperty(R, 'uni', { get: () => window.__gfdUni.n, set: (v) => { window.__gfdUni.n = v; } });
-    const hash = () => { const c = document.getElementById('canvasL'), d = new Uint32Array(c.getContext('2d').getImageData(0, 0, c.width, c.height).data.buffer); let h = 2166136261; for (let i = 0; i < d.length; i++) h = Math.imul(h ^ d[i], 16777619); return h >>> 0; };
-    const tick = () => { if (!R.on) return; const s = __cmwSteps(), g = s.glide, fresh = !!g && g !== R.rec && g.b != null && g.u != null, uni = R.uni; R.uni = 0; R.rec = g; if (fresh) R.fr.push({ x: g.b - 1 + g.u, move: g.move, ms: g.patMs, pm: s.patMove, uni, h: hash() }); if (!s.moving) R.on = false; else raf(tick); };
-    R.start = () => { R.on = true; R.fr = []; R.uni = 0; R.rec = __cmwSteps().glide; raf(tick); return 1; };
+    // (the pane's pixels: their hash, and their change from the frame before as glide_frames.js reads it, the mean absolute
+    // change of r, g and b, 0..255; R.px: the frame before's)
+    const read = () => { const c = document.getElementById('canvasL'), px = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, d = new Uint32Array(px.buffer), p = R.px; let h = 2166136261, sum = 0;
+      for (let i = 0; i < d.length; i++) h = Math.imul(h ^ d[i], 16777619);
+      if (p && p.length === px.length) for (let i = 0; i < px.length; i += 4) sum += Math.abs(px[i] - p[i]) + Math.abs(px[i + 1] - p[i + 1]) + Math.abs(px[i + 2] - p[i + 2]);
+      R.px = px; return { h: h >>> 0, d: p ? sum / (0.75 * px.length) : null }; };
+    // (R.all: every frame of the glide, a new record or not: its place (the thread's), the most uGlide.y its draws drew with (y)
+    // and its change)
+    const tick = () => { if (!R.on) return; const s = __cmwSteps(), g = s.glide, fresh = !!g && g !== R.rec && g.b != null && g.u != null, uni = R.uni, y = window.__gfdUni.y, px = read(); R.uni = 0; window.__gfdUni.y = null; R.rec = g;
+      if (fresh) R.fr.push({ x: g.b - 1 + g.u, move: g.move, ms: g.patMs, pm: s.patMove, uni, h: px.h });
+      R.all.push({ x: s.x, fresh, y, d: px.d }); if (!s.moving) R.on = false; else raf(tick); };
+    R.start = () => { R.on = true; R.fr = []; R.all = []; R.px = null; R.uni = 0; window.__gfdUni.y = null; R.rec = __cmwSteps().glide; raf(tick); return 1; };
     // (the uniform calls of the frame at rest drawn after a switch of the fade and the view's scale set to s, after three
     // animation frames: a change of the view, so that the frame is drawn anew)
     R.rest = (fade, s) => new Promise((done) => { R.uni = 0; __cmwSteps({ patFade: fade }); __cmwSet('srcView', Object.assign({}, __cmwSteps().win && { cx: __cmwSteps().win[0], cy: __cmwSteps().win[1] }, { s })); raf(() => raf(() => raf(() => done(R.uni)))); });
@@ -77,7 +95,7 @@ const glide = async (fade) => {
   await quiet();
   await ev('(__gfd.start(), __cmwSteps({ go: __cmwSteps().planes.length - 1 }), 1)');
   const g = await settled({ only: true, panes: false, max: GLIDE_MAX_MS, until: '!window.__gfd.on' });
-  return { ok: g.ok, fr: await ev('__gfd.fr') };
+  return { ok: g.ok, fr: await ev('__gfd.fr'), all: await ev('__gfd.all') };
 };
 // the uniform calls of a frame at rest with the fade on and off, the page quiet first
 const restUni = async (fade, s) => { await quiet(); return ev(`__gfd.rest(${fade}, ${s})`); };
@@ -132,6 +150,26 @@ for (const key of Object.keys(SCENES)) for (const f of [1, 4]) {
   info[`rat x${ARRIVE_F} arrival`] = { last, before: g.fr.filter((q) => q.x < 1).slice(-4, -1) };
   ok(`rat x${ARRIVE_F}: the glide ran to its end and faded its pattern on the way (a move over a quarter cell)`, g.ok && g.fr.some((q) => q.move >= QUARTER), g.fr.map((q) => q.move));
   ok(`rat x${ARRIVE_F}: the glide's last frame before its plane is drawn at full weight (move 0)`, !!last && last.move === 0, last);
+}
+// a frame drawn on a plane the glide passes through without stopping carries the fade of the glide frames beside it: def at
+// x200, the glide 0 -> 2, its pattern faded before plane 1 and after it. Each frame on plane 1 (x 1, the thread there) whose
+// moving neighbours both drew with a motion over a quarter cell draws with one too, and its change and the next frame's (into
+// and out of it) are no pop: per unit of x moved, at most POP times the median of the 6 frames about them, as glide_frames.js
+// judges a pop
+{
+  await open('def', ARRIVE_F);
+  const g = await glide(true), last = await ev('__cmwSteps().planes.length - 1'), mv = g.all.filter((q, k) => k > 0 && q.x !== g.all[k - 1].x);
+  const rate = (k) => (k > 0 && k < mv.length && mv[k].d != null ? mv[k].d / Math.abs(mv[k].x - mv[k - 1].x) : null);
+  const med = (a) => { const s = a.filter((v) => v != null).sort((u, v) => u - v); return s.length ? s[(s.length - 1) >> 1] : null; };
+  const on = mv.map((q, k) => ({ q, k })).filter(({ q, k }) => q.x > 0 && q.x < last && Math.abs(q.x - Math.round(q.x)) < 1e-9 && k > 0 && k + 1 < mv.length);
+  const faded = on.filter(({ k }) => mv[k - 1].y >= QUARTER && mv[k + 1].y >= QUARTER);
+  const rows = faded.map(({ q, k }) => ({ x: q.x, y: q.y, around: [mv[k - 1].y, mv[k + 1].y], into: rate(k), out: rate(k + 1), med: med([k - 3, k - 2, k - 1, k + 2, k + 3, k + 4].map(rate)) }));
+  info[`def x${ARRIVE_F} passed plane`] = { last, rows, near: on.map(({ k }) => mv.slice(Math.max(0, k - 2), k + 3)) };
+  ok(`def x${ARRIVE_F}: the glide ran to its end and passed plane 1 with both its neighbours faded (the row's precondition)`, g.ok && rows.length > 0, on.map(({ k }) => mv.slice(Math.max(0, k - 1), k + 2)));
+  const flat = rows.filter((r) => !(r.y >= QUARTER));
+  ok(`def x${ARRIVE_F}: a frame on a passed plane draws with its neighbours' fade (${flat.length} of ${rows.length} at full weight)`, flat.length === 0, flat);
+  const pops = rows.filter((r) => r.med == null || r.into > POP * r.med || r.out > POP * r.med);
+  ok(`def x${ARRIVE_F}: no pop into or out of a frame on a passed plane (${pops.length} of ${rows.length})`, pops.length === 0, pops);
 }
 await ev('(__cmwSteps({ patFade: true, clock: 0 }), 1)');
 return { pass: fails.length === 0, fails, info };
