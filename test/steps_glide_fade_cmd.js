@@ -98,8 +98,9 @@ const pair = (a, b, pick) => {
 for (const key of Object.keys(SCENES)) for (const f of [1, 4]) {
   const tag = `${key} x${f}`;
   await open(key, f);
-  // (a first glide makes what a glide's first frames wait for at this scale, the sheet key's pole tracks among them: the two
-  // compared glides then start alike)
+  // (the first two glides make what a glide's first frames wait for at this scale, the sheet key's pole tracks and the warm-ups
+  // among them: the compared glides then start alike)
+  await glide(false);
   await glide(false);
   const off = await glide(false), on = await glide(true);
   ok(`${tag}: both glides ran to their end`, off.ok && on.ok, { off: off.ok, on: on.ok });
