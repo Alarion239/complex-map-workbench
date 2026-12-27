@@ -818,14 +818,13 @@
       },
     });
     if (warm) return info;   // (warm, svWarmLand's: the GL frame alone, on a grid of that many cells a side, never copied to the pane)
-    // (the pane's backdrop, then the frame over it; after a slice before a sliced frame's last the pane keeps its picture,
-    // and nothing is drawn on it)
-    if (GLR.sliceHeld(pane.ctx)) return info;
-    pane.begin(artRelief ? 'rgba(255,255,255,0)' : TH.plane); backdrop(pane);
-    GLR.blit(pane.ctx);
+    // (the pane's backdrop, then the frame over it; after a slice before a sliced frame's last (held) the pane keeps its
+    // picture, and nothing is drawn on it: what the frame drew is kept for the tests and the pick as for any frame)
+    const held = GLR.sliceHeld(pane.ctx);
+    if (!held) { pane.begin(artRelief ? 'rgba(255,255,255,0)' : TH.plane); backdrop(pane); GLR.blit(pane.ctx); }
     pane.ctx.setTransform(pane.dpr, 0, 0, pane.dpr, 0, 0);
     if (info && (artMode || artCam)) artLand = { MVP: info.MVP, aspect: info.aspect, floorZ: info.floorZ, eye: info.eye, top: info.top, heightOf: info.heightOf, mask: mask && mask.cut ? mask : null, box, w: pane.w, h: pane.h };
-    if (info && !artMode) draw3DLabels(pane, info, box, rulerMu);
+    if (info && !artMode && !held) draw3DLabels(pane, info, box, rulerMu);
     render3D.sheetsInfo = info ? info.sheets : null;   // (what the last frame drew: tests)
     render3D.layers = info ? info.layers || 1 : null;   // (the relief's layers the last frame drew: tests)
     // (a frame of the CPU stand-in's relief draws the principal branch alone, so the title does not say the sheets until the frame
@@ -842,8 +841,8 @@
     // fibre: on a plane past its source plane, its sheets over a point, which the Pick tool picks on: pickLandSheet)
     render3D.pick = carry && carry.rest == null ? null : info && !figMode ? { cam: view, box, info, mask, w: pane.w, h: pane.h, F: carry ? svLandPickF(carry, src) : focusF(), fibre: carry && carry.s < carry.rest ? svLandFibreF(carry, src, carry.rest) : null } : render3D.pick;
     // (the Pick tool's lit twins on the sheets, 19-land-pick.js)
-    if (info && !artMode && !figMode && pane === paneL) drawLandPicks(pane);
-    glStatusNote(pane);
+    if (info && !artMode && !figMode && pane === paneL && !held) drawLandPicks(pane);
+    if (!held) glStatusNote(pane);
   }
   render3D.linear = undefined; render3D.ticks = undefined; render3D.names = undefined; render3D.carried = undefined; render3D.box = undefined; render3D.mask = undefined; render3D.floor = undefined; render3D.muScales = undefined; render3D.sheetsInfo = undefined; render3D.standIn = undefined; render3D.pick = undefined; render3D.layers = undefined; render3D.hName = undefined;
   // the Landscape's Inside-regions mask m (the frame's, null without) at the point (x, y) of its plane: its alpha 0 to 1,
