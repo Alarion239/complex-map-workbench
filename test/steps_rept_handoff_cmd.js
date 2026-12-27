@@ -19,7 +19,9 @@
 // HANDOFF_K is the bar of the decision on #4140 (comment 8107714055). LIN_K: a linear fall keeps 1/2 of the change at
 // each halving and a frame that does not go to the end's keeps all of it; the bar sits halfway, 0.75. The readings at
 // e9a38a1bd (one run, llvmpipe, Vulkan 1.4.318, 2026-12-27) of the ends that go to their own frame keep 0.20 to 0.62 a
-// halving. SOURCE_MAX: a deterministic frame read 0 at ×3 and ×5 (the same run), so 2L = 0.
+// halving; with the first copy drawn by the REPT op (3 runs, the same readings each, 2026-12-27) every end keeps 0.16 to
+// 0.62, and the change across a boundary is 0.27 to 0.81 of the larger step beside it. SOURCE_MAX: a deterministic
+// frame read 0 at ×3 and ×5 in all those runs, so 2L = 0.
 // Must-fail: at e9a38a1bd the first copy's frames are drawn by the plain ops AFF RAT3 AFF (the front member by sheet
 // key, Inverse.order), up to and with the frame at x = 1/n, and every later frame by one REPT op (the first covering
 // member in root order), so the frames jump at x = 1/n: across 1/3 211,978 pixels (×3; the steps beside it 2,421 and
