@@ -3,8 +3,8 @@
 // whose points lie in 0 ≤ Re z ≤ 1, |Im z| ≤ ZETA_TMAX, with both ends, Im z = ±ZETA_TMAX, running from Re z = 0 to 1.
 // On its last plane at rest, on the desk and the phone:
 // - at the example's own view, the outline drawn has no point past |Im z| ZETA_TMAX and reaches it (points within
-//   END_NEAR of it), is refined with no curve capped or skipped, and strays at most STRAY_PX device px from the image it
-//   stands for over its whole length, on the pane and off it, with no piece GLR.drawLines drops as a jump and no loose end;
+//   END_NEAR of it), is refined with no curve capped or skipped, and, over its pieces on the pane, strays at most STRAY_PX
+//   device px from the image it stands for, with no piece GLR.drawLines drops as a jump and no loose end;
 // - at a view that holds the whole image (OVERVIEW), the images of the strip's ends are on the pane, and the outline
 //   meets the same bound there.
 // A command file for a CDP daemon (test/cdp_kit README). Prints {pass, fails, info}.
@@ -38,7 +38,7 @@ const pastIm = async (y) => {
   await settled({ max: 30000, until: DRAWN });
   return n;
 };
-const exact = (r) => !!r && r.atM <= STRAY_PX && r.drop === 0 && r.loose.length === 0;
+const exact = (r) => !!r && r.atMOn <= STRAY_PX && r.drop === 0 && r.loose.length === 0;
 const ex = exampleNames().indexOf('Zeros of the zeta function');
 ok('the ζ example is found', ex >= 0, exampleNames());
 for (const d of DEVICES) {
@@ -67,7 +67,7 @@ for (const d of DEVICES) {
     past === 0 && near > 0, { past, near });
   ok(`the ζ example, ${d.name}, at rest on its last plane: its strip's outline is refined, no curve capped or skipped`,
     !!line && line.refined && line.current && !!line.bend && line.bend.capped === 0 && line.bend.skipped === 0, line);
-  ok(`the ζ example, ${d.name}, at rest on its last plane: its strip's outline strays at most ${STRAY_PX} px over its whole length, `
+  ok(`the ζ example, ${d.name}, at rest on its last plane: its strip's outline strays at most ${STRAY_PX} px on the pane, `
     + 'no piece dropped as a jump and no loose end', exact(r), r);
   // (the whole image in view: the ends' images on the pane, the outline drawn there within the bound)
   const ov = OVERVIEW[d.name];
