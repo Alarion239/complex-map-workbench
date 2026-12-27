@@ -23,6 +23,7 @@
 //   bound reads the same);
 // - timing, reported (ci/browser_suites.js TIMING, not gated): the queue drains within HOLD_MS of the watch's end, so a
 //   slow drain is seen though DRAIN_MS absorbs it; judged where the guard reads the section quiet, else noCheck;
+//   HOLD_MS is a reporting line, not a bar: a gating row would take a frame-like bar from at least 6 gate runs (#4195)
 // - Play pressed then (not in HELD): the thread moves and the play ends within PLAY_MS, and no inverse program is
 //   linked after the press (GLR.profile(), ?glprof): every program the gauge counted is one the press drew;
 // - Inside regions: the id the warm-up's mask job asked for (__cmwMaskAsked, its last) is the id the gauge counts for
