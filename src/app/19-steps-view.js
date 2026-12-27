@@ -3354,9 +3354,9 @@
     try {
       if (!GLR.ok) return;
       if (GLR.prestartModes) GLR.prestartModes(homAll() ? [3] : [1]);
-      // (the programs keyed by the map that a first glide would link synchronously; the colour plot and the pull-backs,
-      // drawn in mode 0 only, GLR plans in mode 0 alone)
-      if (GLR.prestartNames) GLR.prestartNames(['region0', 'regionC', 'regionP', 'line0', 'lineC', 'tfRegion', 'tfLine', 'color', 'pre'], [0, 1]);
+      // (the programs keyed by the map that a first glide would link synchronously, and where links are slow the graph
+      // paper: svPrestartMaps)
+      svPrestartMaps();
       if (GLR.prestart) GLR.prestart(['regionP', 'keepA', 'regionPKid']);
       // (the Landscape shown: its glide's carry, the moved grid (landCarryTF), its normals and surface, the copies' cull passes,
       // the sheets' places under All sheets and the floor's outlines (lineFC), where links are not parallel one an idle moment;
