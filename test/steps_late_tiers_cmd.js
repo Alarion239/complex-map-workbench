@@ -16,7 +16,7 @@
 //   press to the first motion is info.
 // z^2 on plane w1 (past the colour plane, drawn by the inverse pass with programs of its own per scope), the page opened
 // there (sv.at) and the scope switched in the first frame at rest after its first ready, inside the window (control: the
-// scope not shown's jobs still queued), both ways, and once more with the inverse programs held linking across the switch
+// scope not shown's jobs still queued, the late tiers held from the hooks' start until the switch), both ways, and once more with the inverse programs held linking across the switch
 // (GLR.holdInverse, let go HOLD_MS after the first stand-in frame), so a stand-in is judged where links are synchronous: no frame after the switch is blank;
 // the note is on a frame only if it is a stand-in, and on every stand-in frame once it has stood in NOTE_MS (the app's
 // "Compiling…" note comes at 300 ms); the first frame, if no stand-in, is drawn by the inverse pass (without
@@ -151,6 +151,10 @@ for (const [from, to, forced] of [['all', 'in', false], ['in', 'all', false], ['
   // one idle window into the watch, and a whole idle window of frames after that is the margin; held, the watch runs as
   // long from the release)
   const WATCH_MS = 2 * (await ev('__cmwSteps().idleMs'));
+  // (the late tiers held from the hooks' start until the switch (__cmwSteps({ lateHold })), so the scope not shown's jobs
+  // are still queued at the first ready, which waits for the layer jobs: unheld, they leave the queue once they are all it
+  // holds, svScopeHeld, before that ready comes. heldAt: ms since the first ready at the hold, null before it)
+  const heldAt = await ev(`(q => q.firstReady > 0 ? Math.round(performance.now() - q.firstReady) : null)(__cmwSteps({ lateHold: true }))`);
   await ev(`__cmwSet('paths', false), __cmwSteps({ bare: false }), 1`);
   // (the switch made in the first animation frame at rest on w1 after the page's first ready, the page opened there, sv.at: so the
   // window is not spent on a glide; scopeJobs: the scope not shown's jobs still queued at the switch, its programs not linked)
@@ -158,6 +162,7 @@ for (const [from, to, forced] of [['all', 'in', false], ['in', 'all', false], ['
     const go = () => { const q = __cmwSteps();
       if (!(q.firstReady > 0 && q.ready.ready && q.scope === '${from}' && __cmwSvX() === 1 && !q.moving)) { requestAnimationFrame(go); return; }
       W.t = performance.now(); W.wait = Math.round(W.t - q.firstReady); W.scopeJobs = q.invJobs.filter((j) => j.scope).length;
+      __cmwSteps({ lateHold: false });
     const release = () => { if (!W.released) { W.released = performance.now(); GLR.holdInverse(false); } };
     ${forced ? `GLR.holdInverse(true); setTimeout(release, 10000);` : ''}
     __cmwSteps({ scope: '${to}' });
@@ -182,7 +187,7 @@ for (const [from, to, forced] of [['all', 'in', false], ['in', 'all', false], ['
     requestAnimationFrame(tick); };
     requestAnimationFrame(go); return 1; })()`);
   const r0 = await settled({ max: READY_MS, only: true, until: 'window.__ltw.t > 0' });
-  const sw = await ev('({ wait: window.__ltw.wait, scopeJobs: window.__ltw.scopeJobs })');
+  const sw = await ev(`({ heldAt: ${heldAt}, wait: window.__ltw.wait, scopeJobs: window.__ltw.scopeJobs })`);
   const s = await settled({ max: READY_MS, only: true, until: `__cmwSteps().scope === '${to}' && performance.now() - (${forced} ? window.__ltw.released || performance.now() : window.__ltw.t) > ${WATCH_MS} && !!__cmwSteps().rest && GLR.pendingLinks === 0 && !GLR.frameStatus().compiling` });
   const rec = await ev('__cmwSteps().rest'), W = await ev('window.__ltw'), F = W.frames;
   const s0 = F.findIndex((f) => f.stand), sinceStand = (f) => (s0 < 0 ? 0 : f.dt - F[s0].dt);
