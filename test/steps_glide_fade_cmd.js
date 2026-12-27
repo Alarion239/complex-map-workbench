@@ -22,10 +22,9 @@
 //   frame, a frame after a switch of surface) takes none (red first without svPatAt's reset: def and rat at x1 and x4,
 //   whose faded frames' motion was still there after them);
 // - def at x200 (its pattern faded before plane 1 and after it, the glide 0 -> 2 passing it): the frame drawn on plane 1 draws
-//   with its neighbours' fade (a uGlide.y over a quarter cell, the most its draws drew with), and the changes into and out of it
-//   are no pop (glide_frames.js's measure: per unit of x, at most POP times the median of the 6 frames about them). Red first
-//   on bdfff6696, whose frame on plane 1 found no paths of the glide frame before it (the frame's hold test had dropped them):
-//   uGlide.y 0 between frames at 0.5, its changes 413 and 415 a unit of x where the median about them is 0.13.
+//   with its neighbours' fade (a uGlide.y over a quarter cell, the most its draws drew with), and glide_frames.js's analyse()
+//   finds no pop into or out of it. Red first on bdfff6696, whose frame on plane 1 found no paths of the glide frame before it
+//   (the frame's hold test had dropped them): uGlide.y 0 between frames at 0.5, and a pop of 12.94x, change 22.5, at x 1.
 // svPatAt's time per moving frame is reported in info as a TIMING line, not gated.
 // Control: at x1 a second fade-off glide draws the same pixels at every place both drew (the frames repeat, so a difference above is
 // the fade's). Red first: with glideFade's start lowered from a quarter cell to 0.05 (a fade that comes too early) every scene's row
@@ -35,7 +34,8 @@ const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const { BASE, sceneState } = process.mainModule.require(path.join(DIR, '..', 'regress', 'perf', 'scenes.js'));
-const LOAD_MAX_MS = 60000, GLIDE_MAX_MS = 480000, CLOCK = 1000 / 60, QUARTER = 0.25, MIN = 30, SLOW_MIN = 10, ARRIVE_F = 200, POP = 2;
+const { analyse } = process.mainModule.require(path.join(DIR, '..', '..', 'tools', 'glide_frames.js'));
+const LOAD_MAX_MS = 60000, GLIDE_MAX_MS = 480000, CLOCK = 1000 / 60, QUARTER = 0.25, MIN = 30, SLOW_MIN = 10, ARRIVE_F = 200;
 const SCENES = {
   def: sceneState('default'),
   rat: Object.assign({}, BASE, { shapes: [{ id: 's1', kind: 'disc', c: [0.3, 0.2], r: 0.8 }], steps: [{ type: 'custom', params: { expr: '\\frac{z^2-1}{z^2+1}', cut: 180 }, on: true }], srcView: { cx: 0, cy: 0, s: 110 } }),
@@ -153,23 +153,21 @@ for (const key of Object.keys(SCENES)) for (const f of [1, 4]) {
 }
 // a frame drawn on a plane the glide passes through without stopping carries the fade of the glide frames beside it: def at
 // x200, the glide 0 -> 2, its pattern faded before plane 1 and after it. Each frame on plane 1 (x 1, the thread there) whose
-// moving neighbours both drew with a motion over a quarter cell draws with one too, and its change and the next frame's (into
-// and out of it) are no pop: per unit of x moved, at most POP times the median of the 6 frames about them, as glide_frames.js
-// judges a pop
+// moving neighbours both drew with a motion over a quarter cell draws with one too, and glide_frames.js's analyse(), over
+// every frame of the glide, finds no pop at it or at the frame after it (the changes into and out of it)
 {
   await open('def', ARRIVE_F);
-  const g = await glide(true), last = await ev('__cmwSteps().planes.length - 1'), mv = g.all.filter((q, k) => k > 0 && q.x !== g.all[k - 1].x);
-  const rate = (k) => (k > 0 && k < mv.length && mv[k].d != null ? mv[k].d / Math.abs(mv[k].x - mv[k - 1].x) : null);
-  const med = (a) => { const s = a.filter((v) => v != null).sort((u, v) => u - v); return s.length ? s[(s.length - 1) >> 1] : null; };
-  const on = mv.map((q, k) => ({ q, k })).filter(({ q, k }) => q.x > 0 && q.x < last && Math.abs(q.x - Math.round(q.x)) < 1e-9 && k > 0 && k + 1 < mv.length);
-  const faded = on.filter(({ k }) => mv[k - 1].y >= QUARTER && mv[k + 1].y >= QUARTER);
-  const rows = faded.map(({ q, k }) => ({ x: q.x, y: q.y, around: [mv[k - 1].y, mv[k + 1].y], into: rate(k), out: rate(k + 1), med: med([k - 3, k - 2, k - 1, k + 2, k + 3, k + 4].map(rate)) }));
-  info[`def x${ARRIVE_F} passed plane`] = { last, rows, near: on.map(({ k }) => mv.slice(Math.max(0, k - 2), k + 3)) };
-  ok(`def x${ARRIVE_F}: the glide ran to its end and passed plane 1 with both its neighbours faded (the row's precondition)`, g.ok && rows.length > 0, on.map(({ k }) => mv.slice(Math.max(0, k - 1), k + 2)));
+  const g = await glide(true), last = await ev('__cmwSteps().planes.length - 1'), all = g.all;
+  // (the moving frames before and after frame i)
+  const nb = (i, s) => { for (let j = i + s; j >= 0 && j < all.length; j += s) if (all[j].x !== all[i].x) return all[j]; return null; };
+  const on = all.map((q, i) => ({ q, i, a: nb(i, -1), b: nb(i, 1) })).filter(({ q, i, a, b }) => q.x > 0 && q.x < last && Math.abs(q.x - Math.round(q.x)) < 1e-9 && a && b && (i === 0 || all[i - 1].x !== q.x));
+  const rows = on.filter(({ a, b }) => a.y >= QUARTER && b.y >= QUARTER).map(({ q, i, a, b }) => ({ i, x: q.x, y: q.y, d: q.d, around: [a.y, b.y] }));
+  const pops = analyse(all.map((q) => ({ x: q.x, d: q.d }))).pops.filter((p) => rows.some((r) => p.i === r.i || p.i === r.i + 1));
+  info[`def x${ARRIVE_F} passed plane`] = { last, rows, pops, near: rows.map(({ i }) => all.slice(Math.max(0, i - 2), i + 3)) };
+  ok(`def x${ARRIVE_F}: the glide ran to its end and passed plane 1 with both its neighbours faded (the row's precondition)`, g.ok && rows.length > 0, on.map(({ q, a, b }) => [a, q, b]));
   const flat = rows.filter((r) => !(r.y >= QUARTER));
   ok(`def x${ARRIVE_F}: a frame on a passed plane draws with its neighbours' fade (${flat.length} of ${rows.length} at full weight)`, flat.length === 0, flat);
-  const pops = rows.filter((r) => r.med == null || r.into > POP * r.med || r.out > POP * r.med);
-  ok(`def x${ARRIVE_F}: no pop into or out of a frame on a passed plane (${pops.length} of ${rows.length})`, pops.length === 0, pops);
+  ok(`def x${ARRIVE_F}: glide_frames.js finds no pop into or out of a frame on a passed plane (${pops.length})`, pops.length === 0, pops);
 }
 await ev('(__cmwSteps({ patFade: true, clock: 0 }), 1)');
 return { pass: fails.length === 0, fails, info };

@@ -21,9 +21,10 @@
   //   it gradually and the last of them is at full weight (the motion's end can fall inside the next step);
   // - svPatMove is the median of the points' changes, 0 where it is a quarter cell or less (the weight is 1 there).
   // So a frame drawn live, one drawn ahead and an export's frame (its places the video's own, svPatRunXs) at the same place
-  // and pace weigh the pattern alike. Held, parked and rest frames, a scrub's, a frame the inverse pass does not draw, the
-  // Phase and Cauchy styles, a frame whose plan has a Newton op (NEWT) and a frame whose points give no change read 0:
-  // the exact picture.
+  // and pace weigh the pattern alike; a frame on a plane the motion passes through draws with the motion of the glide frame
+  // before it (svPatMoveAt). Held, parked and rest frames, a scrub's, a frame the inverse pass does not draw, the Phase and
+  // Cauchy styles, a frame whose plan has a Newton op (NEWT) and a frame whose points give no change read 0: the exact
+  // picture.
   // SV_PAT_FADE: the fade's switch; false draws every frame exact, as at rest
   const SV_PAT_FADE = true;
   const SV_PAT_PTS = [[0.5, 0.5], [0.25, 0.25], [0.75, 0.25], [0.25, 0.75], [0.75, 0.75]];
@@ -33,7 +34,9 @@
   // svPatMs: the ms its estimate took, the glide record's patMs; svPatRunXs: an export's places (svPatRun), while it draws a
   // frame off-screen, svGlideArt)
   // (svPatOff: a test's, __cmwSteps({ patFade: false }): every frame reads 0, as at rest)
-  let svPatMove = 0, svPatMs = 0, svPatRunXs = null, svPatOff = false;
+  // (svPatKept: the last glide frame's motion, { b: its plane b, sig: the chain's key, x: its place, m: its motion }, which a
+  // frame on a plane the motion passes reads, svPatMoveAt)
+  let svPatMove = 0, svPatMs = 0, svPatRunXs = null, svPatOff = false, svPatKept = null;
   // the ease of a glide A at v, the share of its time gone: ease3 of its pace warp (HomRange.paceWarp) of v, and after
   // a Split (A.e0, the ease's value when it remapped the glide) going on from there, so the place has no jump
   function svEase(A, v) {
@@ -74,8 +77,7 @@
     if (st === 'grid') return Math.max(Math.abs(dc.re), Math.abs(dc.im)) / dcGridStep();
     return null;
   }
-  // svPatMove for the frame drawn now on pane at bt (svBetween's), drawn at the hold's place hold (or null). A frame on a
-  // plane the motion passes reads the points of the glide frame drawn before it
+  // svPatMove for the frame drawn now on pane at bt (svBetween's), drawn at the hold's place hold (or null)
   function svPatAt(pane, bt, hold) {
     const t0 = performance.now();
     svPatMove = 0;
@@ -84,18 +86,37 @@
     svPatMs = performance.now() - t0;
     if (svPatMove) queueMicrotask(() => { svPatMove = 0; });
   }
-  // the motion svPatAt sets: 0 for no fade
+  // the motion svPatAt sets: 0 for no fade. A frame on a plane the motion passes through (not the plane it stops at, A.to)
+  // reads the motion of the glide frame drawn before it, svPatKept, one of the same chain on a step into that plane or out
+  // of it, at a place between the frame's first place (xs[0]) and its own: so it weighs the pattern as the glide frames
+  // either side of it do (its own steps, across the plane, read less where the glide turns there). With no such frame (one
+  // drawn ahead out of order, the probe's timed frame), and on the plane the motion stops at, it reads 0, as the frames
+  // before a rest frame come to 0 (the cap)
   function svPatMoveAt(pane, bt, hold) {
     const xs = svPatPlaces(hold), n = xs.length - 1;
     if (!SV_PAT_FADE || svPatOff || !xs.some((p, k) => k < n && p !== xs[k + 1]) || svPatCells(C(1, 0), C(0, 0)) === null) return 0;
+    const rest = bt.u <= SV_REST_U || bt.b === bt.a, sig = chainSig[nSteps()], x = SV.g.x, A = svMotion(), k0 = svPatKept;
+    const passed = rest && !(A && Math.abs(x - A.to) <= SV_REST_U) && !!k0 && k0.sig === sig && (k0.b === bt.a || k0.b === bt.b)
+      && (k0.x - xs[0]) * (x - k0.x) > 0;
+    const out = !rest ? svPatPoints(pane, bt, xs) : passed ? [k0.m] : [];
+    // (the steps with no change nearest the frame's, either way)
+    const still = xs.slice(0, n).map((p, k) => (p === xs[k + 1] ? Math.abs(k - SV_PAT_WIN) : Infinity));
+    // (under a quarter cell the weight is 1 whatever the motion: 0 then, so a slow frame sets no uniform of its own)
+    const cap = 0.25 + Math.max(0, Math.min(...still) - 2) * SV_PAT_SLOPE;
+    const m0 = out.length ? Math.min(out.sort((p, q) => p - q)[(out.length - 1) >> 1], cap) : 0, m = m0 > 0.25 ? m0 : 0;
+    if (!rest) svPatKept = { b: bt.b, sig, x, m };
+    return m;
+  }
+  // the changes of a glide frame's points (SV_PAT_PTS) over the steps of the places xs, each the most over the steps of its
+  // step's change, less |j| SV_PAT_SLOPE; none for a frame the estimate cannot read
+  function svPatPoints(pane, bt, xs) {
+    const n = xs.length - 1;
+    if (isDeriv(bt.b)) return [];
     // (the inverse paths the frame draws by, svHomPaths: kept for the frame, which its hold test read before it, so reading
-    // them here changes nothing the frame draws; on a plane the motion passes, which draws none, those the glide frame
-    // before it kept, so that no paths are made for the estimate alone; the first shape's, the whole plane's Everywhere)
-    const rest = bt.u <= SV_REST_U || bt.b === bt.a;
-    if (!rest && isDeriv(bt.b)) return 0;
-    const hp = rest ? svHomMemo && svHomMemo.h : svHomPaths(bt.b, bt.u, svSpanPaths(bt)).h, kp = hp && hp.paths[0];
+    // them here changes nothing the frame draws; the first shape's, the whole plane's Everywhere)
+    const hp = svHomPaths(bt.b, bt.u, svSpanPaths(bt)).h, kp = hp && hp.paths[0];
     // (a plan with a NEWT op: its roots are seeded by the GPU's roots pass, which the CPU twin does not have)
-    if (!kp || !kp.plan || !kp.prep || kp.plan.ops.some((o) => o.kind === 'NEWT')) return 0;
+    if (!kp || !kp.plan || !kp.prep || kp.plan.ops.some((o) => o.kind === 'NEWT')) return [];
     // (each place's map once: the steps share their ends, and places past the motion's ends repeat)
     const byX = new Map(), Fs = xs.map((p) => byX.get(p) || byX.set(p, svBetween(p).F).get(p));
     const G = stageF(svT()), v = pane.view, pw = pane.w / v.s, ph = pane.h / v.s, out = [];
@@ -118,10 +139,5 @@
       }
       out.push(most);
     }
-    // (the steps with no change nearest the frame's, either way)
-    const still = xs.slice(0, n).map((p, k) => (p === xs[k + 1] ? Math.abs(k - SV_PAT_WIN) : Infinity));
-    // (under a quarter cell the weight is 1 whatever the motion: 0 then, so a slow frame sets no uniform of its own)
-    const cap = 0.25 + Math.max(0, Math.min(...still) - 2) * SV_PAT_SLOPE;
-    const m = out.length ? Math.min(out.sort((p, q) => p - q)[(out.length - 1) >> 1], cap) : 0;
-    return m > 0.25 ? m : 0;
+    return out;
   }
