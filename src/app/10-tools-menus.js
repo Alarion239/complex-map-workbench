@@ -46,7 +46,7 @@
     ['cgrid', $t('Line grid'), '', $t('Drag a rectangle to fill with grid lines.')],
     ['pgrid', $t('Polar grid'), '', $t('Drag from the centre to set the radius.')],
     // (the steps view's floor picker, 19-floor-pick.js: shown where a later plane holds the target)
-    ['pick', $t('Preimages'), 'X', $t('Press a point to light its twins, the points with the same image; drag out to draw a disc on the target plane; drag a lit patch to move it. Two fingers or the right button pan. With the plane focused, Enter lights the twins of the selected point, Enter again adds the disc.')],
+    ['pick', $tx('tool', 'Preimages'), 'X', $t('Press a point to light its twins, the points with the same image; drag out to draw a disc on the target plane; drag a lit patch to move it. Two fingers or the right button pan. With the plane focused, Enter lights the twins of the selected point, Enter again adds the disc.')],
   ].concat(Construct.toolRows());   // (the Construct group, construct.js)
   Object.assign(ICON, Construct.ICON);
   function buildTools() {
@@ -72,7 +72,7 @@
         hyper: $tx('phone tile', 'Hyperbolic'),   // (the seventh Construct tool)
         pick: $tx('phone tile', 'Preimages') };
       for (const b of [...host.querySelectorAll('.tool[data-tool]'), ...(cmGrid ? cmGrid.querySelectorAll('.tool[data-tool]') : [])]) { const v = PHL[b.dataset.tool]; if (v) { b.dataset.phl = v; const sp = b.querySelector(':scope > span'); if (sp) sp.dataset.phl = v; } }
-    }
+    } else for (const b of host.querySelectorAll('button.tool[data-tool="pick"]')) /** @type {HTMLElement} */ (b).dataset.phl = 'Pre\u00adimages';   // (English: a break point in the one name wider than the bar's tile)
     // Snap: the last button of the collapsed rail, so it stays reachable with the drawer collapsed
     if (rail) rail.append(h('button', { class: 'icon-btn rail-snap', id: 'railSnap', 'aria-pressed': String(!!(S && S.snap)), 'data-tip': $t('Snap to the grid and to figures (both panes). Hold Alt to place freely.'), 'aria-label': $t('Snap to grid and figures'), html: ICONS.snap, onclick: () => { setOpt('snap', !S.snap); syncSnapUnit(); save(); sndToggleCue(S.snap); } }));
     updateToolHint();

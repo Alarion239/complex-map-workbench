@@ -178,6 +178,25 @@ for (const lang of ['ru', 'it']) {
   info['bar ' + lang] = bar;
   ok(`phone 320 × 568, ${lang}: the bar's Preimages tile reads its short form on one line, clear of its icon`, !!bar && bar.text === SHORT[lang] && bar.lines === 1 && !bar.meet, bar);
 }
+// ---- the tool's name fits its tile: on the desktop grid in en, ru and it (a break point where it is wider than the tile), and on a phone's bar in en
+for (const lang of ['en', 'ru', 'it']) {
+  await grab();
+  await openApp(1440, 900, false, lang);
+  await atPlane(0);
+  const tile = await ev(`(() => { const sp = document.querySelector('#tools .tool[data-tool="pick"] > span'); return sp ? { text: sp.textContent, sw: sp.scrollWidth, cw: sp.clientWidth } : null; })()`);
+  info['tile ' + lang] = tile;
+  ok(`desktop, ${lang}: the Preimages tile's name is not clipped`, !!tile && tile.sw <= tile.cw, tile);
+}
+await grab();
+await openApp(360, 640, true, 'en');
+await atPlane(0);
+await sheet();
+const enTile = await tileOf();
+if (enTile) await tap(enTile);
+await settled({ panes: false, until: `__cmwPick().tool === 'pick'` });
+const enBar = await ev(`(() => { const s = document.querySelector('#toolMore > summary'), l = s.querySelector('.tm-open'), i = s.querySelector(':scope > .ic-slot'); const a = l.getBoundingClientRect(), b = i.getBoundingClientRect(), lh = parseFloat(getComputedStyle(l).lineHeight) || 16; return { text: l.textContent, lines: Math.round(a.height / lh), meet: a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top }; })()`);
+info['bar en'] = enBar;
+ok('phone 360 × 640, en: the bar\'s Preimages tile breaks at its hyphen, clear of its icon', !!enBar && enBar.text === 'Pre\u00adimages' && enBar.lines <= 2 && !enBar.meet, enBar);
 await grab();
 ok('no page errors', errs.length === 0, errs.slice(0, 5));
 return { pass: fails.length === 0, fails, info };
