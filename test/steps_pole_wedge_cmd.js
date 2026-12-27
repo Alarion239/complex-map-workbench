@@ -16,21 +16,31 @@
 // Rows, Inside regions, at rest on w₁ (x 1, H = f) and held at x of XS with the fix-up landed:
 // - paper: of the pixels the strip's image covers, at most PAPER_MAX show the paper (within 8 levels of it);
 // - colour: of the pixels compared, at most COLOUR_MAX are more than COLOUR_TOL levels off the reference in a channel;
+// - flicker, held at each pair of FLICKER_PAIRS (0.01 apart): of the pixels whose two references are known, by no colour
+//   line of either frame, at most FLICKER_MAX change from one frame to the next by more than FLICKER_TOL beyond the
+//   reference's own change in a channel (a pixel whose frames are both the reference's colour within 16 levels counts
+//   at most 32);
 // - Everywhere, held at x of XS: no pixel shows the paper (the whole plane covers the pane).
 // Controls:
 // - the truth check: at x 0.999 the reference with the grid twice as dense and the polar grid twice as fine changes the
 //   covered set (the pixels with a point in the strip) on at most TRUTH_MAX of the pixels;
 // - the colour row sees a wrong picture: the frame held at x 0.75, graded against the reference at x 0.97, is more than
-//   COLOUR_TOL off on more than CONTROL_MIN of the pixels compared.
+//   COLOUR_TOL off on more than CONTROL_MIN of the pixels compared;
+// - the flicker row passes a frame drawn from the right points: over the pixels each pair's frames draw (neither shows
+//   the paper), at most FLICKER_MAX flicker.
 // Each frame's path (__cmwSteps().glide: 'inverse' or 'mesh'), its reason and the reference's counts are in info.
-// Must-fail at 46722caa5 (llvmpipe, Vulkan 1.4.318, dpr 1, 3 runs): Inside regions takes the inverse pass at every x
-// (its NEWT op, seeded about the regions' anchors, reaches no point within about 1 of the pole -1/u), and its frames
-// leave 40.7 to 40.9 % of the covered pixels as paper, the right part of the pane: x 0.75 40.75 %, 0.97 40.88 %, 0.999
-// 40.88 %; where they draw, they are the reference's colour. Plane w₁ at rest (the carried mesh) leaves 1.6 % as paper
-// in two straight-edged wedges at the pane's bottom edge. With the glide forced onto the carried mesh
-// (__cmwForceForward(['__svGlide']), the path #3671's seed check gave it), the frames leave paper in straight-edged
-// wedges at the pane's edges, 0 to 13.7 % from x 0.81 (2.75 % at 0.97, 13.72 % at 0.999), and colour more than 16
-// levels off on up to 8.8 % (14.4 % without the fix-up): every such pixel's points lie 0.03 to 0.3 from the pole.
+// Must-fail at 46722caa5 (llvmpipe, Vulkan 1.4.318, dpr 1; the same in 3 runs): Inside regions takes the inverse pass
+// at every x (its NEWT op, seeded about the regions' anchors, reaches no point within about 1 of the pole -1/u), and
+// its frames leave the right part of the pane as paper: of the covered pixels 40.75 % at x 0.75, 40.88 % at 0.97 and
+// 40.91 % at 0.999; there the frame stands still while the picture moves, so the flicker reads 3.33 % (0.96 to 0.97) and
+// 4.57 % (0.989 to 0.999) (0.08 % from 0.74 to 0.75, not a must-fail). Plane w₁ at rest (the carried mesh) leaves
+// 1.65 % as paper in two straight-edged wedges at the pane's bottom edge. Where the frames draw they are the reference's
+// colour (0 pixels past 43 at every frame), and the drawn pixels' flicker is 0: the colour rows and the Everywhere rows
+// pass today. The controls read: the truth check 0 pixels, the wrong frame 8,258 of 9,716 pixels off.
+// With the glide forced onto the carried mesh (__cmwForceForward(['__svGlide']), the path #3671's seed check gave it;
+// a scratch probe, not this suite) the frames leave paper in straight-edged wedges at the pane's edges, 0 to 13.7 % from
+// x 0.81 (2.75 % at 0.97, 13.72 % at 0.999), and colour more than 16 levels off on up to 8.8 % (14.4 % without the
+// fix-up): every such pixel's points lie 0.03 to 0.3 from the pole.
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the steps view (ci/suite_views.js). Prints
 // {pass, fails, info}.
 const fails = [], info = {};
@@ -44,12 +54,21 @@ const XS = [0.75, 0.97, 0.999];        // the glide's places held (rvF's frames 
 const STEP = 4;                        // CSS px between the reference's pixels
 const BLOCK = 6;                       // device px: the blocks the seeds are kept in
 const DZ = 0.02, X_MAX = 40;           // the forward grid of the strip: its spacing and half-length (a point past it lies over |w| < 0.07)
-const POLE_R0 = 1e-4, POLE_R1 = 0.6;   // the polar grid's radii about the pole (260 rings, log-spaced), 96 rays
+// the polar grid about the pole: radii POLE_R0 to POLE_R1 on POLE_RINGS rings, log-spaced, and POLE_RAYS rays. H_u's image
+// of a ring of radius r lies about |w| = |res| / r, so a ring step is 0.8 % of |w| and a ray step 1.2 % of it: about 5 and
+// 7 device px at the pane's corners (|w| about 10), inside the 5 x 5 blocks a seed is tried in
+const POLE_R0 = 1e-4, POLE_R1 = 0.6, POLE_RINGS = 1100, POLE_RAYS = 512;
 const PAPER_TOL = 8;                   // levels: a pixel this close to the paper in every channel shows the paper
 // PAPER_MAX, COLOUR_MAX: the epic's (#3986) bars, 0.2 % of the covered pixels; COLOUR_TOL its colour tolerance at dpr 1
 // (58 at dpr 2): a pixel of a frame drawn from the right points is off by its interpolation alone, under 16 levels on
 // the inverse pass's frames (0.18 % over 16 at worst at x 0.7 to 0.999)
 const PAPER_MAX = 0.002, COLOUR_MAX = 0.002;
+// FLICKER_TOL: levels a pixel's change over 0.01 of x may differ from the reference's (rvF's flip threshold, 40);
+// FLICKER_MAX: the share of the pixels that may: the frame's own change against the picture's, as a flat share of the pane
+// counts the picture's own motion (this map's reference changes on 1.4 to 7.6 % of the pixels per 0.01 of x from 0.70)
+const FLICKER_TOL = 40, FLICKER_MAX = 0.005;
+// the pairs of places 0.01 apart whose flicker is read (the second of each is one of XS)
+const FLICKER_PAIRS = [[0.74, 0.75], [0.96, 0.97], [0.989, 0.999]];
 const TRUTH_MAX = 0.001;               // the share of pixels whose cover changes with the reference twice as dense
 const CONTROL_MIN = 0.1;               // the share of the pixels the wrong frame's grading sees off
 const DRAWN = `(() => { const g = __cmwPaneStatus('L'); return !!g && !g.pending && !g.compiling; })()`;
@@ -82,7 +101,7 @@ window.__pwRef = (Q, F, g, o) => {
   };
   const dz = ${DZ} / d, Y = L ? Math.PI / 2 : 12, X = L ? ${X_MAX} : 18;
   for (let re = -X; re <= X; re += dz) for (let im = -Y + dz / 2; im < Y; im += dz) put(C(re, im));
-  const NR = 260 * d, NA = 96 * d;
+  const NR = ${POLE_RINGS} * d, NA = ${POLE_RAYS} * d;
   for (let i = 0; i < NR; i++) { const r = ${POLE_R0} * Math.pow(${POLE_R1 / POLE_R0}, i / (NR - 1)); for (let j = 0; j < NA; j++) { const a = (j + 0.5) * 2 * Math.PI / NA; put(C(pole.re + r * Math.cos(a), pole.im + r * Math.sin(a))); } }
   // (Newton's method on H from s toward w, its step bounded; the point when |H(z) - w| <= 1e-9 (1 + |w|))
   const solve = (z, w) => {
@@ -106,7 +125,7 @@ window.__pwRef = (Q, F, g, o) => {
   const inQ = (z) => { const fz = f(z); if (!fz || !isFinite(fz.re) || !isFinite(fz.im)) return null; const [x, y] = w2p(fz); return x >= 2 && y >= 2 && x < W - 3 && y < Ht - 3 ? [x, y] : null; };
   const colAt = (x, y) => { const qx = Math.floor(x), qy = Math.floor(y), ax = x - qx, ay = y - qy, at = (xx, yy, ch) => Q[4 * (yy * W + xx) + ch]; return [0, 1, 2].map((ch) => (1 - ay) * ((1 - ax) * at(qx, qy, ch) + ax * at(qx + 1, qy, ch)) + ay * ((1 - ax) * at(qx, qy + 1, ch) + ax * at(qx + 1, qy + 1, ch))); };
   const P = o.paper, isPaper = (i) => !!P && [0, 1, 2].every((ch) => Math.abs(F[i + ch] - P[ch]) <= ${PAPER_TOL});
-  const res = { n: 0, edge: 0, covered: 0, paper: 0, cmp: 0, over: 0, unknown: 0 }, cov = [];
+  const res = { n: 0, edge: 0, covered: 0, paper: 0, cmp: 0, over: 0, unknown: 0 }, cov = [], ws = [], kp = [], kc = [];
   for (let py = step >> 1; py < Ht; py += step) for (let px = step >> 1; px < W; px += step) {
     const w = s2w(px + 0.5, py + 0.5), bx = Math.floor(px / B), by = Math.floor(py / B), pts = [];
     for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) {
@@ -122,13 +141,13 @@ window.__pwRef = (Q, F, g, o) => {
       }
       inside.push({ z, D: key(z), lam: null });
     }
-    cov.push(edge ? 2 : inside.length ? 1 : 0);
+    cov.push(edge ? 2 : inside.length ? 1 : 0); if (o.tag) ws.push([+w.re.toFixed(3), +w.im.toFixed(3), inside.map((q) => [+q.z.re.toFixed(4), +q.z.im.toFixed(4)])]);
+    const i = 4 * (py * W + px);
+    if (o.keep) { kp.push(i); kc.push(edge ? -1 : P ? P[0] : -1, P ? P[1] : -1, P ? P[2] : -1); }
     if (edge) { res.edge++; continue; }
     res.n++;
     if (!inside.length) continue;
     res.covered++;
-    const i = 4 * (py * W + px);
-    if (isPaper(i)) { res.paper++; continue; }
     const lay = Inverse.order(inside), col = [0, 0, 0];
     let T = 1, unknown = false;
     for (let j = 0; j < lay.length && T >= 1 / 255 && !unknown; j++) {
@@ -141,17 +160,42 @@ window.__pwRef = (Q, F, g, o) => {
       }
       T *= 1 - a;
     }
+    if (o.keep) for (let ch = 0; ch < 3; ch++) kc[kc.length - 3 + ch] = unknown ? -1 : Math.round(col[ch]);
+    if (isPaper(i)) { res.paper++; continue; }
     if (unknown) { res.unknown++; continue; }
     if (__giRange(F, W, px, py) > 12) continue;
     res.cmp++;
     if (Math.max(...[0, 1, 2].map((ch) => Math.abs(F[i + ch] - col[ch]))) > o.tol) res.over++;
   }
-  if (o.tag) (window.__pwCov || (window.__pwCov = {}))[o.tag] = cov;
+  if (o.tag) { (window.__pwCov || (window.__pwCov = {}))[o.tag] = cov; (window.__pwWs || (window.__pwWs = {}))[o.tag] = ws; }
+  if (o.keep) (window.__pwRefs || (window.__pwRefs = {}))[o.keep] = { px: kp, c: kc };
   res.ms = Math.round(performance.now() - t0);
   return res;
 };
 // the share of the pixels whose cover differs between two references kept under a and b
-window.__pwCovDiff = (a, b) => { const A = __pwCov[a], B = __pwCov[b]; let n = 0; for (let i = 0; i < A.length; i++) if (A[i] !== B[i] && A[i] !== 2 && B[i] !== 2) n++; return n / A.length; };
+window.__pwCovDiff = (a, b) => { const A = __pwCov[a], B = __pwCov[b], ex = []; let n = 0; for (let i = 0; i < A.length; i++) if (A[i] !== B[i] && A[i] !== 2 && B[i] !== 2) { n++; if (ex.length < 12) ex.push({ a: A[i], b: B[i], w: __pwWs[a][i].slice(0, 2), za: __pwWs[a][i][2], zb: __pwWs[b][i][2] }); } return { share: n / A.length, n, ex }; };
+// the flicker between the kept frames a and b (their references kept under the same tags): of the sampled pixels where
+// both references are known, the share where the frame's change from a to b differs from the reference's by more than
+// FLICKER_TOL in a channel, |(F_b - R_b) - (F_a - R_a)|; and the shares where each changes by more than FLICKER_TOL
+window.__pwFlicker = (a, b) => {
+  const FA = window.__heldPx[a], FB = window.__heldPx[b], RA = __pwRefs[a], RB = __pwRefs[b];
+  const c = document.getElementById('canvasL'), W = c.width, P = window.__pwPaper, paper = (F, i) => [0, 1, 2].every((ch) => Math.abs(F[i + ch] - P[ch]) <= ${PAPER_TOL});
+  let n = 0, fl = 0, ff = 0, rf = 0, nd = 0, fd = 0;
+  for (let k = 0; k < RA.px.length; k++) {
+    const i = RA.px[k], x = (i / 4) % W, y = Math.floor(i / 4 / W);
+    if (RA.c[3 * k] < 0 || RB.c[3 * k] < 0 || __giRange(FA, W, x, y) > 12 || __giRange(FB, W, x, y) > 12) continue;
+    n++;
+    let e = 0, df = 0, dr = 0;
+    for (let ch = 0; ch < 3; ch++) {
+      const fa = FA[i + ch], fb = FB[i + ch], ra = RA.c[3 * k + ch], rb = RB.c[3 * k + ch];
+      e = Math.max(e, Math.abs((fb - rb) - (fa - ra))); df = Math.max(df, Math.abs(fb - fa)); dr = Math.max(dr, Math.abs(rb - ra));
+    }
+    if (e > ${FLICKER_TOL}) fl++; if (df > ${FLICKER_TOL}) ff++; if (dr > ${FLICKER_TOL}) rf++;
+    if (!paper(FA, i) && !paper(FB, i)) { nd++; if (e > ${FLICKER_TOL}) fd++; }
+  }
+  const r = (v, m = n) => +(v / Math.max(1, m)).toFixed(5);
+  return { n, flicker: r(fl), frame: r(ff), ref: r(rf), drawn: nd, flickerDrawn: r(fd, nd) };
+};
 1`;
 // the pixels of a kept frame that show the paper
 const PAPER_PX = (tag) => `(() => { const F = window.__heldPx[${JSON.stringify(tag)}], P = window.__pwPaper; let n = 0; for (let i = 0; i < F.length; i += 4) if ([0, 1, 2].every((ch) => Math.abs(F[i + ch] - P[ch]) <= ${PAPER_TOL})) n++; return n; })()`;
@@ -190,7 +234,7 @@ for (const scope of ['in', 'all']) {
   ok(`${scope}: plane z is drawn and its glides warm`, warm.ok, warm.busy);
   for (const x of XS) {
     const tag = `${scope}:${x}`, still = await held(x, tag), rec = await recInfo();
-    const r = S[x] = Object.assign({ still, rec }, !still ? {} : scope === 'in' ? await refOf(tag, REC, x, scope) : { paper: await ev(PAPER_PX(tag)) });
+    const r = S[x] = Object.assign({ still, rec }, !still ? {} : scope === 'in' ? await refOf(tag, REC, x, scope, { keep: tag }) : { paper: await ev(PAPER_PX(tag)) });
     ok(`${scope}, held at x ${x}: the frame is drawn and held still`, still && !!rec && Math.abs(rec.u - x) < 1e-9, r);
     if (scope === 'in') {
       ok(`Inside regions, held at x ${x}: at most ${PAPER_MAX * 100} % of the strip's image shows the paper`, r.covered > 1000 && r.paper <= PAPER_MAX * r.covered, r);
@@ -199,12 +243,21 @@ for (const scope of ['in', 'all']) {
     await ev('window.__svScrubUp && window.__svScrubUp(), 1');
   }
   if (scope === 'in') {
+    // the flicker over 0.01 of x, each pair's first frame held and read as its second was
+    info.flicker = {};
+    for (const [x0, x1] of FLICKER_PAIRS) {
+      const t0 = `in:${x0}`, still = await held(x0, t0), r0 = still ? await refOf(t0, REC, x0, 'in', { keep: t0 }) : null;
+      const f = info.flicker[`${x0}-${x1}`] = Object.assign({ still, ref0: r0 && { covered: r0.covered, paper: r0.paper } }, still ? await ev(`__pwFlicker('${t0}', 'in:${x1}')`) : {});
+      ok(`Inside regions, x ${x0} to ${x1}: at most ${FLICKER_MAX * 100} % of the pixels change by more than ${FLICKER_TOL} levels beyond the reference's change`, still && f.n > 1000 && f.flicker <= FLICKER_MAX, f);
+      ok(`control: Inside regions, x ${x0} to ${x1}, the pixels the frames draw (neither shows the paper): at most ${FLICKER_MAX * 100} % flicker`, still && f.drawn > 1000 && f.flickerDrawn <= FLICKER_MAX, f);
+      await ev('window.__svScrubUp && window.__svScrubUp(), 1');
+    }
     // the truth check, at x 0.999, and the control of the colour row (x 0.75's frame graded at x 0.97)
     await held(0.999, 'tc');
     const a = await refOf('tc', REC, 0.999, 'in', { tag: 'one' }), b = await refOf('tc', REC, 0.999, 'in', { tag: 'two', dense: true });
     const diff = await ev("__pwCovDiff('one', 'two')");
     info.truth = { one: a, two: b, diff };
-    ok(`the reference at x 0.999, twice as dense, changes the strip's cover on at most ${TRUTH_MAX * 100} % of the pixels`, diff <= TRUTH_MAX && a.covered > 1000, info.truth);
+    ok(`the reference at x 0.999, twice as dense, changes the strip's cover on at most ${TRUTH_MAX * 100} % of the pixels`, diff.share <= TRUTH_MAX && a.covered > 1000, info.truth);
     await held(0.97, 'c97');
     const c = info.control = await refOf('in:0.75', REC, 0.97, 'in');
     ok(`control: x 0.75's frame graded against the reference at x 0.97 is off on more than ${CONTROL_MIN * 100} % of the pixels compared`, c.cmp > 1000 && c.over > CONTROL_MIN * c.cmp, c);
