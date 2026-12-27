@@ -570,11 +570,13 @@ const InvOps = (() => {
           const total = out.reduce((acc, q) => acc + (q.mult || 1), 0);
           const reason = total !== de ? 'a polynomial step whose roots could not all be found to rounding'
             : !list || list.some((p) => p.r > NEWT_POLY_RES * (1 + abs(p.u))) ? 'a polynomial step with roots that rounding cannot tell apart' : null;
-          // (inside a zoom's certificate, InvOps.zoomCert, the one root that continues from z = w: those born at
-          // infinity are not members there, in either list; each member keeps its place m)
-          const kept = (mem) => !cert || !(abs(sub(w, cert.p)) < cert.Rw) || abs(sub(mem.u, cert.p)) < cert.Rz;
-          const exact = reason ? null : list.map((p) => p.mem).filter(kept);
-          return Object.assign(out.filter(kept), { exact, reason });
+          // (inside a zoom's certificate, InvOps.zoomCert, the one root that continues from z = w (|u − p| < Rz): those
+          // born at infinity are not in the exact list there; in the members each keeps its place m, and a born one, on
+          // either side of the disc's rim, its range level |w − p| − Rw with gradient (w − p) / |w − p|, so that the
+          // rim is a coverage ramp (#4101))
+          const born = (mem) => !!cert && !(abs(sub(mem.u, cert.p)) < cert.Rz), e = cert && sub(w, cert.p), r = e ? abs(e) : 0;
+          const exact = reason ? null : list.map((p) => p.mem).filter((mem) => !born(mem) || !(r < cert.Rw));
+          return Object.assign(out.map((mem) => (born(mem) ? Object.assign({}, mem, { lvl: r - cert.Rw, lg: r > 0 ? scale(e, 1 / r) : null }) : mem)), { exact, reason });
         },
       });
     }
