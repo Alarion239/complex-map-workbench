@@ -47,13 +47,13 @@ bool ixKeyTie(float D1, float D2) { return D1 == D2 || abs(D1 - D2) <= ixTieBand
 bool ixTied(float D1, vec2 z1, float D2, vec2 z2) { return ixKeyTie(D1, D2) || (uIxTieW > IX_TIE_D && abs(D1 - D2) <= ixKeepBand(min(D1, D2)) && ixOrbit(z1, z2)); }
 // buffer entries i and j swap
 void ixSwap(int i, int j) {
-  float d = 0.0, q = 0.0, c = 0.0, g = 0.0; vec2 z = vec2(0.0); highp uint col = 0u;
-  for (int k = 0; k < IX_B; k++) if (k == i) { d = bD[k]; q = bQ[k]; z = bZ[k]; c = bC[k]; g = bG[k]; col = bCol[k]; }
+  float d = 0.0, q = 0.0, c = 0.0, g = 0.0; vec2 z = vec2(0.0); highp uint col = 0u; IX_RAMP_F0
+  for (int k = 0; k < IX_B; k++) if (k == i) { d = bD[k]; q = bQ[k]; z = bZ[k]; c = bC[k]; g = bG[k]; col = bCol[k]; IX_RAMP_GET(k) }
   for (int k = 0; k < IX_B; k++) if (k == j) {
     float d2 = bD[k], q2 = bQ[k], c2 = bC[k], g2 = bG[k]; vec2 z2 = bZ[k]; highp uint col2 = bCol[k];
-    bD[k] = d; bQ[k] = q; bZ[k] = z; bC[k] = c; bG[k] = g; bCol[k] = col; d = d2; q = q2; z = z2; c = c2; g = g2; col = col2;
+    bD[k] = d; bQ[k] = q; bZ[k] = z; bC[k] = c; bG[k] = g; bCol[k] = col; d = d2; q = q2; z = z2; c = c2; g = g2; col = col2; IX_RAMP_XCH(k)
   }
-  for (int k = 0; k < IX_B; k++) if (k == i) { bD[k] = d; bQ[k] = q; bZ[k] = z; bC[k] = c; bG[k] = g; bCol[k] = col; }
+  for (int k = 0; k < IX_B; k++) if (k == i) { bD[k] = d; bQ[k] = q; bZ[k] = z; bC[k] = c; bG[k] = g; bCol[k] = col; IX_RAMP_PUT(k) }
 #ifdef IX_LAZY
   IxS s = bS[0];
   for (int k = 0; k < IX_B; k++) if (k == i) s = bS[k];
@@ -272,7 +272,7 @@ ${PAT_UNIFORMS}layout(location = 0) out vec4 o;
 ${PAT_FNS}${forms ? '#define IX_FORMS 1\n' + forms : ''}
 vec2 ixDwX, ixDwY;
 const int IX_B = ${B};
-float bD[IX_B]; float bQ[IX_B]; vec2 bZ[IX_B]; float bC[IX_B]; float bG[IX_B]; highp uint bCol[IX_B];   // colour: 8 bits per channel
+float bD[IX_B]; float bQ[IX_B]; vec2 bZ[IX_B]; float bC[IX_B]; float bG[IX_B]; highp uint bCol[IX_B]; IX_RAMP_DECL   // colour: 8 bits per channel (IX_RAMP_DECL: the entries' footprints, 02-glsl-inverse-fade.js)
 // IX_LAZY (a carried colour pass, GLR.setLazyShade): an entry keeps its shading's arguments (bS: the point, its finiteness
 // and footprints, as ixShadeAdm takes them, highp) in place of a colour, and main shades only the entries its composite
 // reads. IX_SMV(i, j): entry j's arguments into entry i; IX_SNEW(i): the admitted candidate's (ixSNew) into entry i
@@ -282,8 +282,8 @@ IxS bS[IX_B]; IxS ixSNew;
 #define IX_SMV(i, j) bS[i] = bS[j];
 #define IX_SNEW(i) bS[i] = ixSNew;
 #else
-#define IX_SMV(i, j)
-#define IX_SNEW(i)
+#define IX_SMV(i, j) IX_RAMP_MV(i, j)
+#define IX_SNEW(i) IX_RAMP_NEW(i)
 #endif
 highp uint ixPack(vec3 c) { uvec3 u = uvec3(clamp(c, 0.0, 1.0) * 255.0 + 0.5); return u.r | (u.g << 8) | (u.b << 16); }
 vec3 ixUnpack(highp uint u) { return vec3(float(u & 255u), float((u >> 8) & 255u), float((u >> 16) & 255u)) / 255.0; }
@@ -1460,7 +1460,7 @@ ${globe ? '' : '#ifdef IX_STAGED\n  if (uEdgeOnly == 2) { if (ixRoughAny) { if (
     return;
   }
 #else
-  ixTieOrder();
+  ixTieOrder(); IX_RAMP_W
 #endif
   ixRestFold();
   float T = 1.0;
@@ -1484,7 +1484,7 @@ ${globe ? '' : '#ifdef IX_STAGED\n  if (uEdgeOnly == 2) { if (ixRoughAny) { if (
     nComp = i + 1;
   }
   bool tail = nb > 0 && T >= 1.0 / 255.0 && (ixTr < 1.0 || ixTailInf);
-  int nShade = tail ? nb : nComp;
+  int nShade = IX_RAMP_SHADE(tail ? nb : nComp);
   T = 1.0;
   vec3 cS[IX_B];
   for (int i = 0; i < IX_B; i++) {
@@ -1502,13 +1502,13 @@ ${globe ? '' : '#ifdef IX_STAGED\n  if (uEdgeOnly == 2) { if (ixRoughAny) { if (
 #define IX_TAIL nb > 0 && T >= 1.0 / 255.0 && (ixTr < 1.0 || ixTailInf)
 #endif
   for (int i = 0; i < IX_B; i++) {
-    if (IX_READ(i)) break;
-    float a = ixCompA(i);
+    if (IX_READ(i) IX_RAMP_READ(i)) break;
+    float a = ixCompA(i), k = IX_RAMP_K(i, T, a);
 #ifdef IX_SEC
     float own = float(bCol[i] >> 24u) / 255.0;
-    C += T * a * own * IX_COL(i); A += T * a * own;
+    C += k * own * IX_COL(i); A += k * own;
 #else
-    C += T * a * IX_COL(i);
+    C += k * IX_COL(i);
 #endif
     T *= 1.0 - a;
   }

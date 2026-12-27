@@ -9,8 +9,8 @@
 //   the measured RATCHET (#3697). Its controls: with the term off (globalThis.__svCutInOff) and with |F|'s floor P.big
 //   on the peak's walk back (globalThis.__svCutInFloor), the preimage beside -i is in front from t = 0.3125 and the row
 //   fails;
-// - the pixel at w (-1.538, 0), exempt until #3695 (the real axis's tie, a flash the term does not make), pinned to the
-//   base: at most one flash, within t 0.3325 .. 0.36, its largest step at most EXEMPT.step;
+// - the real axis's tie at w (-1.538, 0) (#3695, a flash the term does not make; the end key's front ramp, #3897, blends
+//   the two sheets' switch there): no flash at that pixel, judged apart from the term's footprint;
 // - beside it, the keys of the two candidates at the row's w and the order's tie band, t = 0.31 .. 0.34 (info);
 // - the cap row: on a map with a peak on a cut whose |F| grows with t from t = 0, the term reaches back SV_CUT_IN_K
 //   steps (5) from the pole's first point, not to step 0; its control (globalThis.__svCutInNoCap) reaches step 0.
@@ -25,9 +25,9 @@ const CUT_IN_K = 5;
 // flashes left at the cut end's hand-off to the term, t .2675 .. .2825); and the colour difference from the term-off
 // frame that puts a pixel in the footprint)
 const TARGET = { flashes: 0, step: 20 }, RATCHET = { flashes: 46, step: 49 }, SAME = 4;
-// (exempt until #3695: the real axis's tie at w (-1.538, 0), not the term's, flashes once, from t 0.3325 back at 0.36;
-// it is pinned to that flash count, t range and largest step, every other pixel strict)
-const EXEMPT = { w: [-1.538, 0], issue: '#3695', flashes: 1, from: 0.3325, to: 0.36, step: 38 };
+// (#3695: the real axis's tie at w (-1.538, 0), not the term's; with the switch it flashes once, from t 0.3325 back at
+// 0.36, its largest step 38)
+const AXIS = { w: [-1.538, 0], issue: '#3695' };
 // (the flick point of steps_carry_exact's Joukowski key row and its two candidates at t = 0.32: the far sheet's A and B,
 // the preimage beside -i)
 const W = [-5.605714285714286, -1.812857142857143], A32 = [-7.369, -2.403], B32 = [-0.2336898410583757, -0.9393095493669485];
@@ -43,7 +43,7 @@ const P = await paneOf(), pts = grid(P, GRID, GRID_Y, 0.9);
 const cuts = await ev('(() => { globalThis.__svCutIns = []; __cmwSteps({ dropTracks: true }); __cmwSvKey(1, 0.5, true); const c = globalThis.__svCutIns || []; globalThis.__svCutIns = null; return c; })()', 300000);
 const T0 = cuts.length ? Math.floor(cuts[0].k0 / 64 / DT + 1e-9) * DT : 0.265;
 info.cuts = cuts; info.T0 = T0;
-const exK = pts.reduce((best, w, k) => (Math.hypot(w[0] - EXEMPT.w[0], w[1] - EXEMPT.w[1]) < Math.hypot(pts[best][0] - EXEMPT.w[0], pts[best][1] - EXEMPT.w[1]) ? k : best), 0);
+const exK = pts.reduce((best, w, k) => (Math.hypot(w[0] - AXIS.w[0], w[1] - AXIS.w[1]) < Math.hypot(pts[best][0] - AXIS.w[0], pts[best][1] - AXIS.w[1]) ? k : best), 0);
 // (the left pane's colours at pts (each read's centre pixel) on each step of [t0, t1], with the switches sw set and the
 // tracks made again)
 const frames = async (t0, t1, sw = {}) => {
@@ -71,8 +71,8 @@ const judge = (F) => {
       for (let j = i + 1; j < F.length && j <= i + span; j++) if (dist(F[j].px[k], c0) < CH / 2) { flashes.push({ w: w.map((x) => +x.toFixed(3)), at: F[i].t, back: F[j].t }); break; }
     }
   });
-  // (the exempt pixel's flashes and its largest step apart)
-  const ex = flashes.filter((f) => Math.hypot(f.w[0] - EXEMPT.w[0], f.w[1] - EXEMPT.w[1]) < 1e-2);
+  // (the axis pixel's flashes and its largest step apart)
+  const ex = flashes.filter((f) => Math.hypot(f.w[0] - AXIS.w[0], f.w[1] - AXIS.w[1]) < 1e-2);
   let exStep = 0;
   for (let i = 1; i < F.length; i++) exStep = Math.max(exStep, dist(F[i].px[exK], F[i - 1].px[exK]));
   return { flashes: flashes.filter((f) => !ex.includes(f)), changed, ex, exStep };
@@ -91,8 +91,8 @@ info.flash = { flashes: h.flashes.length, first: h.flashes.slice(0, 4), changedM
 info['control: term off'] = { flashes: o.flashes.length, first: o.flashes.slice(0, 2), changedMax: Math.max(0, ...o.changed), changed: o.changed.map((n, i) => [ts[i], n]) };
 info['control: |F| floored at P.big'] = { flashes: fl.flashes.length, first: fl.flashes.slice(0, 2), changedMax: Math.max(0, ...fl.changed) };
 ok(`the flash row (ratchet; target ${TARGET.flashes} flashes, steps of at most ${TARGET.step} px, open as #3697): on Joukowski's exact glide, t ${T0.toFixed(4)} (the term's first step) to ${T1} by ${DT}, in the term's footprint (${S.size} px) at most ${RATCHET.flashes} pixels leave their colour and come back within ${FLASH_T}, and no step changes more than ${RATCHET.step} of its pixels`, S.size > 0 && h.flashes.length <= RATCHET.flashes && worst <= RATCHET.step, { footprint: info.footprint, flash: info.flash });
-info.exempt = { issue: EXEMPT.issue, w: pts[exK], flashes: h.ex, step: h.exStep };
-ok(`exempt until ${EXEMPT.issue}: w (${EXEMPT.w.join(', ')}), pinned to base: at most ${EXEMPT.flashes} flash, within t ${EXEMPT.from} to ${EXEMPT.to}, its largest step at most the base's ${EXEMPT.step}`, h.ex.length <= EXEMPT.flashes && h.ex.every((f) => f.at >= EXEMPT.from - 1e-9 && f.back <= EXEMPT.to + 1e-9) && h.exStep <= EXEMPT.step, info.exempt);
+info.axis = { issue: AXIS.issue, w: pts[exK], flashes: h.ex, step: h.exStep };
+ok(`the real axis's tie (${AXIS.issue}): the pixel at w (${AXIS.w.join(', ')}) leaves its colour and comes back within ${FLASH_T} of t at no step`, h.ex.length === 0, info.axis);
 for (const [tag, m] of [['term off', o], ['|F| floored at P.big', fl]]) ok(`the flash row's control (${tag}): in the footprint the preimage beside -i flashes past the ratchet`, m.flashes.length > RATCHET.flashes || Math.max(0, ...m.changed) > RATCHET.step, info['control: ' + tag]);
 await ev('globalThis.__svCutInOff = false; globalThis.__svCutInFloor = false; __cmwSteps({ dropTracks: true }); 1');
 // (the keys of A and B at the row's w, with the order's tie band, beside the row)
