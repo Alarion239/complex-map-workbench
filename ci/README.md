@@ -109,14 +109,14 @@ node ci/gate.js --tier                             # all of it, here (ci/gate.js
 **A train's floor and the report before a wave's gate (#3557).**
 - **The floor:** a train's check runs every browser suite its diff reaches, as a floor beneath the suites picked for
   it. `node ci/impact.js --ref <train base> --head <train head> --suites` prints them, one a line: the suites of the
-  plan's shards, smoke's included. The steps view's suites are in the views area's shards (`views-1` to `-3`,
+  plan's shards, smoke's included. The steps view's suites are in the views area's shards (`views-1` to `-4`,
   `formulas`, `misc-1`, `misc-2`, and `new`, which holds every suite no shard lists). `test/t_impact.js` checks that
   every shard with suites is in an area, and that each of the five changes behind #3557's unrun reds reaches its suite.
 - **Named suites:** a row can name suites beside its shards (`named`), when a file's own suites sit in a shard too
   large to take whole. The plan lists them (`browser suites` in `--print`, `suites=` in `--github`), and `ci/gate.js`
   and `--run` run them in one `ci/browser.js --only` step. The maths rows (`src/{cx,…,glsl}.js`) name four sentinel
   glides, 427 s in all on lavapipe (drawn by `ANGLE (Mesa, Vulkan 1.4.318 (llvmpipe …))`, 4 cores, #3577). The inverse
-  pass's files (`src/{inverse,invops,invpatterns,glslroots}.js`) also name `steps_glide_inverse`, and the series
+  pass's files (`src/{inverse,invops,invrept,invpatterns,glslroots}.js`) also name `steps_glide_inverse`, and the series
   reversion's (`src/{reversion,revworker,glslrev}.js` and `src/app/03-glide-rev*.js`) `steps_glide_rev`.
 - **The suite map:** `ci/suite_reach.json` lists, for each part of the app and the GL (`src/app/NN-*.js`,
   `src/gl/NN-*.js`), the views suites that reach it: a function of that file ran in the suite, under V8's precise
@@ -340,8 +340,8 @@ artifact.
     "Failed to fetch" warnings are in the log); and whether the cache had a copy for the release. Without
     lavapipe Chrome has no Vulkan driver and no WebGL2. Each part's time is in the step's log.
 - **The image:** the browser jobs run on `ubuntu-26.04`, by name, not `ubuntu-latest`. The layout gate takes the
-  baseline entry of the renderer it runs on (26.04's lavapipe: `ANGLE (Mesa, Vulkan 1.4.335 (llvmpipe (LLVM 21.1.8 256 bits) …`),
-  so a job on another image, with another Mesa or LLVM, fails the layout shards until that renderer has an entry
+  baseline entry of the renderer it runs on, and the baseline holds no entry for 26.04's lavapipe (`Vulkan 1.4.335`,
+  LLVM 21.1.8), so a job on this image fails the layout shards until that renderer has an entry
   ([Layout invariants](#layout-invariants-and-visual-inspection-470)); and while `ubuntu-latest` moves from one
   image to the next, the jobs of one run land on either. The other Linux jobs draw nothing with lavapipe and run on
   `ubuntu-latest` (Quality's Linux row and the Linux GLSL jobs draw with SwiftShader, and pair both sides on one
@@ -392,9 +392,11 @@ its first point (`shots/`, kept in the job's artifact although the suite passes:
 - **The gate** (on, `mode: 'gate'` in `ci/browser_suites.js`): `ci/layout_baseline.json` holds, per run, one entry per
   renderer (`test/lib/layout_baseline.js`), and a run is gated against the entry of the renderer it runs on. A row
   whose key that entry lacks fails the job, and so does a state that opened for the entry and doesn't now. The
-  entries: CI's lavapipe (`ubuntu-26.04`: Vulkan 1.4.335, LLVM 21.1.8), made from CI's own runs, and our machines'
-  lavapipe (Ubuntu 24.04's `mesa-vulkan-drivers` 25.2.8: Vulkan 1.4.318, LLVM 20.1.2), made locally. Another matrix,
-  a renderer with no entry (a machine's new Mesa or LLVM), or one that could not be read (no WebGL2) fails too.
+  entry: our machines' lavapipe (Ubuntu 24.04's `mesa-vulkan-drivers` 25.2.8: Vulkan 1.4.318, LLVM 20.1.2), made
+  locally. Another matrix, a renderer with no entry (a machine's new Mesa or LLVM, or GitHub's `ubuntu-26.04` image),
+  or one that could not be read (no WebGL2) fails too. A run by hand on GitHub's image needs
+  `node ci/layout_ratchet.js update --init` on its results first, and the Gate workflow must first be enabled in the
+  repository settings.
 - **Which lavapipe the local gate uses:** Ubuntu 24.04's `mesa-vulkan-drivers` 25.2.8, through its ICD file. The
   first line of `ci/browser.js`'s output names what drew; it must read `Vulkan 1.4.318 (llvmpipe (LLVM 20.1.2 256 bits)`.
   Any other lavapipe has no entry and fails, by design. For example, a container whose `VK_ICD_FILENAMES` points at
@@ -490,14 +492,46 @@ machines (`ci/perf_shard.js` without `--advisory`; GitHub's machines are never i
    BUSY, `compare_perf.py` and the shard exit **3**, "invalid: machine busy": no verdict either way; run again on a
    quiet machine.
 
-The browser suites that time a section (`standin_clock_cmd.js`, `steps_fix_cap_cmd.js`, `steps_hue_fade_cmd.js` and the
-other suites that call `quietWait`) judge it on the load the same way: `quietWait` waits for a quiet start and begins the section's
-watch, which reads the 1-minute load every second, and the suite reads `sectionLoad()` at its end: the largest load read
-since the start, so a lint run between two quiet readings makes the section loaded (#3970). The load is still the 1-minute
-average, which lags a burst of seconds; a machine's instantaneous CPU use is not read.
+The browser suites that time a section (`standin_clock_cmd.js`, `steps_fix_cap_cmd.js`, `steps_hue_fade_cmd.js`,
+`steps_pan_peel_cmd.js`, `steps_staged_skip_cmd.js`, `steps_standin_bare_cmd.js`, `steps_standin_tie_cmd.js`,
+`steps_standin_zoom_cmd.js`, `steps_strip_recheck_cmd.js`) judge it with `ci/perf_busy.js`'s guard: `guardWait` waits for a
+quiet machine and starts the section, and `sectionGuard` reads it at the end, sampled every second in between. Which
+guard judges is the platform's, and every noCheck line names it:
+- **The foreign-CPU guard, where `/proc` is (Linux, the llvmpipe runners).** On 4 cores a quiet run's own llvmpipe threads
+  lift the 1-minute load to 2.4–3.1, so the load cannot tell quiet from disturbed (#4068). The guard reads the CPU spent
+  outside the suite's own process tree over the section, in cores: `/proc/stat`'s busy jiffies (user, nice, system, irq,
+  softirq; not idle, iowait or steal) less the tree's (the daemon, Chrome and every descendant, walked again by ppid at
+  every sample; a child reaped mid-section counts through its parent's cutime and cstime), over the wall time and HZ.
+  The tree's own share of irq and softirq reads as foreign, a slight overestimate that is not corrected. A section is
+  quiet under `FOREIGN_MAX` foreign cores, calibrated below. The 1-minute load stays in each row's info beside the
+  foreign reading, so the two can be compared across trains.
+- **The load guard, where there is no `/proc` (`mac-gpu`, Windows).** The 1-minute load under `max(4, 0.45 x cores)` (4.5
+  on `mac-gpu`), at the start and at every sample up to the end (#3970). The Windows runner's guard is Pietro's call.
 
-`test/t_perf_busy.js` (the wait and the section's watch, with a fake load source and timer, and the mutant that reads the
-two ends only) and `test/regress/test_compare.py` (BUSY, the two clean passes, exit 3) test it.
+A suite returns its guard's tally as `guard` (`guardTally`: each timed reading with its foreign cores and load). A suite
+whose every timed row went to noCheck tested nothing: `ci/browser.js` reports it **not judged**, never as a pass, and exits
+3 when nothing failed, so the flake ladder runs it again (`ci/browser_no_check.js`'s `notJudged`). A row whose bar does
+not hold on the renderer (another than llvmpipe) is not a timed reading.
+
+**`FOREIGN_MAX` (calibration, #4068).** On the 4-core llvmpipe runner (Vulkan 1.4.318), with the probe suites
+`standin_clock_cmd.js` and `steps_strip_recheck_cmd.js` (their four timed rows), every row judged:
+
+| burners (k) | runs per suite | foreign cores | 1-min load | rows over their bar | noCheck at 0.25 | noCheck under the load guard (4) |
+|---|---|---|---|---|---|---|
+| 0 | 6 | -0.12 to 0.15 | 1.46 to 3.70 | 1 of 24 (standin_clock's pending first, 407.7 ms, foreign 0.00) | 0 of 24 | 0 of 24 |
+| 1 | 4 | 0.91 to 1.07 | 2.12 to 3.03 | 1 of 16 (strip_recheck, 2,637 ms, foreign 0.96) | 16 of 16 | 0 of 16 |
+| 2 | 4 | 1.91 to 2.03 | 1.52 to 3.84 | 5 of 16 | 16 of 16 | 0 of 16 |
+| 3 | 4 | 2.32 to 2.77 | 2.13 to 4.86 | 6 of 16 | 16 of 16 | 10 of 16 |
+
+The burners are `node -e 'for(;;){}'`, outside the suite's tree. The quiet set (k = 0) gives Q = 0.15 (its largest) and
+SD = 0.060; the drift onset D is the smallest foreign reading at which a row went over its bar under a burner, 0.96 (k = 1's
+smallest reading is 0.91; the one quiet row over its bar read 0.00, a breach of that bar, not drift). The limit is
+min(Q + 2 SD, (Q + D) / 2) = min(0.27, 0.55), rounded down to 0.05: **0.25**. A negative reading is a short section's
+rounding: `/proc/stat` counts whole ticks, a process's times are scaled from its run time.
+
+`test/t_perf_busy.js` (the wait and the section's watch with a fake load source and timer, the mutant that reads the two
+ends only, and the foreign-CPU guard on a fake `/proc`: the tree walk, a late fork, a child reaped mid-section, a burner,
+the platform switch, the tally and `notJudged`) and `test/regress/test_compare.py` (BUSY, the two clean passes, exit 3) test it.
 
 ### The glide-work ratchet (#2785)
 
@@ -661,7 +695,7 @@ orchestrator applies the thresholds.
 PR that touches it never passes by construction:
 - `ci/browser.js`, `ci/browser_suites.js`, `ci/browser_shards.js`, `ci/browser_no_check.js` (the runner, the suites'
   variants, the shards and their order, the rows that make no check);
-- `ci/perf_busy.js` (the load guard) and `ci/run_lock.js`;
+- `ci/perf_busy.js` (the guard: foreign CPU, or the load) and `ci/run_lock.js`;
 - every `test/lib/` helper the red suite imports.
 
 ## Locally
@@ -762,7 +796,9 @@ Settings (environment variables):
 | `CMW_GLSL_PROGRESS_S` | seconds between `ci/glsl.js`'s progress lines while a page runs (default 60): the minutes so far, and how busy the GPU process and the page were |
 | `CMW_SPEED_SCALE` | scales the construction tests' remaining absolute speed limits (the four in `t_constr.js`; set on the development Mac); CI uses 3. The other construction limits (`constr_perp_tests.js`, `constr_touch_tests.js`, `constr_seg_tests.js`, the 50-dependent drag of `constr_core_tests.js`) are ratios to a reference operation measured in the same run (`test/lib/speed_ref.js`), so they need no scale |
 | `CMW_PORT`, `CMW_BASE` | the server some browser suites open (`ci/browser.js` sets both to its own) |
-| `CMW_STSKIP_LOAD` | test-only, set by hand: a 1-min load that `steps_staged_skip_cmd.js` reads in place of the machine's, to check its load guard; at or over the limit (`ci/perf_busy.js`'s `defaultLoadMax`) every ratio row makes no check, which the run shows as `noCheck` (head line, log and summary), never as a pass. ci/ never sets it |
+| `CMW_STSKIP_BUSY` | test-only, set by hand: `steps_staged_skip_cmd.js` reads every section as busy, whichever guard judges it (`ci/perf_busy.js`'s `sectionGuard`, `busy`), to check its noCheck path: every ratio row makes no check, which the run shows as `noCheck` (head line, log and summary) and as not judged, never as a pass. ci/ never sets it |
+| `CMW_RR_ORDER` | test-only, set by hand: `fixed` makes `steps_rest_reach_cmd.js` time each cost round's slices a side at a time (on, on, off, off) in place of on, off, off, on, to check its order row, which then fails. ci/ never sets it |
+| `CMW_RR_WORK` | test-only, set by hand, to check the work rows of `steps_rest_reach_cmd.js`: `extra` makes the staged rest frame draw one full-screen pass more (a draw with colour writes off), which fails the draw, full-screen and megapixel rows; `uni` makes it call uniforms ten times more with no draw more, which fails the uniform-call row alone. ci/ never sets it |
 | `PYTHON` | the Python the scripts call (default `python3`; `python` on Windows) |
 
 ## Files
@@ -801,6 +837,7 @@ Settings (environment variables):
 | `tools/vertex_reuse.js` | whether the GPU reuses a shaded vertex across triangles (#2963): a grid drawn as six vertices a cell (drawArrays) and with shared indices, row by row and in column strips 8, 16 or 32 cells wide, its vertex work and full draw timed |
 | `tools/glide_held.js` | do two builds draw the same held glide frames? Per scene, view and glide place, each side's left pane hashed (FNV-1a) once two reads agree, and its colour pass timed; for a change meant to keep every pixel (#2901): `node tools/glide_held.js --ref <base> --views "x1@-0.5,0,90;x10@0,0.5,900"`, exit 1 when a frame differs or never settles |
 | `ci/layout_ratchet.js`, `ci/layout_baseline.json`, `test/lib/layout_baseline.js` | the layout suite's ratchet: its violation keys per run and renderer only go down (#470); one entry per renderer, chosen by the renderer a run draws with; `test/t_layout_ratchet.js` tests it |
+| `tools/rest_cost_bars.js` | the bars of `steps_rest_reach_cmd.js`'s cost rows (#4093): from at least 6 quiet runs' rounds (each run's result file, `.ci/browser/steps_rest_reach_cmd.js.json`, copied before the next run, or a log with its `REST-COST` line), the median row's largest run median + 2 × the SD of the run medians and the tail row's largest round + 2 × the SD of the pooled rounds (as ratios judged once a run, `CONTRIBUTING.md`, Test bars and rows), each against the suite's bar, and the halfway check: `node tools/rest_cost_bars.js FILE...`; `test/t_rest_cost_bars.js` tests it |
 | `tools/part_move.js` | is a split of a file into parts a pure move? the joined file at two commits, tokenised: one run moved, the rest the same token for token, and the lines that differ as a multiset, and no top-level statement runs before a const, let, class or var it reads (`node tools/part_move.js <old> <new>`; Review checklist in `CONTRIBUTING.md`); `tools/part_move_order.js` reads that order; `test/t_part_move.js` tests both |
 | `tools/inspect.js` | the visual inspection of a design change: two builds over the layout matrix, an HTML gallery side by side (#470) |
 | `tools/rev_tables.js` | do two versions of `src/reversion.js` build the same tables? Γ's series-reversion tables for four requests (Everywhere and Inside a disc, at s 90 and ×10), built as the worker builds them and compared byte for byte, with each build's ms, and `Reversion.drift` over each (the page's first blend bound) compared exactly; for a change to the build meant to keep every table (#3022): `node tools/rev_tables.js --ref <base>`, exit 1 when a table or its drift differs |

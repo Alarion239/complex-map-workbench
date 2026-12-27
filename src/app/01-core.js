@@ -367,13 +367,27 @@
   // (the steps view's place rides the entry like the focus: moving between planes is not an undo step, undo returns to the place it left;
   // so does the deformation's bracket in it, normalised first: moving it is not an undo step either)
   const svCopy = () => { if (homRange()) HR.resolve(S, true); if (typeof svStore === 'function') svStore(); return S.sv ? JSON.parse(JSON.stringify(S.sv)) : null; };
-  const snap = () => ({ s: JSON.stringify({ shapes: S.shapes, steps: S.steps, nextId: S.nextId, targets: S.targets, params: S.params || [] }), focus: S.focus, sv: svCopy() });
+  const chainJson = () => JSON.stringify({ shapes: S.shapes, steps: S.steps, nextId: S.nextId, targets: S.targets, params: S.params || [] });
+  const snap = () => ({ s: chainJson(), focus: S.focus, sv: svCopy() });
+  // (the steps view's scope is how the chain is looked at, not part of it: Undo and Redo keep the scope the person is in. An
+  // edit that itself changed the scope, its chain adopted with another one (svAdopt), keeps the change on its entry, sc:
+  // [before, after], which Undo and Redo of that entry set. scOpen: the newest entry is an edit made since the last undo or
+  // redo, the one an adoption belongs to; scPend: an adoption's change seen before its edit's entry, with that edit's chain)
+  let scOpen = false, scPend = null;
+  function scOn(e, from, to) { const b = e.sc ? e.sc[0] : from; if (b === to) delete e.sc; else e.sc = [b, to]; }
+  function histScopeEdit(from, to) {
+    if (from === to) return;
+    const e = hist[hi], c = chainJson();
+    if (scOpen && e && hi === hist.length - 1 && e.s === c) scOn(e, from, to); else scPend = { from, to, c };
+  }
   function noteFocus() { if (S && hist[hi]) { hist[hi].focus = S.focus; hist[hi].sv = svCopy(); } }
   function commit() {
     const e = snap();
     if (hist[hi] && hist[hi].s === e.s) { hist[hi].focus = e.focus; hist[hi].sv = e.sv; return; }
     if (hist.length > hi + 1) { if (GLR.ok) for (const k of redoChains) GLR.freeChain(k); redoChains.clear(); }
     hist = hist.slice(0, hi + 1);
+    if (scPend && scPend.c === e.s) scOn(e, scPend.from, scPend.to);
+    scPend = null; scOpen = true;
     hist.push(e);
     if (hist.length > 200) hist.shift();
     hi = hist.length - 1;
@@ -381,7 +395,12 @@
     updateUndo(); exLabelSync();
     save();
   }
-  function restore(e) {
+  // e: the entry restored; scope: the steps view's scope it brings (Undo: its edit's before, Redo: its after, sc), else the
+  // scope the view is in stays
+  function restore(e, scope) {
+    if (typeof svStore === 'function') svStore();
+    const scopeNow = scope || (S.sv && S.sv.scope);
+    scOpen = false; scPend = null;
     const o = JSON.parse(e.s), was = S.steps;
     setShapes(o.shapes); setSteps(o.steps); setOpt('nextId', o.nextId);
     Funcs.typedKeep(was, S.steps); // (Russian: a list text typed and refused stays refused after an undo)
@@ -398,7 +417,7 @@
     setFocusStep(f);
     // (the entry's place and bracket; All at once and the paths are settings, not history, and stay as they are)
     const all = homAll(), paths = pathsOn();
-    if (e.sv && typeof e.sv === 'object') setOpt('sv', Views.cleanSv(e.sv, svPlanesOf(S.steps))); else if (e.sv === null) deleteOpt('sv');
+    if (e.sv && typeof e.sv === 'object') setOpt('sv', Views.cleanSv('at' in e.sv && scopeNow ? Object.assign({}, e.sv, { scope: scopeNow }) : e.sv, svPlanesOf(S.steps))); else if (e.sv === null) deleteOpt('sv');
     setDeform('all', all); setDeform('paths', paths);
     if (typeof svRestored === 'function') svRestored();
     dismissUndoToast();

@@ -57,13 +57,29 @@ ok(`plane w₂ past T: the frame draws the carried stand-in's relief (more of th
 info.w2.gap = await ev('GLR.carryStandGap()');
 ok('plane w₂ past T: the stand-in\'s normals pass runs with uGap -1 (no copies\' strip), not one-sided at the first columns', info.w2.gap === -1, info.w2.gap);
 // the order a cold load really has: the plane's own programs (landTF and land) link first, the carried ones still pending: the
-// carried stand-in still draws (plane w₁'s unmoved surface does not stand in for it)
-await ev(`GLR.holdLinks(true, ['landCarryTF', 'landCarry', 'landCarryPlace', 'landCarryPlaceS']), 1`);
-const linked = await settled({ only: true, max: 20000, panes: false, until: 'GLR.frameStatus().pending === false' });
-// (a wait that ran out says what was still pending: the frame's status and the programs not yet linked)
-info.w2.own = { wait: linked, carryStand: await ev('__cmwLandCarryStand()'), standIn: await ev('__cmwLandStandIn()') };
-if (!linked.ok) info.w2.own.left = { status: await evJson('JSON.stringify(GLR.frameStatus())'), pending: await evJson("JSON.stringify(GLR.landProgs().filter((x) => /pending/.test(x)))") };
-ok('plane w₂ past T: with the plane\'s own programs linked and the carried ones still pending, the carried stand-in still draws', linked.ok && info.w2.own.carryStand === true, info.w2.own);
+// carried stand-in still draws (plane w₁'s unmoved surface does not stand in for it). The wait is on that state: the plane's
+// own programs (landTF, land and floor) linked, and a Landscape frame drawn after the app was told so (GLR.onReady for the
+// main chain, which asks the panes for a frame: the first call that finds them linked, __lcsOwnAt, against the pane's status
+// time, __cmwPaneStatus('L').t). Not on GLR.frameStatus(): the Landscape's frame reads pending while the carried programs
+// link, and the status is the last GL frame's, which may be another draw's (the steps view's warm draws, svWarmCarry's,
+// begin frames of their own in idle moments)
+const OWN = ['landTF', 'land', 'floor'];
+const ownProgs = `GLR.landProgs().filter((x) => ${JSON.stringify(OWN)}.includes(x.split('|')[0]))`;
+const ownLinked = `${JSON.stringify(OWN)}.every((n) => { const p = ${ownProgs}.filter((x) => x.split('|')[0] === n); return p.length > 0 && p.every((x) => / ready$/.test(x)); })`;
+await ev(`(() => {
+  const f = window.__lcsOnReady = GLR.onReady;
+  window.__lcsOwnAt = null;
+  GLR.onReady = (w) => { if (window.__lcsOwnAt === null && (!w || w.main) && ${ownLinked}) window.__lcsOwnAt = performance.now(); return f(w); };
+  GLR.holdLinks(true, ['landCarryTF', 'landCarry', 'landCarryPlace', 'landCarryPlaceS']);
+  return 1;
+})()`);
+const linked = await settled({ only: true, max: 20000, panes: false, until: `${ownLinked} && window.__lcsOwnAt !== null && window.__lcsOwnAt < __cmwPaneStatus('L').t` });
+await ev('GLR.onReady = window.__lcsOnReady, 1');
+// (a wait that ran out says what was still pending: the plane's own programs, the frame's status, the programs not yet linked,
+// and when the app was told the own programs had linked against the Landscape pane's last frame)
+info.w2.own = { wait: linked, carryStand: await ev('__cmwLandCarryStand()'), standIn: await ev('__cmwLandStandIn()'), carriedPending: await ev("GLR.landProgs().some((x) => /^landCarryTF\\|.* pending$/.test(x))") };
+if (!linked.ok) info.w2.own.left = { own: await evJson(`JSON.stringify(${ownProgs})`), status: await evJson('JSON.stringify(GLR.frameStatus())'), pending: await evJson("JSON.stringify(GLR.landProgs().filter((x) => /pending/.test(x)))"), ownAt: await ev('window.__lcsOwnAt'), paneT: await ev("(__cmwPaneStatus('L') || {}).t") };
+ok('plane w₂ past T: with the plane\'s own programs linked and the carried ones still pending, the carried stand-in still draws', linked.ok && info.w2.own.carryStand === true && info.w2.own.carriedPending === true, info.w2.own);
 const rel = await K.release();
 info.w2.release = { wait: rel.wait, frames: rel.frames, worstUnlike: rel.worstUnlike === null ? null : +rel.worstUnlike.toFixed(3) };
 ok(`plane w₂ past T: from the release to the GPU picture no frame shows the plate alone (every frame's unlike share over ${PLATE_UNLIKE})`, !!rel.frames && rel.worstUnlike > PLATE_UNLIKE, info.w2.release);

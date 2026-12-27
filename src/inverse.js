@@ -43,7 +43,7 @@ const Inverse = (() => {
     opJouk, opIjouk, opConj, opQuad, opRat2, opRatN, RAT_DROP, ROOT_DIR, ROOT_POLISH, ratDeg, opNewt, newtStep, NEWT_K, NEWT_RAY, newtRayStages, newtRimFns, newtRimApply, NEWT_POL, NEWT_DEF, NEWT_SEEDS, NEWT_LAD, NEWT_LADDER, NEWT_SAME, NEWT_SPAN, NEWT_POLY_MAX, NEWT_RAT_MAX, NEWT_ABERTH_IT, NEWT_ABERTH_ROT,
     newtBackK, newtGridK, newtSeedCounts, newtUnseeded, newtStepOf, newtFamily, stepOps, rationalForm, zoomCert, paneReach, zoomClosed, setCertOn,
     REPT_DEG, REPEAT_COPIES_MAX, REPEAT_NODES_MAX, REPT_TILE_SOLVES, REPT_FAST_NODES, REPT_U, REPT_GAMMA, REPT_FORM, REPT_ROUND, REPT_FIN, REPT_VIETA, REPT_POL, REPT_AA_TOL, REPT_AA_REACH,
-    reptNode, reptEnclose, reptDisc, reptMono, reptForm, reptHead, opRept
+    reptNode, reptEnclose, reptDisc, reptMono, reptForm, reptHead, opRept, reptCuts
   } = InvOps;
   const { PATTERNS, sqAA, hexRGB, patternColor, POW_EPS, prefixStopLB, prePrefix, preCert, boxDist, rayBoxDist, powStopSet, addStopSet, addStopLB, mobStopLB,
     opFeatures } = InvPatterns;
@@ -558,7 +558,8 @@ const Inverse = (() => {
   }
   // The walk's buffer order: keys in the same step of ln(1 + D) / ORDER_D (the tie band is one step wide, in that
   // variable) are ordered by the tie rule, so the order is a total one and a buffer cut to its first entries keeps the
-  // first of that order whatever order the walk meets its members in (a band is not transitive). The entries kept are then put front to back by Inverse.order.
+  // first of that order whatever order the walk meets its members in (a band is not transitive). The entries kept are
+  // then put front to back by Inverse.order (a REPT search's stay in the walk's order, Inverse.enumerate's walkOrd).
   // The pre-mapped meshes' depth (PRE_KEY's rounding step, KEY_STEPS = 2^17 a unit of ln(1 + D)) orders sheets the same
   // way, in steps of ln(1 + D) / ORDER_D: Inverse.frontByStep(a, b) is it for a pair.
   const dStep = (D) => (D === Infinity ? Infinity : Math.round(Math.log(1 + D) / ORDER_D));
@@ -1522,7 +1523,8 @@ const Inverse = (() => {
   //  still running), tl (the tail rule's stop), kEnd (kRange's end)}].
   //  leaves: every visited leaf in walk order: {z, J (dz/dw, real 2x2 row-major), JL (dΛ/dw) | null, lvl (px),
   //  lg: [x, y] | null, lam, dX, dY (dz per pixel step), s (region distance, px), cv (coverage), cov, D (DS: the start
-  //  key's, a covering leaf's with fading poles)}. start: the start key's front leaf (prep.fadeS > 0), or null.
+  //  key's, a covering leaf's with fading poles)}. start, startR: the start key's front leaf and its runner-up
+  //  (prep.fadeS > 0; InvPatterns.frontTake, and frontWeight for the start colour's mix of the two), or null.
   //  entries: the admitted compositing buffer, front to back ({lf, D, z, cv, ...}); restT: the transmittance of the
   //  covering candidates the buffer did not keep (InvPatterns.restAcc: 1 - alpha cv / U each, a run of one set as its
   //  union; opts.alpha, default 1).
@@ -1539,7 +1541,7 @@ const Inverse = (() => {
     // the REPT search's account: root solves, pruned children, leaves left unresolved by their chain error, a node whose
     // certificate failed, the node budget reached, the pixel on the image's rim (reptClosed)
     const rst = { nodes: 0, pruned: 0, unres: 0, fail: false, cap: false, rim: false };
-    const admitLimit = Math.min(B, K + 2);
+    const admitLimit = Math.min(B, K + 2), walkOrd = ops.some((o) => o.kind === 'REPT');
     // (the key the early stops compare with: the front's, InvPatterns.satKey; a dimmed draw (not opts.all) with K past B
     // stops at the B-th key)
     // (with fading poles, prep.fadeS, the start key's front too, st (InvPatterns.frontTake): no stop before the
@@ -1549,8 +1551,10 @@ const Inverse = (() => {
     const twin = (a, b) => a.cv < 1 && b.cv < 1 && a.lvl < 1e30 && b.lvl < 1e30 && a.lg && b.lg && (a.lg[0] * b.lg[0] + a.lg[1] * b.lg[1]) < -0.5
       && isFin(a.z) && isFin(b.z) && Math.hypot(a.z.re - b.z.re, a.z.im - b.z.im) <= a.fp;
     const admit = (e) => {
+      // (a REPT search, the plan's only op, keeps its leaves in the walk's order, the first covering member in front:
+      // the GLSL ixFront's)
       let pos = ent.length;
-      for (let i = 0; i < ent.length; i++) if (byStep(e, ent[i])) { pos = i; break; }
+      for (let i = 0; i < ent.length && !walkOrd; i++) if (byStep(e, ent[i])) { pos = i; break; }
       for (const k of [pos - 1, pos]) {
         const t = ent[k];
         if (t && twin(e, t)) { t.cv = Math.min(1, t.cv + e.cv); if (t.cv > U) U = t.cv; t.merged = (t.merged || 0) + 1; return; }
@@ -1642,7 +1646,7 @@ const Inverse = (() => {
     // search ends at the first leaf that covers in full. A node whose certificate fails is not searched further
     // (rst.fail); REPEAT_NODES_MAX solves end the search (rst.cap)
     const reptRec = (j, Lf) => {
-      const o = ops[j], { P, Q, n, head } = o.p, E = prep.rept ? prep.rept.E : null;
+      const o = ops[j], { P, Q, n, head, sg } = o.p, E = prep.rept ? prep.rept.E : null;
       const pruned = (v, dv, r, J) => reptPruned(E && E[r], v, dv, pix * Math.sqrt(Math.abs(J[0] * J[3] - J[1] * J[2])));
       // (a monomial step on a disc: the closed form decides first, with no root solved, unless opts.reptClosed is false;
       // a covered pixel's leaf is the disc's centre at the preimages' |dz/dw|: it stands for the covered preimage, which
@@ -1663,7 +1667,7 @@ const Inverse = (() => {
       const go = (v, dv, depth, J, path) => {
         if (rst.nodes >= Math.min(REPEAT_NODES_MAX, opts.reptNodes || Infinity)) { rst.cap = true; return true; }
         rst.nodes++;
-        const nd = depth === 0 && head ? reptNode(head.P, head.Q, v, dv) : reptNode(P, Q, v, dv);
+        const nd = depth === 0 && head ? reptNode(head.P, head.Q, v, dv, sg) : reptNode(P, Q, v, dv, sg);
         if (!nd) { rst.fail = true; return false; }
         for (let i = 0; i < REPT_DEG; i++) {
           const d = nd.d[i], J2 = [d.re * J[0] - d.im * J[2], d.re * J[1] - d.im * J[3], d.im * J[0] + d.re * J[2], d.im * J[1] + d.re * J[3]];
@@ -1822,7 +1826,7 @@ const Inverse = (() => {
       return null;
     };
     rec(ops.length - 1, { u: w, J: [1, 0, 0, 1], JL: null, lvl: Infinity, lg: null, lam: null, anc: null, path: '' });
-    const out = { leaves, visited, capped, truncated: truncated || capped, tailInf, entries: order(ent, tw, trot), nCov, U, restT: restA.T(ent, U), start: st.c && st.c.lf };
+    const out = { leaves, visited, capped, truncated: truncated || capped, tailInf, entries: walkOrd ? ent : order(ent, tw, trot), nCov, U, restT: restA.T(ent, U), start: st.c && st.c.lf, startR: (st.c && st.r && st.r.lf) || null };
     if (ends) out.ends = ends;
     // a REPT plan's verdict for the pixel: 1 covered (a leaf covers), 0 empty (the search ran out, every leaf resolved),
     // -1 unresolved (a failed certificate, the node budget, or an unresolved leaf, and no cover)
@@ -2274,8 +2278,8 @@ const Inverse = (() => {
   return {
     LEAF_CAP, WIN_MAX, MIN_WIN, KEY_RAMP_H, IPOW_MAX, OPS_MAX, REV_MEMBERS, POLY_MAX, M_MAX, RAMP, LAM_CUT, PATTERNS, HOM_EXACT, IMAGEBOX_CAP,
     REPEAT_COPIES_MAX, REPEAT_NODES_MAX, REPT_TILE_SOLVES, REPT_FAST_NODES, REPT_U, REPT_GAMMA, REPT_FORM, REPT_ROUND, REPT_FIN, REPT_VIETA, REPT_POL, REPT_AA_TOL, REPT_AA_REACH, REPT_CF_TAYLOR, REPT_RIM,
-    newtUnseeded, newtStepOf, newtFamily, stepOps, chainOpts, rangeOpts, REPT_RANGE, affOf, programOps, planChain, pointPre, pointPlan, critValues, critForward, CRIT_INF, inverseKey, opSig, prepare, enumerate, secRange, sheetKey, front, dTie, ORDER_D, TIE_D, tieBand, keepBand, orbit, keySing, keyPeriod, keyClasses, KEY_SAME, keyW, perReduce, affStopLB, mobStopLB, POW_EPS, opFeatures, singular, singularAfter, accumulation, polyHom, imageBox, entireOp, renderCPU, rationalForm, frontByStep: byStep, order, zoomCert, paneReach, setCertOn,
-    shapePx, patternColor, Kof, Kraw, Bof, stopBand, SEC_N_MAX, homExact, refsOf, homOps, homBuilt, shapeAnchor, fwdOps, singleRootW, NEWT_K, NEWT_RAY, newtRayStages, newtRimFns, newtRimApply, NEWT_POL, NEWT_DEF, NEWT_SEEDS, NEWT_LAD, NEWT_LADDER, NEWT_SAME, NEWT_SPAN, NEWT_POLY_MAX, NEWT_RAT_MAX, NEWT_ABERTH_IT, NEWT_ABERTH_ROT, RAT_DROP, ROOT_DIR, ROOT_POLISH, ratDeg, newtBackK, newtGridK, newtSeedCounts,
+    newtUnseeded, newtStepOf, newtFamily, stepOps, chainOpts, rangeOpts, REPT_RANGE, affOf, programOps, planChain, pointPre, pointPlan, critValues, critForward, CRIT_INF, inverseKey, opSig, prepare, enumerate, secRange, sheetKey, front, dTie, tieBefore, ORDER_D, TIE_D, tieBand, keepBand, orbit, keySing, keyPeriod, keyClasses, KEY_SAME, keyW, perReduce, affStopLB, mobStopLB, POW_EPS, opFeatures, singular, singularAfter, accumulation, polyHom, imageBox, entireOp, renderCPU, rationalForm, frontByStep: byStep, order, zoomCert, paneReach, setCertOn,
+    shapePx, patternColor, Kof, Kraw, Bof, stopBand, SEC_N_MAX, homExact, refsOf, homOps, homBuilt, reptCuts, shapeAnchor, fwdOps, singleRootW, NEWT_K, NEWT_RAY, newtRayStages, newtRimFns, newtRimApply, NEWT_POL, NEWT_DEF, NEWT_SEEDS, NEWT_LAD, NEWT_LADDER, NEWT_SAME, NEWT_SPAN, NEWT_POLY_MAX, NEWT_RAT_MAX, NEWT_ABERTH_IT, NEWT_ABERTH_ROT, RAT_DROP, ROOT_DIR, ROOT_POLISH, ratDeg, newtBackK, newtGridK, newtSeedCounts,
     // internals for the node tests (and the GLSL parity tests): the cancellation-free family bases, the disc
     // enclosures of imageBox
     _trig: { asin: asinS, acos: acosS, asinh: asinhS, atan: atanS, atanh: atanhS },

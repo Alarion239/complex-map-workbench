@@ -193,7 +193,8 @@
   // (o.base: the mesh's base resolution, overriding the drawing's: the steps view's whole-plane carry mesh, which has
   // no edge to draw; each fragment's colour is its own point's exactly, the mesh only places it; o.win: the window its
   // mesh is cut to, overriding winOf(s): the steps view's outer ring of carried points, past clipWin; o.lines false: no
-  // strokes, for a mesh only the carried colour draws: that ring)
+  // strokes, for a mesh only the carried colour draws: that ring; o.warm: a warm-up's shape, never shown, whose new
+  // mesh schedules no fix-up pass: 19-steps-warm.js's svWarmLines)
   function shapeGPU(s, o) {
     if (!goodWin(clipWin)) { clipWin = viewBox(S.srcView); if (!goodWin(clipWin)) clipWin = { x0: -4, x1: 4, y0: -4, y1: 4 }; setOpt('clipWin', clipWin); }
     const win = (o && o.win) || winOf(s);
@@ -221,7 +222,7 @@
         r.skey = sk;
         r.fadeBox = null;
         r.meshRes = mesh && mesh.tri.length && GLR.ok ? GLR.createMesh(Region.meshInstances(mesh)) : null;
-        scheduleFix();
+        if (!(o && o.warm)) scheduleFix();
       }
       // a hold of another geometry is shown only while the shape's live fix-up runs
       if (r.hold && r.hold.skey !== sk && !liveOn(s, r)) dropHold(r);
@@ -959,6 +960,20 @@
   // goes on (SphereMesh's paneResume): the picture without the expiry's wedges comes as soon as it would at 2 px, and
   // its chords at the pass's bound after it (#3837))
   const SM_LINK_PANE_DEV = 0.5, SM_LINK_PANE_LATE_DEV = 1, SM_LINK_PANE_MID_DEV = 2, SM_LINK_PANE_WORK = 85000;
+  // (SM_LINK_PANE_LINE_DEV: the pass's bound, CSS px, on a line of the colour plane drawn across a leaf no boundary
+  // crosses, Contours' and Grid's where the plane is the mesh's own source (smPaneLines): its offset from its true
+  // place, the value's error over its gradient (SphereMesh's lineDev). A chord within SM_LINK_PANE_LATE_DEV still bends
+  // such a line by up to that, which shows as corners at 1:1 (#3908); the leaves a line crosses are a tenth or so of
+  // the pane's, and the pass takes them last, after its interim publication)
+  const SM_LINK_PANE_LINE_DEV = 0.5;
+  // the page's line style: Contours' sectors and Grid's step (smPaneLines's and the chords hook's)
+  function smLineStyle() { return { style: S.dc, sectors: S.sectors || 12, grid: dcGridStep() }; }
+  // the colour plane's lines a steps view's linking mesh of map m bounds in its pane pass (cfg.paneLines): Contours'
+  // and Grid's, where the mesh's source plane is the colour plane, so they are lines of its source point; else null
+  function smPaneLines(role, m) {
+    if (role !== 'SV' || (m.a || 0) !== svT() || (S.dc !== 'modulus' && S.dc !== 'grid')) return null;
+    return smLineStyle();
+  }
   // (test hooks: the pane pass's budget in evaluations, __cmwSmPaneWork; the meshes' diagnostics, cfg.diag, __cmwSmDiag;
   // the finer meshes kept after their pane passes, by slot, __cmwSmKeep)
   let smPaneWork = SM_LINK_PANE_WORK, smDiag = false, smKeep = null;
@@ -988,9 +1003,9 @@
   // for, keyed 'area|' and the map's key, stamped at the programs' birth (GLR.bareMs). One timer serves them all,
   // armed for the earliest stamp and moved only when that changes (a stamp read again within 1 ms is the same). A wait
   // that ends drops its stamp (smLinkDone); the timer's frame forgets the stamps it was due for, so a map left before
-  // its wait came due costs one frame of the left pane more, which draws what it would anyway. The stamp's own frame
-  // sets the timer: the frame that records it draws the stand-in, whose meshes ask smFor, and so smNeed,
-  // smCarryLinking and smLinkDue
+  // its wait came due costs one frame of the left pane more, which draws what it would anyway. The carried mesh's stamp
+  // sets the timer as it is recorded (svCarryBareAt): the frame that records it asked smFor before it found nothing to
+  // draw, and no other frame need come before the wait is due
   const smLink = { T: 0, at: NaN, waits: new Map() };
   // whether the wait since stamp is past SM_LINKING_MS; not yet: its frame is asked for when it is
   function smLinkDue(stamp, key = 'carry') {
@@ -1222,8 +1237,11 @@
     // (the stand-in during a rebuild may come from another meshing window: a left pan re-centred clipWin, which
     // changes the mesh's sheet order but not the image: still far nearer to it than the direct GPU draw)
     // (a linking stand-in's finer mesh, fk, replaces its coarse one once it can draw (carriedFineReady), and is asked
-    // for once the coarse one is drawn; the parked whole plane's deeper mesh, dk, likewise: 02-sm-deep.js)
-    const fk = why === 'linking' ? ck + SM_LINK_FINE_KEY : null, dk = smDeepKey(s, role, ck, why, linkOf);
+    // for once the coarse one is drawn; the parked whole plane's deeper mesh, dk, likewise: 02-sm-deep.js. fk names
+    // the lines its pane pass bounds, smPaneLines)
+    const pl = why === 'linking' && v.kind === 'flat' && smPaneLines(role, m);
+    const plk = pl ? `|L${pl.style},${pl.sectors},${pl.grid}` : '';
+    const fk = why === 'linking' ? ck + SM_LINK_FINE_KEY + plk : null, dk = smDeepKey(s, role, ck, why, linkOf);
     let best = null, fine = null, old = null;
     for (const e of sm.entries.values()) {
       if (e.ck0 !== ck0) continue;
@@ -1291,6 +1309,8 @@
         paneLateDev: why === 'linking' && v.kind === 'flat' ? SM_LINK_PANE_LATE_DEV * (v.dpr || 1) : undefined,
         paneMidDev: why === 'linking' && v.kind === 'flat' ? SM_LINK_PANE_MID_DEV * (v.dpr || 1) : undefined,
         paneWork: why === 'linking' && fine ? smPaneWork : undefined, diag: smDiag,
+        paneLines: why === 'linking' && fine && v.kind === 'flat' ? smPaneLines(role, m) : null,
+        paneLineDev: SM_LINK_PANE_LINE_DEV * (v.dpr || 1),
         budgetMs: SM_MS_CAP * xw, maxNodes: SM_NODES * xn,
       };
       const ck0 = smContent(s, role, kind, m, false) + (why === 'linking' ? '|link' : '');
@@ -1353,8 +1373,10 @@
         let liveN = 0;
         for (const j of sm.jobs.values()) if (j.mesh && j !== job) liveN += j.mesh.nodes;
         if (liveN > SM_LIVE_NODES) for (const j of [...sm.jobs.values()]) if (j !== job && j.mesh && j.deep) smCancel(j);
-        // (the pre-mapped programs link in the background while the job runs, not at the mesh's first draw)
+        // (the pre-mapped programs link in the background while the job runs, not at the mesh's first draw; the steps view's
+        // carried colour's is linked and first drawn then too, svSmWarm)
         if (!job.mesh && GLR.prestart) GLR.prestart(job.kind === 'globe' ? ['regionSP'] : ['regionP']);
+        if (job.role === 'SV' && job.kind === 'flat' && job.why !== 'linking') svSmWarm();
         // TEST-HOOK (dropped from the published page by build.py)
         // (the page's JS heap before the slice, where the browser gives it: a slice over 6 ms takes it and the heap after
         // it into its stats.long entry, MB, so a suite tells a collection's pause inside a slice from the mesher's work,
@@ -1369,6 +1391,8 @@
         const sc = job.sched || (job.sched = { phase: {}, yields: 0, waitMs: 0, end: 0 }), ph = job.mesh ? job.mesh.phase : -1;
         sc.phase[ph] = (sc.phase[ph] || 0) + 1;
         if (sc.end) { sc.yields++; sc.waitMs += t0 - sc.end; }
+        // (sm.inPass: a pane pass's slice runs, for the WebGL calls counted inside one, __cmwSmPassGl)
+        sm.inPass = !!job.pane;
         // TEST-HOOK
         let st;
         try {
@@ -1389,6 +1413,12 @@
         if (dt > 6) (sm.stats.long || (sm.stats.long = [])).push([+dt.toFixed(1), job.slices, job.mesh ? job.mesh.phase : -1]);
         // TEST-HOOK (dropped from the published page by build.py)
         job.sched.end = performance.now();
+        // (each pass slice marked in the page's trace, named by its wall time dt, ms, its job (stats.long's: its shape's
+        // slot, + a finer mesh, ~ a coarse one), the mesher's phase at its start, and its index among the job's slices and
+        // among the pass's, from 1: a suite matches the mark to the task that ran the slice and reads that task's thread
+        // time; the mark itself is cleared at once)
+        sm.inPass = false;
+        if (job.pane) { const mk = ['cmwPassSlice', dt, job.slot.split('|')[0] + (job.fine ? '+' : job.why === 'linking' ? '~' : ''), ph, job.slices, job.paneSl.n].join(' '); performance.mark(mk); performance.clearMarks(mk); }
         if (dt > 6 && sm.stats.heap0 != null) {
           const pm = /** @type {any} */ (performance).memory;
           sm.stats.long[sm.stats.long.length - 1].push(Math.round(sm.stats.heap0 / 1e6), Math.round(pm.usedJSHeapSize / 1e6),
@@ -1443,7 +1473,9 @@
     const refines = smRefines(sm.entries.values(), e);
     // one mesh per slot: its older meshes (another content or view) go now, but a linking stand-in's coarse mesh,
     // kept until its finer one can draw (smFor); the new one is the stand-in of the slot's next rebuild
-    for (const x of [...sm.entries.values()]) if (x.slot === e.slot && !(job.fine && x.ck + SM_LINK_FINE_KEY === e.ck)) smDrop(x);
+    for (const x of [...sm.entries.values()]) {
+      if (x.slot === e.slot && !(job.fine && e.ck.startsWith(x.ck + SM_LINK_FINE_KEY))) smDrop(x);
+    }
     sm.entries.set(e.key, e); sm.cpuBytes += bytes;
     sm.stats.built++; if (data.partial) sm.stats.partial++;
     // memory: the least recently drawn published meshes go first

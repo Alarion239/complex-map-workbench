@@ -208,23 +208,30 @@ ok('sin z, the view panned: the crosses follow, at each π/2 + kπ in the window
 // on a phone, a ring drawn smaller than a finger's reach (s = 40: 10 px): a finger on its far side, 20 px from the
 // square, drags the disc, not the square; a finger 40 px off the ring leaves the disc and draws a new one. Each press
 // keeps the plane's view, the selection and the pointer and touch events that reached the window (their targets, and
-// whether the page took them), for a failing run
+// whether the page took them), and each pointermove's time after the pointerdown by the events' own clock, for a
+// failing run.
+// The drag's samples carry a finger's times (at, seconds since the epoch): 15 ms apart, ending when the press is sent, so
+// every one is past when it is sent. The page reads a finger held within its slop for HOLD_MS (450 ms, 14-interaction.js)
+// by the events' timeStamps as a long press, a probe that moves nothing. Unstamped, each sample takes the time it is
+// sent, and each is sent once the page has acked the one before: on a slow renderer the page is busy for over 450 ms
+// after the press (the twins lit, the plane drawn), so the second sample, 6 px out, was stamped past the long press
 {
-  const t = (type, pts) => send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], i) => ({ x, y, id: i + 1 })) });
+  const t = (type, pts, at) => send('Input.dispatchTouchEvent', { type, timestamp: at, touchPoints: pts.map(([x, y], i) => ({ x, y, id: i + 1 })) });
   const snap = () => ev(`({ view: __cmwPlaneMenu().view('L'), sel: __cmwShapes().selected, ids: __cmwShapes().shapes.map((s) => s.id), tool: __cmwPick().tool })`);
   const press = async (re, im) => {
     await open(M3, [{ id: 'd', kind: 'disc', c: [1.1, 0], r: 0.25, stage: 1 }], [1, 0, 40], true);
     await select('d');
     await pickOn();
     const L2 = await look(), w = await page(await at(re, im)), d0 = await target();
-    await ev(`(() => { window.__tl = []; const d = (e) => (e.target.id ? '#' + e.target.id : e.target.tagName); for (const ty of ['pointerdown', 'touchstart', 'pointerup', 'touchend', 'pointercancel', 'touchcancel']) { window.addEventListener(ty, (e) => window.__tl.push([ty, 'capture', d(e)]), true); window.addEventListener(ty, (e) => window.__tl.push([ty, 'bubble', e.defaultPrevented]), false); } return 1; })()`);
+    await ev(`(() => { window.__tl = []; const d = (e) => (e.target.id ? '#' + e.target.id : e.target.tagName); for (const ty of ['pointerdown', 'touchstart', 'pointerup', 'touchend', 'pointercancel', 'touchcancel']) { window.addEventListener(ty, (e) => window.__tl.push([ty, 'capture', d(e)]), true); window.addEventListener(ty, (e) => window.__tl.push([ty, 'bubble', e.defaultPrevented]), false); } window.__tm = []; window.addEventListener('pointerdown', (e) => { window.__t0 = e.timeStamp; }, true); window.addEventListener('pointermove', (e) => window.__tm.push(Math.round(e.timeStamp - window.__t0)), true); return 1; })()`);
     const v0 = await snap();
-    await t('touchStart', [w]);
-    for (let i = 1; i <= 8; i++) { await t('touchMove', [[w[0] - 3 * i, w[1]]]); await sleep(15); }
-    await t('touchEnd', []);
+    const t0 = Date.now() / 1000 - 9 * 0.015;
+    await t('touchStart', [w], t0);
+    for (let i = 1; i <= 8; i++) await t('touchMove', [[w[0] - 3 * i, w[1]]], t0 + 0.015 * i);
+    await t('touchEnd', [], t0 + 0.015 * 9);
     await frames();
     const d1 = await target(), v1 = await snap();
-    return { square: L2 && L2.square, w, d0, d1, v0, v1, events: await ev('window.__tl'), drawn: !!L2 && !!L2.square };
+    return { square: L2 && L2.square, w, d0, d1, v0, v1, events: await ev('window.__tl'), moves: await ev('window.__tm'), drawn: !!L2 && !!L2.square };
   };
   const movedDisc = (q) => q.d1.r === q.d0.r && Math.abs(q.d1.c[0] - q.d0.c[0]) > 0.1;
   info.small = await press(0.85, 0);

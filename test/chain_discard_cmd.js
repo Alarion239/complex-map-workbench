@@ -46,9 +46,10 @@ const c = await ev(`({ s: ${STATS}, key: GLR.chainKey })`);
 info.afterEdit = c;
 ok('an edit after Undo: the undone chain is freed', !c.s.keys.includes(kB), { c, kB });
 
-// Undo / Redo cycles do not grow what the chains own. The base is read after one cycle: an undo restores the view
-// its entry saved (svLoad), here Inside regions where the edit showed Everywhere, and the last plane's glides then
-// draw with the carried meshes, whose programs the warm-up links once for the chain. Each count is read at rest with
+// Undo / Redo cycles do not grow what the chains own. The base is read after one cycle: the edit changed the scope (its
+// chain adopted on Everywhere from Inside regions, a change its history entry keeps), so an undo shows Inside regions
+// and a redo Everywhere, and in Inside regions the last plane's glides draw with the carried meshes, whose programs the
+// warm-up links once for the chain. Each count is read at rest with
 // the shown chain's warm-ups done (invWarm; the reversion table not building or waiting): a wait that runs out fails
 // its own row, so a warm-up that never ends cannot pass for a count that does not grow. The chain programs, the
 // inverse programs and the cached evaluations are each held to the base

@@ -7,7 +7,8 @@
 //   node ci/lint_ratchet.js check eslint.json tsc.txt     exit 1 when either count is above its baseline
 //   node ci/lint_ratchet.js update eslint.json tsc.txt    write the counts as the new baseline (refused when one is higher)
 // eslint.json: `eslint -f json -o eslint.json`; tsc.txt: the output of `npm run typecheck` (tsc's plain output).
-// ESLint warnings are not counted: the rules that warn (max-lines, no-shadow, ...) are on their way to errors one by one.
+// ESLint warnings are not counted: the rules that warn (no-shadow, ...) are on their way to errors one by one. max-lines is
+// an error (1,500 counted lines, or a file's SIZE_BUDGET entry in eslint.config.js), so a file that grows past its limit fails here.
 const fs = require('fs');
 const path = require('path');
 

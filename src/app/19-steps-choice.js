@@ -21,9 +21,11 @@
     svChoiceHeld[key] = v;
   }
   // the value svAdopt sets for key: the one chosen for this chain while it waited, else the view's (v); the choice
-  // is used up
-  function svAdopted(key, v) {
+  // is used up. edit: the chain adopted is another one an edit or an example loaded, so a scope it changes is that edit's
+  // change, kept on its history entry (histScopeEdit)
+  function svAdopted(key, v, edit) {
     const h = svChoiceHeld, kept = !!h && h.sig === svSigNow() && h.from === SV.sig && key in h, chosen = kept ? h[key] : v;
     if (h) delete h[key];
+    if (edit && key === 'scope') histScopeEdit(SV[key], chosen);
     return chosen;
   }

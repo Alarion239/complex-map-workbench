@@ -9,6 +9,8 @@
 // - then, at rest there, the warm-up queued twice on one key in one task (svPrestartInv, as a frame's requeue and a
 //   prestart can): control, its steps run; every one of its steps is the second queue's (svInvGen: the first one's chain
 //   ends at its next step), so two queues of one key never both go on.
+// The scope not shown's jobs wait for the page's first glide to land (#4115): no glide lands here, so they are held, and a
+// queue that holds nothing else ends at its idle step with them set aside (info's held).
 // In the steps view (ci/suite_views.js). A command file for a CDP daemon (test/cdp_kit README); prints
 // { pass, fails, info }.
 const fails = [], info = {};
@@ -26,8 +28,10 @@ const ready = await settled({ max: 120000, panes: false, until: '!!__cmwSteps().
 info.start = { ok: ready.ok, inverse: await ev('__cmwSteps().ready.parts.inverse || null') };
 ok('the chain reads prepared on plane 0, its warm-up done (control)', ready.ok, info.start);
 const state = () => ev('(() => { const s = __cmwSteps(), r = s.ready; return { x: s.x, moving: s.moving, invWarm: s.invWarm, jobs: s.invJobs.length, inverse: r.parts.inverse || null }; })()');
-// (the jobs queued, as svPrestartInv builds them, each time the queue goes from empty to some)
-await ev(`(() => { window.__wrq = []; let was = 0; const look = () => { const j = __cmwSteps().invJobs; if (j.length && !was) window.__wrq.push({ x: __cmwSteps().x, jobs: j.map((q) => [q.b, q.u, q.land ? 'land' : q.mask ? 'mask' : q.scope ? 'scope' : '']) }); was = j.length; requestAnimationFrame(look); }; requestAnimationFrame(look); return 1; })()`);
+// (the jobs queued, as svPrestartInv builds them, each time the queue goes from empty to some; held: the scope jobs that
+// wait for the first landing (__cmwSteps().scopeHeld), which leave the queue at its idle step once they are all it holds)
+const kindOf = 'const kind = (q) => [q.b, q.u, q.land ? "land" : q.mask ? "mask" : q.scope ? "scope" : ""];';
+await ev(`(() => { ${kindOf} window.__wrq = []; let was = 0; const look = () => { const s = __cmwSteps(), j = s.invJobs; if (j.length && !was) window.__wrq.push({ x: s.x, jobs: j.map(kind), held: (s.scopeHeld || []).map(kind) }); was = j.length; requestAnimationFrame(look); }; requestAnimationFrame(look); return 1; })()`);
 await ev('__cmwSteps({ x: 0.5 }); 1');
 // (parked with nothing queued, so the record starts empty and its next entry is the colour's plane's prestart)
 const atHalf = await settled({ max: 60000, panes: false, until: '__cmwSteps().x === 0.5 && !__cmwSteps().invJobs.length' });
