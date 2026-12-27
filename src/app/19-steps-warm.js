@@ -62,6 +62,10 @@
   // (test hook, __cmwSteps({ holdLayer }): while set, the layer jobs (svLayerJob) stay queued and the other jobs go on;
   // the queue, which looks again every SV_INV_WARM_AGAIN_MS while jobs are left, takes them once it is cleared)
   let svLayerHold = false;
+  // (test hook, __cmwSteps({ holdInvLast }): while set, the queue keeps its last job, or its held scope jobs (svScopeHeld)
+  // once they are all that is left: it looks at them again every SV_INV_WARM_AGAIN_MS and never ends, so __cmwSteps's
+  // invWarm reads false; test/steps_ready_mask_cmd.js's must-fail)
+  let svInvLastHold = false;
   // when an edit last changed the chain shown, as svPrestart sees it: 0 for the chain the page opened with, which no edit
   // made, so its warm draw (svWarmCarry's t0) waits for input alone
   let svChainSeen = null, svChainAt = 0;
@@ -670,6 +674,8 @@
       const R0 = svReady(null, true), failed = R0.failed;
       if (failed) { svInvJobs = []; requestRender('L'); return; }
       if (key !== svInvKey()) { svInvJobs = []; svReady(null); svInvRequeue(); return; }
+      // (the test hook's hold of the queue's last job, svInvLastHold)
+      if (svInvLastHold && (svInvJobs.length === 1 || svInvJobs.every(svScopeHeld))) { setTimeout(again, SV_INV_WARM_AGAIN_MS); return; }
       // (the scope jobs held, svScopeHeld, all that is left: they leave the queue, which ends as an empty one does. svReady
       // is read first, not peek, as the step below reads it while jobs are left: a part short of programs no job asks for
       // (a change of the seed check, an evicted program) queues the warm-up again (svPrestartInv, a new gen) while the jobs

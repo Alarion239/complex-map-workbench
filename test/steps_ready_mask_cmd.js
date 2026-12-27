@@ -15,11 +15,16 @@
 //   redrawn) is no transition, and info counts it;
 // - at the end the warm-up's queue is done (invWarm) and the inverse part whole. The end is read once the queue has
 //   drained (invWarm, waited for by state for at most DRAIN_MS after the watch), so a loaded host that slows its last
-//   jobs is not read early; where the queue has still not drained at that bound with the host busy (the 1-minute load's
-//   peak over the wait at or over ci/perf_busy.js's quiet line), the row is not judged (noCheck, naming the load), and on
-//   a quiet host it fails;
-// - Play pressed then: the thread moves and the play ends within PLAY_MS, and no inverse program is linked after the
-//   press (GLR.profile(), ?glprof): every program the gauge counted is one the press drew;
+//   jobs is not read early; where the queue has still not drained at that bound with the host busy (ci/perf_busy.js's
+//   guard, foreign CPU where /proc is, over the section from the watch's start to the drain's end, at or over its
+//   limit), the row is not judged (noCheck, naming the reading), and on a quiet host it fails. Its must-fail, a case of
+//   its own (HELD): the queue's last job held by a test hook (__cmwSteps({ holdInvLast })), so the queue never
+//   drains, and the row's condition reads false (the drain's bound there HOLD_MS: the hold never ends, so a longer
+//   bound reads the same);
+// - timing, reported (ci/browser_suites.js TIMING, not gated): the queue drains within HOLD_MS of the watch's end, so a
+//   slow drain is seen though DRAIN_MS absorbs it; judged where the guard reads the section quiet, else noCheck;
+// - Play pressed then (not in HELD): the thread moves and the play ends within PLAY_MS, and no inverse program is
+//   linked after the press (GLR.profile(), ?glprof): every program the gauge counted is one the press drew;
 // - Inside regions: the id the warm-up's mask job asked for (__cmwMaskAsked, its last) is the id the gauge counts for
 //   the mask (GLR.invIdOf of SV_INV_MASK's state, read before the press); and where the press draws the mask's fills (a
 //   region of plane 0: FORM0, with a formula region, so the formula bundle in the id is not empty), the counted id is
@@ -28,14 +33,13 @@
 // The scenes: the Mountain King (example 15; a curve on plane 0, no staged region), STAGED (a disc on plane 2 of √z
 // then sin, glide_perf's cbsin: svCarryShapes takes the whole plane, SV_ALL, for it at rest) and FORM0 (a formula
 // region and a disc on plane 0 of the same chain: the press draws the disc's fills).
-// A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, noCheck, info }.
+// A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, noCheck, info, guard }.
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT)
   || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const { BASE } = process.mainModule.require(path.join(DIR, '..', 'regress', 'perf', 'scenes.js'));
 const fails = [], info = {}, noCheck = [];
-const os = process.mainModule.require('os'), BUSY = process.mainModule.require(path.join(DIR, '..', '..', 'ci', 'perf_busy.js'));
-// (the 1-minute load at or over which the host is busy: the perf gate's line for this machine's cores)
-const LOAD_MAX = BUSY.defaultLoadMax(os.cpus().length);
+// (the guard of the end row's noCheck and of the timing row: ci/perf_busy.js's)
+const BUSY = process.mainModule.require(path.join(DIR, '..', '..', 'ci', 'perf_busy.js'));
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
 const VIEW_W = 1440, VIEW_H = 900, LOAD_MS = 30000, READY_MS = 60000, SAVE_MS = 20000, PLAY_MS = 120000;
 // (the watch after the first ready: the warm-up's queue ended (invWarm) 1.5-3.2 s after the first ready on the five
@@ -57,6 +61,9 @@ const FORM0 = Object.assign({}, STAGED, {
 });
 // (a frame: a spell of not-ready shorter than it, with only the 'redraw' part short, is no transition)
 const FRAME_MS = 16.7;
+// (the must-fail's case: the case that went red in the exact-2 shard's gate, #3946, with the queue's last job held)
+const HELD = { tag: 'must-fail: mk in, saved, the last job held', scene: 'mk', scope: 'in', saved: true, form: 'whole',
+  hold: true };
 const CASES = [
   { tag: 'mk in, saved', scene: 'mk', scope: 'in', saved: true, form: 'whole' },
   { tag: 'mk in, switch', scene: 'mk', scope: 'in', saved: false, form: 'whole' },
@@ -143,24 +150,29 @@ const run = async (c) => {
     await go(url);
     await settled({ max: LOAD_MS, until: up });
   }
+  if (c.hold) await ev('(__cmwSteps({ holdInvLast: true }), 1)');
   await ev(WATCH);
+  // (the guarded section from here to the drain's end: one reading of the machine before it, no wait for a quiet one)
+  if (!c.hold) await BUSY.guardWait({ maxWaitMs: 0, pollMs: 1000 });
   const first = await settled({ max: READY_MS, only: true, until: 'window.__rmq.at > 0' });
   const held = first.ok
     ? await settled({ max: HOLD_MS + 20000, only: true, until: 'window.__rmq.done' })
     : { ok: false };
   const q = await ev('({ ...window.__rmq })');
-  const host = BUSY.watchLoad();
-  const drain = held.ok ? await settled({ max: DRAIN_MS, only: true, until: '__cmwSteps().invWarm' }) : { ok: false, ms: 0 };
-  host.sample();
-  host.stop();
+  const drain = held.ok ? await settled({ max: c.hold ? HOLD_MS : DRAIN_MS, only: true, until: '__cmwSteps().invWarm' })
+    : { ok: false, ms: 0 };
+  const g = c.hold ? null : BUSY.sectionGuard();
   const end = await ev(END);
+  if (c.hold) return { first: first.ok, held: held.ok, q, drained: drain.ok, drainMs: drain.ms, end };
   await ev(PRESS);
   const play = await settled({ max: PLAY_MS, only: true, until: played });
   const d = await ev('({ ...window.__rmd })');
   const linked = await ev(`GLR.profile().filter((x) => x.inv && x.t0 > ${d.at}).map((x) => x.key)`);
-  return { first: first.ok, held: held.ok, q, drained: drain.ok, drainMs: drain.ms, loadPeak: +host.peak.toFixed(2), end,
-    play: play.ok, drawn: d.ids, linked };
+  return { first: first.ok, held: held.ok, q, drained: drain.ok, drainMs: drain.ms,
+    guard: { quiet: g.quiet, note: g.note, why: g.why }, end, play: play.ok, drawn: d.ids, linked };
 };
+// the end row's condition: the queue done and the inverse part whole
+const endOk = (end) => end.invWarm && !!end.inv && end.inv.total > 0 && end.inv.done === end.inv.total;
 for (const c of CASES) {
   const w = info[c.tag] = await run(c);
   const { q, end } = w;
@@ -172,10 +184,17 @@ for (const c of CASES) {
     w.note = 'whole ready and the half unit recorded, not judged: work found after ready, #3946';
   }
   const endRow = `${c.tag}: the warm-up's queue is done and the inverse part whole at the end`;
-  if (w.held && !w.drained && w.loadPeak >= LOAD_MAX) {
-    noCheck.push(`${endRow}: the queue had not drained ${DRAIN_MS} ms after the watch with the host busy (1-minute load`
-      + ` peak ${w.loadPeak}, busy at ${LOAD_MAX}; ${end.jobs} job(s) left: ${end.left.join(', ')}), not judged`);
-  } else ok(endRow, end.invWarm && !!end.inv && end.inv.total > 0 && end.inv.done === end.inv.total, end);
+  if (w.held && !w.drained && !w.guard.quiet) {
+    noCheck.push(`${endRow}: the queue had not drained ${DRAIN_MS} ms after the watch with the host busy`
+      + ` (${w.guard.why};`
+      + ` ${end.jobs} job(s) left: ${end.left.join(', ')}), not judged`);
+  } else ok(endRow, endOk(end), end);
+  const timingRow = `${c.tag}: timing: the warm-up's queue drains within ${HOLD_MS} ms of the watch's end`;
+  // (none without the watch's end to time from: the watch's row above is red then)
+  if (w.held && w.guard.quiet) {
+    ok(timingRow, w.drained && w.drainMs <= HOLD_MS, { drained: w.drained, drainMs: w.drainMs, guard: w.guard.note });
+  }
+  else if (w.held) noCheck.push(`${timingRow}: ${w.guard.why} (drained ${w.drained}, ${w.drainMs} ms), not judged`);
   ok(`${c.tag}: Play pressed then plays to its end, and no inverse program is linked after the press`,
     w.play && w.linked.length === 0, { play: w.play, linked: w.linked });
   if (c.scope === 'in') {
@@ -190,8 +209,16 @@ for (const c of CASES) {
       { counted: end.counted, drawn: w.drawn });
   } else if (c.scope === 'in') w.maskFills = w.drawn.length ? w.drawn : 'none drawn: no region of plane 0';
 }
+// the must-fail: with the queue's last job held, the end row's condition reads false (whatever the guard reads: the
+// hold, not the host, keeps the queue from draining)
+{
+  const w = info[HELD.tag] = await run(HELD);
+  ok(`${HELD.tag}: ready reads true and the watch ends (control)`, w.first && w.held, w);
+  ok(`${HELD.tag}: the queue does not drain and the end row's condition reads false, a job left`,
+    w.held && !w.drained && !endOk(w.end) && w.end.jobs > 0, w.end);
+}
 const errs = (x) => (x.t === 'EXC' || x.t === 'error' || x.t === 'log-error')
   && !/Failed to load resource/.test(x.m || '');
 const exc = (await logs()).filter(errs);
 ok('no console errors', exc.length === 0, exc.slice(0, 4));
-return { pass: fails.length === 0, fails, noCheck, info };
+return { pass: fails.length === 0, fails, noCheck, info, guard: BUSY.guardTally() };
