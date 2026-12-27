@@ -32,13 +32,18 @@
 //   draw of the fix makes); with it drawn writing every channel (warmMaskAll: the state the
 //   app's cold-program warm-up drew it in), R4 is red (its alpha-only state first drawn in the window); with the
 //   upsample left out (invUpWarm: false), R2 is red;
-// - ready, cold: the page's time from its start to the press is at most READY_COLD_MS for its scene and dpr (the largest
-//   of six cold runs on the fix and twice their standard deviation, rounded down to 5 ms, as #3946's press rows: cold
-//   ready spreads over 0.7-1.7 s, so a bar of the largest and 75 is beaten by a seventh run about one time in seven; a
-//   ratchet on what the warm-up costs before ready, which with the small target is the compile alone, and #3961 makes
-//   cheaper); judged as R1 is, only with a cold cache, as R3's must-fail, and only at a dpr it has a bar for;
-// - timing (reported, ci/browser_suites.js's TIMING): with a warm cache, ready within READY_WARM_MS, built as the cold
-//   bar from six warm runs. With a warm cache the cold rows are each in noCheck, named.
+// - ready, cold: the page's time from its start to the press, over the ready of the same scene on a page of its own loaded
+//   again straight after it, in the cache the cold page filled (same scope, dpr and size, in the same run), is at most
+//   READY_COLD_RATIO for its scene and dpr. Cold ready is the warm-up's pipeline builds, serial on llvmpipe's one queue
+//   thread, so it follows the host's single-core speed; the reload's ready is the same page's work without those builds,
+//   and the ratio cancels most of the host (#4212). A regression ceiling on what the warm-up costs before ready (the
+//   largest of the cold runs and twice their standard deviation, rounded up to 0.01, as a ratio of two scenes measured in
+//   the same run): a build without the landing mask's and the upsample's warm-ups reads ready sooner, so R2 and R4 are the
+//   rows that catch the build moving back into the press. A warm-side regression lowers the ratio, which the warm ready
+//   bar (below) covers. Judged as R1 is, both pages, only with a cold cache, as R3's must-fail, and only at a dpr it has a
+//   bar for. The cold ready in ms, the reload's and the ratio go to info with the host's CPU model (info.host);
+// - timing (reported, ci/browser_suites.js's TIMING): with a warm cache, ready within READY_WARM_MS (the largest of six
+//   warm runs and twice their standard deviation, rounded down to 5 ms). With a warm cache the cold rows are each in noCheck, named.
 // ci/browser_suites.js runs it twice: cold, with MESA_SHADER_CACHE_DIR a fresh directory of its own (the suite fails if
 // that directory is not cold as it starts, and removes it as it ends), and warm.
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names.
@@ -56,16 +61,22 @@ const ARRIVE_MS = 20000;     // the longest from the press to the rest on the la
 // largest of twelve runs on the fix, six with a cold cache and six warm; mk: 217 ms, steps_arrive_cold#warm on #3963
 // alone at 6f55f02d9, judged under LOAD_MAX 4, 21 Dec)
 const PRESS_MOVE_MS = { op: 155, mk: 290 };
-// (per scene and dpr, 'op@1': the ready bars; see the header. Cold: noisy ms, the largest + 2 SD, rounded down to 5;
-// gate runner A-P6, 6 solo runs at b366a3828, 2026-12-26, on lavapipe, Vulkan 1.4.318, Xeon @ 2.30GHz with 4 cores,
-// 1-minute load 0.56-1.77 (#3603): op@1 10763, 10829, 10928, 12412, 11395, 10813 (SD 641.7); mk@1 10061, 9314, 9613,
-// 10745, 10162, 9315 (SD 560.5). A regression ceiling on what the warm-up costs before ready: a build without the
-// landing mask's and the upsample's warm-ups reads ready sooner (cold, 10136 and 8463 ms), so R2 and R4 are the rows
-// that catch it. Warm: the largest of six runs on the fix and twice their SD, rounded down to 5 ms: 4263-5228 (SD 356)
-// and 4071-8634 (SD 1807: the run after a cold one finds the Mountain King's programs half in the default cache))
-const READY_COLD_MS = { 'op@1': 13695, 'mk@1': 11865 };
+// (per scene and dpr, 'op@1': the cold ready's ratio bars; see the header. PROVISIONAL, PENDING THE SECOND RUNNER'S RUNS:
+// one runner's runs alone, largest + 2 SD (sample), rounded up to 0.01; the bar is derived again from these and at least
+// six more on a gate runner (#4212). 6 cold runs at ec202ad97 with this suite, 2026-12-27, one container, on lavapipe,
+// Vulkan 1.4.318, Intel(R) Xeon(R) Processor @ 2.30GHz with 4 cores, 1-minute load 0.64-1.82, a fresh
+// MESA_SHADER_CACHE_DIR each (cold ms / reload ms = ratio):
+// op@1 10180/3748 = 2.716, 10313/3731 = 2.764, 10213/3714 = 2.750, 10231/3731 = 2.742, 10247/3748 = 2.734,
+// 10313/3764 = 2.740 (SD 0.0160: 2.796);
+// mk@1 8738/3648 = 2.395, 8810/3694 = 2.385, 8759/3647 = 2.402, 8874/3681 = 2.411, 8908/3631 = 2.453,
+// 8874/3647 = 2.433 (SD 0.0254: 2.504).
+// Red first: 30 extra programs linked and drawn once in the upsample's warm-up, before ready, read 3.091 and 2.650)
+const READY_COLD_RATIO = { 'op@1': 2.80, 'mk@1': 2.51 };
+// (the ready bars with a warm cache: the largest of six runs on the fix and twice their SD, rounded down to 5 ms:
+// 4263-5228 (SD 356) and 4071-8634 (SD 1807: the run after a cold one finds the Mountain King's programs half in the
+// default cache))
 const READY_WARM_MS = { 'op@1': 5940, 'mk@1': 12245 };
-// (a cold driver cache, which R3's must-fail and the cold ready bar need: MESA_SHADER_CACHE_DIR set, to a directory that
+// (a cold driver cache, which R3's must-fail and the cold ready ratio need: MESA_SHADER_CACHE_DIR set, to a directory that
 // holds no more than COLD_START_BYTES as the suite starts: what Chrome's own start-up writes there, 1.31 MB, and none of
 // a page's programs (one run of this suite leaves 2.44 MB); ci/browser_suites.js's cold run gives each run a fresh one.
 // info.cache: its size at the start and the end)
@@ -81,7 +92,7 @@ ok(`the cold run's fresh cache directory holds at most ${COLD_START_BYTES} bytes
 const os = process.mainModule.require('os'), BUSY = process.mainModule.require(path.join(DIR, '..', '..', 'ci', 'perf_busy.js'));
 // (the 1-minute load above which a timed row is not judged)
 const LOAD_MAX = BUSY.defaultLoadMax(os.cpus().length);
-// (the host's CPU model and core count, which the ready bars depend on)
+// (the host's CPU model and core count, which the ready times in ms depend on)
 info.host = { cpu: os.cpus()[0].model, cores: os.cpus().length };
 const RECORDER = `(() => {
   const R = window.__ac = { all: new Map(), press: null, ticks: [], long: [], links: [] };
@@ -144,8 +155,9 @@ const SCENES = [
 ];
 const renderer = async () => String(await ev("(() => { const g = window.GLR && GLR.gl, e = g && g.getExtension('WEBGL_debug_renderer_info'); return e ? String(g.getParameter(e.UNMASKED_RENDERER_WEBGL) || '') : ''; })()"));
 // scene sc on a fresh page, __cmwSteps' switches o made once the hook is there, pressed at its first ready frame -> the
-// press's window: { pressed, readyMs, frame0, rested, links, long, fresh, renderer, load }
-async function pressCold(sc, o) {
+// press's window: { pressed, readyMs, frame0, rested, links, long, fresh, renderer, load }; with readyOnly, the page left
+// at the press: { pressed, readyMs, renderer, dpr, load }
+async function pressCold(sc, o, readyOnly) {
   const ns = 'svac' + Date.now();
   await go(`http://localhost:${PORT}/gl-helpers.html`);
   await settled({ panes: false });
@@ -158,6 +170,7 @@ async function pressCold(sc, o) {
     requestAnimationFrame(tick); }; requestAnimationFrame(tick); return 1; })()`);
   const w = await settled({ max: READY_MS, panes: false, until: '__ac.press != null' });
   if (!w.ok) return { pressed: false, parts: await ev('JSON.stringify(__cmwSteps().ready.parts)') };
+  if (readyOnly) return { pressed: true, readyMs: Math.round(await ev('__ac.press')), renderer: await renderer(), dpr: await ev('devicePixelRatio'), load: +os.loadavg()[0].toFixed(2) };
   // (the rest: the first frame on the landing plane, not moving; the window runs on REST_AFTER_MS after it)
   await settled({ max: ARRIVE_MS, panes: false, until: `!__cmwSteps().moving && Math.abs(__cmwSvX() - ${sc.land}) < 1e-6` });
   await ev(`(__ac.rest = performance.now() - __ac.press, 1)`);
@@ -188,12 +201,23 @@ try {
     if (judged(r)) {
       ok(`${sc.name}: R1: the press moves the thread within ${PRESS_MOVE_MS[sc.id]} ms`, r.frame0 <= PRESS_MOVE_MS[sc.id], { frame0: r.frame0 });
       ok(`${sc.name}: R3: no task over ${BUILD_MS} ms starts from the press to ${REST_AFTER_MS} ms after the rest`, worst(r) <= BUILD_MS, r.long);
-      const at = `${sc.id}@${r.dpr}`, bar = (COLD ? READY_COLD_MS : READY_WARM_MS)[at];
-      if (!bar) noCheck.push({ name: `${sc.name}: the ready bar`, why: `no ${COLD ? 'cold' : 'warm'} bar at dpr ${r.dpr}`, got: { readyMs: r.readyMs } });
-      else if (COLD) ok(`${sc.name}: ready, cold: the page reads ready within ${bar} ms of its start (#3961 makes it cheaper)`, r.readyMs <= bar, { readyMs: r.readyMs });
-      else ok(`timing: ${sc.name}: ready, warm cache: the page reads ready within ${bar} ms of its start`, r.readyMs <= bar, { readyMs: r.readyMs });
-      if (!COLD) noCheck.push({ name: `${sc.name}: ready, cold (#3961)`, why: `no cold driver cache (MESA_SHADER_CACHE_DIR ${COLD_DIR ? `holds ${info.cache.start} bytes` : 'unset'}): the suite's cold run judges it`, got: { readyMs: r.readyMs } });
-    } else noCheck.push({ name: `${sc.name}: R1, R3 and the ready ratchet`, why: `renderer ${r.renderer || '(not read)'}, 1-minute load ${r.load} (judged on llvmpipe under ${LOAD_MAX})`, got: { frame0: r.frame0, worst: worst(r), readyMs: r.readyMs } });
+      const at = `${sc.id}@${r.dpr}`;
+      if (COLD) {
+        // (the same scene again, in the cache this page filled: the ratio's denominator)
+        const again = I.reload = await pressCold(sc, null, true), bar = READY_COLD_RATIO[at];
+        const ratio = again.pressed ? +(r.readyMs / again.readyMs).toFixed(3) : null;
+        I.ready = { coldMs: r.readyMs, reloadMs: again.readyMs, ratio };
+        if (!again.pressed) ok(`${sc.name}: control: the scene loaded again reads ready`, false, again);
+        else if (!judged(again)) noCheck.push({ name: `${sc.name}: ready, cold, over the reload`, why: `the reload's renderer ${again.renderer || '(not read)'}, 1-minute load ${again.load} (judged on llvmpipe under ${LOAD_MAX})`, got: I.ready });
+        else if (!bar) noCheck.push({ name: `${sc.name}: ready, cold, over the reload`, why: `no bar at dpr ${r.dpr}`, got: I.ready });
+        else ok(`${sc.name}: ready, cold: the page reads ready within ${bar} times the ready of the same scene loaded again in the cache it filled`, ratio <= bar, I.ready);
+      } else {
+        const bar = READY_WARM_MS[at];
+        if (!bar) noCheck.push({ name: `${sc.name}: the ready bar`, why: `no warm bar at dpr ${r.dpr}`, got: { readyMs: r.readyMs } });
+        else ok(`timing: ${sc.name}: ready, warm cache: the page reads ready within ${bar} ms of its start`, r.readyMs <= bar, { readyMs: r.readyMs });
+        noCheck.push({ name: `${sc.name}: ready, cold, over the reload`, why: `no cold driver cache (MESA_SHADER_CACHE_DIR ${COLD_DIR ? `holds ${info.cache.start} bytes` : 'unset'}): the suite's cold run judges it`, got: { readyMs: r.readyMs } });
+      }
+    } else noCheck.push({ name: `${sc.name}: R1, R3 and the ready bars`, why: `renderer ${r.renderer || '(not read)'}, 1-minute load ${r.load} (judged on llvmpipe under ${LOAD_MAX})`, got: { frame0: r.frame0, worst: worst(r), readyMs: r.readyMs } });
     // (the must-fails)
     const off = I.warmMaskOff = await pressCold(sc, { warmMask: false });
     ok(`${sc.name}: must-fail: with the landing's mask left out of the warm-up, a pipeline state is first drawn in the press's window (R4 red)`, off.pressed && off.fresh.length > 0, off);
