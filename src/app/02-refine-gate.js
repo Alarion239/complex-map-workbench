@@ -24,9 +24,23 @@
   // a held redraw asks for, and refineTimer its timer
   const refineRestMs = [];
   let refineMovedAt = -Infinity, refineTimer = 0, refineTestMs = null, refineTestGraceMs = null;
+  // refineTestSmWait: the test hook's hold for a SphereMesh of the left plane under way (#3774's option (a), off by
+  // default): at the grace's end, while such a job is wanted, the held redraw waits for its publication, which draws the
+  // plane at once (and so draws the held refinement), for at most REFINE_SM_WAIT_MS past the grace; REFINE_SM_POLL_MS:
+  // how often it looks again
+  let refineTestSmWait = false;
+  const REFINE_SM_WAIT_MS = 4000, REFINE_SM_POLL_MS = 100;
+  // whether a SphereMesh job of the left pane is wanted and not cancelled
+  function refineSmNear() {
+    for (const key of sm.want.values()) {
+      const j = sm.jobs.get(key);
+      if (j && !j.cancelled && (j.role === 'SV' || j.role === 'L')) return true;
+    }
+    return false;
+  }
   const refineHeld = new Set();
   const refineStats = { now: 0, held: 0, drawn: 0, drawnAt: null, firstAt: null, installs: 0, covered: 0, dropped: 0,
-    meshes: 0 };
+    meshes: 0, smHeld: 0 };
   // whether a refinement redraw waits (the test hook's cost in place of the timed one when set)
   const refineCost = () => (refineTestMs != null ? refineTestMs : refineRestMs.length ? Math.max(...refineRestMs) : null);
   const refineSlow = () => { const ms = refineCost(); return ms != null && ms >= REFINE_SLOW_MS; };
@@ -79,20 +93,26 @@
   // the held redraws asked for at the grace's end, looked at again then: a pane drawn in motion or a fade since puts it on
   function refineArm() {
     clearTimeout(refineTimer);
-    refineTimer = setTimeout(() => {
+    const fire = () => {
       refineTimer = 0;
       if (refineSlow() && performance.now() < refineMovedAt + refineGraceMs()) { refineArm(); return; }
+      if (refineTestSmWait && refineSlow() && refineSmNear()
+        && performance.now() < refineMovedAt + refineGraceMs() + REFINE_SM_WAIT_MS) {
+        refineStats.smHeld++; refineTimer = setTimeout(fire, REFINE_SM_POLL_MS); return;
+      }
       refineStats.drawn++; refineStats.drawnAt = performance.now();
       if (refineStats.firstAt == null) refineStats.firstAt = refineStats.drawnAt;
       const ps = [...refineHeld];
       refineHeld.clear();
       requestRender(...ps);
-    }, Math.max(0, refineMovedAt + refineGraceMs() - performance.now()));
+    };
+    refineTimer = setTimeout(fire, Math.max(0, refineMovedAt + refineGraceMs() - performance.now()));
   }
   // TEST-HOOK (dropped from the published page by build.py)
   // (test/steps_refine_gate_cmd.js) __cmwRefine(o): o.ms, a redraw's cost in place of the one timed (null: the timed
   // one); o.graceMs, the grace in place of REFINE_GRACE_MS (null: it); o.inGrace, the pane taken as just at rest for a
-  // long while (its grace not over: every refinement held); o.reset, the counts zeroed -> { restMs, ms (the cost
+  // long while (its grace not over: every refinement held); o.smWait, the held redraw waits at the grace's end for a
+  // SphereMesh of the left pane under way (refineTestSmWait); o.reset, the counts zeroed -> { restMs, ms (the cost
   // read), slow, movedAt, graceMs, slowMs, held (a redraw waiting), pending (its panes), stats: { now, held, drawn,
   // drawnAt: when a held redraw was last asked for, firstAt: the first refinement redraw asked for, installs: the
   // fix-up installs asked for as refinement, covered: held redraws a draw at rest made instead, dropped: those motion
@@ -100,10 +120,11 @@
   window.__cmwRefine = (o = {}) => {
     if ('ms' in o) refineTestMs = o.ms;
     if ('graceMs' in o) refineTestGraceMs = o.graceMs;
+    if ('smWait' in o) refineTestSmWait = !!o.smWait;
     if (o.inGrace) refineMovedAt = performance.now() + 1e8;
     if (o.reset) {
       Object.assign(refineStats, { now: 0, held: 0, drawn: 0, drawnAt: null, firstAt: null, installs: 0, covered: 0,
-        dropped: 0, meshes: 0 });
+        dropped: 0, meshes: 0, smHeld: 0 });
     }
     return { restMs: refineRestMs.slice(), ms: refineCost(), slow: refineSlow(), movedAt: refineMovedAt,
       graceMs: refineGraceMs(), slowMs: REFINE_SLOW_MS, held: !!refineTimer, pending: [...refineHeld],
