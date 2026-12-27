@@ -331,8 +331,8 @@
       // (o.run: the video's places, xs, and this frame's index in them, i, whose steps weigh the frame's pattern as a glide's
       // nominal frames do, svPatRun)
       const keep = { x: SV.g.x, span: SV.span };
-      SV.span = span; SV.g.set(out && Math.abs(x - k) <= SV_REST_U ? k + 2 * SV_REST_U : x); svOffscreen(1); svPatSteps = o.run ? svPatRun(o.run.xs, o.run.i) : null;
-      try { return await draw(); } finally { SV.g.set(keep.x); SV.span = keep.span; svPatSteps = null; svOffscreen(-1); requestRender('L'); }
+      SV.span = span; SV.g.set(out && Math.abs(x - k) <= SV_REST_U ? k + 2 * SV_REST_U : x); svOffscreen(1); svPatRunXs = o.run ? svPatRun(o.run.xs, o.run.i) : null;
+      try { return await draw(); } finally { SV.g.set(keep.x); SV.span = keep.span; svPatRunXs = null; svOffscreen(-1); requestRender('L'); }
     },
     svGlideText: (x) => { const keep = { x: SV.g.x, span: SV.span }; SV.span = svVideoRange().span; SV.g.set(x); try { return svReadout(); } finally { SV.g.set(keep.x); SV.span = keep.span; } },
     // the window all the planes share (the camera), the surface they are drawn on, and the map that carries z to plane

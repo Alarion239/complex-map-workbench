@@ -431,7 +431,7 @@
       if (SV.anim.held) { dirty.L = true; return true; }
       // (SV.clock, a test hook's, null in the app: the glide's time advances that many ms a frame instead of by the wall
       // clock, so a suite reads its frames mid-glide however long each one takes to draw)
-      // (A.placeEl: the time of the place set, which the frame's pattern fade reads, svPatStepsNow)
+      // (A.placeEl: the time of the place set, which the frame's pattern fade reads, svPatPlaces)
       const A = SV.anim, el = A.placeEl = SV.clock ? (A.el = (A.el || 0) + SV.clock) : performance.now() - A.t0;
       const v = Math.min(1, el / A.ms), e = svEase(A, v);
       SV.g.set(A.from + (A.to - A.from) * e);
@@ -2048,7 +2048,7 @@
       GLR.drawColorPlot(svPlotSt(pane, m, { alpha: al, noValue, under, standIn: stand ? colourStandIn(pane, m) : null, rim, move: svPatMove }));
     };
     // (the glide's record, svGlideRec, of a frame that drew (drew) or not, why not (why.r), its span and its sheet copies;
-    // sat: drawn front to back, colour(); move: its pattern's motion, svPatMove)
+    // sat: drawn front to back, colour(); move: its pattern's motion, svPatMove, and patMs the ms its estimate took)
     const record = (drew, why, span, sheets, sat) => {
       const kp = !drew ? null : span ? svSpanWhole(span, b, u) : invHomPath(SV_ALL, 0, b, u, () => svSheetKeyAt(b, u).sing);
       // (sheets: the sheet combos drawn, svGlideSheets, the window of an infinitely sheeted step's, and each combo's
@@ -2057,7 +2057,7 @@
       // farthest opaque (svCarryLook at base 1))
       const hl = drew ? svHomPaths(b, u, span).h : null, look = hl ? svCarryLook(1, hl.list[0], { a: span ? span.a : b - 1, b, u }, T) : null;
       svGlideRec = { b, u, start: kp && kp.prep ? kp.prep.fadeS : null, all: !!span, path: drew ? 'inverse' : why.r === SV_NO_AREA ? 'none' : 'mesh', reason: why.r, key: kp && kp.prep ? (z) => Inverse.sheetKey(kp.prep, z) : null, per: kp && kp.prep && kp.prep.per ? [kp.prep.per.re, kp.prep.per.im] : null, ops: kp && kp.plan ? kp.plan.ops.map((o) => o.kind) : null, H: F, Hb, view: Object.assign({}, pane.view), w: pane.w, h: pane.h, sheets: sheets.length + 1, sheetW: sheets.length ? svSheetMemo.W : null, sheetKs: sheets.length ? [sheets[0].offs.map(() => 0), ...sheets.map((v) => v.offs)] : null,
-        sat, tie: sheets.length ? svTieLast : null, move: svPatMove, ...(look && { alpha: look.alpha }) };
+        sat, tie: sheets.length ? svTieLast : null, move: svPatMove, patMs: svPatMs, ...(look && { alpha: look.alpha }) };
     };
     const colour = () => {
       // (the other sheets' copies, svGlideSheets, nearest the principal sheet first)

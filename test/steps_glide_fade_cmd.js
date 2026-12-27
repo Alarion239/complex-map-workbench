@@ -10,7 +10,19 @@
 // glide that warms the scale (a first glide at a scale can draw its first frames otherwise than a later one: rat at x4 did). For each
 // place both glides drew a fresh frame at:
 // - a frame whose move is under 0.25 is the fade-off frame at that place (no pixel differs);
-// - at least MIN such frames are compared in each scene and scale.
+// - at least MIN such frames are compared in each scene and scale;
+// - rat at x200 (its pattern faded until the glide's last frames): the glide's last frame before its plane has move 0, full
+//   weight, so the plane's exact picture follows it with no change of weight (red first on 8cb57a80f, whose last frame there
+//   had move 0.33, and tools/glide_perf.js --frames an arrival pop of 2.6x, change 4.9, where abc3e8a1d, with no fade, changes
+//   by 4.2 with none);
+// - uGlide is set only when its value changes (the held-value skip): a slow frame of the glide (move 0, as every frame before
+//   it) and a frame at rest (drawn anew after a nudge of the view's scale) set no program's uGlide, so their uniform calls are
+//   those the colour made with uRim alone (red first with dcUniforms setting uGlide on every draw: at every scene and scale,
+//   every slow frame and the frame at rest set it once);
+// - after each frame's draw (in the next task) the motion reads 0, so a draw outside the frame (a warm draw, the Landscape's
+//   frame, a frame after a switch of surface) takes none (red first without svPatAt's reset: def and rat at x1 and x4,
+//   whose faded frames' motion was still there after them).
+// svPatAt's time per moving frame is reported in info as a TIMING line, not gated.
 // Control: at x1 a second fade-off glide draws the same pixels at every place both drew (the frames repeat, so a difference above is
 // the fade's). Red first: with glideFade's start lowered from a quarter cell to 0.05 (a fade that comes too early) every scene's row
 // fails at x1 and x4 (def 39 of 93 and 38 of 98 frames differ, rat 17 of 40 and 15 of 40, poly 2 of 106 and 22 of 106).
@@ -19,7 +31,7 @@ const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const { BASE, sceneState } = process.mainModule.require(path.join(DIR, '..', 'regress', 'perf', 'scenes.js'));
-const LOAD_MAX_MS = 60000, GLIDE_MAX_MS = 480000, CLOCK = 1000 / 60, QUARTER = 0.25, MIN = 30;
+const LOAD_MAX_MS = 60000, GLIDE_MAX_MS = 480000, CLOCK = 1000 / 60, QUARTER = 0.25, MIN = 30, SLOW_MIN = 10, ARRIVE_F = 200;
 const SCENES = {
   def: sceneState('default'),
   rat: Object.assign({}, BASE, { shapes: [{ id: 's1', kind: 'disc', c: [0.3, 0.2], r: 0.8 }], steps: [{ type: 'custom', params: { expr: '\\frac{z^2-1}{z^2+1}', cut: 180 }, on: true }], srcView: { cx: 0, cy: 0, s: 110 } }),
@@ -27,18 +39,30 @@ const SCENES = {
 };
 const quiet = async () => { await settled({ max: LOAD_MAX_MS }); await ev('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))'); };
 await view(700, 450, false, false);
+// (the calls that set a program's uGlide, counted from the page's start, before the app's context takes its methods:
+// window.__gfdUni.n; the locations getUniformLocation answers for the name uGlide are those calls' first argument)
+const UNI = `(() => { if (window.__gfdUni) return; const C = window.__gfdUni = { n: 0 }, G = WebGL2RenderingContext.prototype, L = new WeakSet();
+  const gl = G.getUniformLocation; G.getUniformLocation = function (p, name) { const l = gl.apply(this, arguments); if (l && name === 'uGlide') L.add(l); return l; };
+  const u2 = G.uniform2f; G.uniform2f = function (l) { if (l && L.has(l)) C.n++; return u2.apply(this, arguments); }; })();`;
+await send('Page.addScriptToEvaluateOnNewDocument', { source: UNI });
 const open = async (key, f) => {
   const ns = 'glfade' + Date.now();
   await seed(ns, SCENES[key]);
   await go(`http://localhost:${PORT}/test.html?view=steps&ns=${ns}`);
   await settled({ max: LOAD_MAX_MS, until: 'typeof __cmwSteps === "function" && typeof __cmwSet === "function"' });
-  // (each frame: its place, the glide record's move when the frame drew a new record, and an FNV-1a hash of the left pane's pixels)
+  // (each frame that drew a new glide record: its place, the record's move and patMs, an FNV-1a hash of the left pane's
+  // pixels, the calls that set a uGlide since the frame before (uni) and the steps view's motion as a task after the frame reads it,
+  // __cmwSteps().patMove (pm))
   await ev(`(() => {
     const raf = window.__rafOrig || requestAnimationFrame.bind(window);
     const R = window.__gfd = { on: false, fr: [], rec: null };
+    Object.defineProperty(R, 'uni', { get: () => window.__gfdUni.n, set: (v) => { window.__gfdUni.n = v; } });
     const hash = () => { const c = document.getElementById('canvasL'), d = new Uint32Array(c.getContext('2d').getImageData(0, 0, c.width, c.height).data.buffer); let h = 2166136261; for (let i = 0; i < d.length; i++) h = Math.imul(h ^ d[i], 16777619); return h >>> 0; };
-    const tick = () => { if (!R.on) return; const s = __cmwSteps(), g = s.glide, fresh = !!g && g !== R.rec && g.b != null && g.u != null; R.rec = g; if (fresh) R.fr.push({ x: g.b - 1 + g.u, move: g.move, h: hash() }); if (!s.moving) R.on = false; else raf(tick); };
-    R.start = () => { R.on = true; R.fr = []; R.rec = __cmwSteps().glide; raf(tick); return 1; };
+    const tick = () => { if (!R.on) return; const s = __cmwSteps(), g = s.glide, fresh = !!g && g !== R.rec && g.b != null && g.u != null, uni = R.uni; R.uni = 0; R.rec = g; if (fresh) R.fr.push({ x: g.b - 1 + g.u, move: g.move, ms: g.patMs, pm: s.patMove, uni, h: hash() }); if (!s.moving) R.on = false; else raf(tick); };
+    R.start = () => { R.on = true; R.fr = []; R.uni = 0; R.rec = __cmwSteps().glide; raf(tick); return 1; };
+    // (the uniform calls of the frame at rest drawn after a switch of the fade and the view's scale set to s, after three
+    // animation frames: a change of the view, so that the frame is drawn anew)
+    R.rest = (fade, s) => new Promise((done) => { R.uni = 0; __cmwSteps({ patFade: fade }); __cmwSet('srcView', Object.assign({}, __cmwSteps().win && { cx: __cmwSteps().win[0], cy: __cmwSteps().win[1] }, { s })); raf(() => raf(() => raf(() => done(R.uni)))); });
     return 1;
   })()`);
   await ev(`__cmwSteps({ surf: 'plane', scope: 'all', go: 0, now: true, ahead: { cost: 1 }, clock: ${CLOCK}, half: false }), 1`);
@@ -56,6 +80,15 @@ const glide = async (fade) => {
   const g = await settled({ only: true, panes: false, max: GLIDE_MAX_MS, until: '!window.__gfd.on' });
   return { ok: g.ok, fr: await ev('__gfd.fr') };
 };
+// the uniform calls of a frame at rest with the fade on and off, the page quiet first
+const restUni = async (fade, s) => { await quiet(); return ev(`__gfd.rest(${fade}, ${s})`); };
+// the slow frames of the glide on, those before its first faded frame (move 0, as every frame before it: each program's
+// uGlide holds (0, 0) from the glide before), and those that set a uGlide
+const slowUni = (on) => {
+  const k = on.fr.findIndex((f) => f.move > 0), slow = on.fr.slice(1, k < 0 ? on.fr.length : k);
+  return { n: slow.length, set: slow.filter((f) => f.uni > 0).map((f) => ({ x: +f.x.toFixed(4), calls: f.uni })) };
+};
+const q = (a, p) => { const s = a.slice().sort((u, v) => u - v); return s.length ? +s[Math.min(s.length - 1, Math.floor(p * (s.length - 1) + 0.5))].toFixed(3) : null; };
 // the frames of b at a place a drew too: { n, diff (b's frames whose pixels differ from a's there) }, of b's frames that pick(f) keeps
 const pair = (a, b, pick) => {
   const at = new Map(a.fr.map((f) => [f.x, f.h]));
@@ -74,11 +107,31 @@ for (const key of Object.keys(SCENES)) for (const f of [1, 4]) {
   info[tag] = { frames: on.fr.length, under: r.n, over: on.fr.filter((q) => q.move >= QUARTER).length, maxMove: Math.max(0, ...on.fr.map((q) => q.move || 0)), diff: r.diff.slice(0, 5) };
   ok(`${tag}: every frame under a quarter cell a frame is the fade-off frame (${r.diff.length} of ${r.n} differ)`, r.diff.length === 0, r.diff.slice(0, 5));
   ok(`${tag}: at least ${MIN} frames under a quarter cell are compared`, r.n >= MIN, r.n);
+  const su = slowUni(on), ms = on.fr.map((f) => f.ms).filter((m) => m != null && m > 0);
+  info[tag].slowUni = { n: su.n, set: su.set.slice(0, 5), all: on.fr.reduce((t, f) => t + f.uni, 0) };
+  info[tag].TIMING = `svPatAt ms a moving frame: median ${q(ms, 0.5)}, p95 ${q(ms, 0.95)}, max ${q(ms, 1)} over ${ms.length} frames (reported, not gated)`;
+  ok(`${tag}: a slow frame (move 0, as every frame before it) sets no uGlide (${su.set.length} of ${su.n} do)`, su.n >= SLOW_MIN && su.set.length === 0, su.set.slice(0, 5));
+  if (info[tag].over > 0) ok(`${tag}: control: the glide's faded frames set uGlide (the count reads the app's context)`, info[tag].slowUni.all > 0, info[tag].slowUni);
+  const stale = on.fr.filter((f) => f.pm !== 0);
+  ok(`${tag}: after each frame's draw the motion reads 0 again (a draw outside the frame takes none)`, stale.length === 0, stale.slice(0, 3).map((f) => ({ x: f.x, move: f.move, pm: f.pm })));
+  // (the view's scale nudged and back, so each frame at rest is drawn anew from the same change)
+  const s0 = SCENES[key].srcView.s * f, ru = { on: await restUni(true, s0 * 1.001), off: await restUni(false, s0) };
+  info[tag].restUni = ru;
+  ok(`${tag}: a frame at rest sets no uGlide, the fade on or off`, ru.on === 0 && ru.off === 0, ru);
   if (f === 1) {
     const again = await glide(false), c = pair(off, again, () => true);
     info[tag].control = { n: c.n, diff: c.diff.length };
     ok(`${tag}: control: a second fade-off glide draws the same pixels (${c.diff.length} of ${c.n} differ)`, c.n >= MIN && c.diff.length === 0, c);
   }
+}
+// the glide's last frame before its plane at full weight (move 0), so the plane's exact picture at rest follows it with no
+// change of weight: rat at x200, whose pattern is faded until the glide's last frames
+{
+  await open('rat', ARRIVE_F);
+  const g = await glide(true), last = g.fr.filter((q) => q.x < 1).slice(-1)[0];
+  info[`rat x${ARRIVE_F} arrival`] = { last, before: g.fr.filter((q) => q.x < 1).slice(-4, -1) };
+  ok(`rat x${ARRIVE_F}: the glide ran to its end and faded its pattern on the way (a move over a quarter cell)`, g.ok && g.fr.some((q) => q.move >= QUARTER), g.fr.map((q) => q.move));
+  ok(`rat x${ARRIVE_F}: the glide's last frame before its plane is drawn at full weight (move 0)`, !!last && last.move === 0, last);
 }
 await ev('(__cmwSteps({ patFade: true, clock: 0 }), 1)');
 return { pass: fails.length === 0, fails, info };
