@@ -105,20 +105,20 @@ const read = (r) => {
 };
 const keysScript = await send('Page.addScriptToEvaluateOnNewDocument', { source: firstKeysSource });
 try {
-const on = read(await run(true, true));
-info.on = { frame: on.frame && on.frame.map(Math.round), use: on.use && [on.use[0], Math.round(on.use[1])], ms: on.ms, split: on.split, first: on.first, pre: on.pre.map((p) => [Math.round(p[0])].concat(p.slice(1))), sm: on.sm };
-const drew = ok('control: the left pane drew the plane from a SphereMesh', !!on.frame && on.sm.some((s) => /\|SV\|flat$/.test(s)), info.on);
-ok('control: the program of the frame\'s first SphereMesh carried draw was used, and logged', !!on.use, info.on);
-ok('S1 the program of the frame\'s first SphereMesh carried draw is used first before that frame', drew && !!on.use && on.use[1] < on.frame[0], info.on);
-const specks = on.pre.filter((p) => p[2] !== 'made'), made = on.pre.filter((p) => p[2] === 'made');
-ok('S2 the speck is drawn once, at rest, before that frame, and its fence passed', drew && specks.length === 1 && specks[0][3] === false && specks[0][0] < on.frame[0] && made.length === 1, info.on);
-ok('S4 the frame\'s first SphereMesh carried draw draws no pipeline key the page had not drawn before it', drew && !!on.first && on.first.draws > 0 && on.first.keys.length === 0, { first: on.first });
-const off = read(await run(false, false));
-info.off = { frame: off.frame && off.frame.map(Math.round), use: off.use && [off.use[0], Math.round(off.use[1])], ms: off.ms, first: off.first, pre: off.pre.length };
-ok('S3 control, the warm off: the program is used first inside the frame that first draws the mesh, and no speck is drawn', !!off.frame && !!off.use && off.use[1] >= off.frame[0] && off.use[1] <= off.frame[1] && off.pre.length === 0, info.off);
-ok('S4 control, the warm off: the frame\'s first SphereMesh carried draw draws a pipeline key first', !!off.first && off.first.keys.length > 0, { first: off.first });
-const ratio = on.split.length >= 2 && on.split[1] > 0 ? +(on.split[0] / on.split[1]).toFixed(2) : null;
-info.ratio = ratio;
-ok('timing: the same-run ratio of the mesh\'s first carried draw to its second, in the frame that first draws it (reported; no bar yet)', ratio !== null, { ratio, split: on.split, frameMs: on.ms, off: off.ms });
+  const on = read(await run(true, true));
+  info.on = { frame: on.frame && on.frame.map(Math.round), use: on.use && [on.use[0], Math.round(on.use[1])], ms: on.ms, split: on.split, first: on.first, pre: on.pre.map((p) => [Math.round(p[0])].concat(p.slice(1))), sm: on.sm };
+  const drew = ok('control: the left pane drew the plane from a SphereMesh', !!on.frame && on.sm.some((s) => /\|SV\|flat$/.test(s)), info.on);
+  ok('control: the program of the frame\'s first SphereMesh carried draw was used, and logged', !!on.use, info.on);
+  ok('S1 the program of the frame\'s first SphereMesh carried draw is used first before that frame', drew && !!on.use && on.use[1] < on.frame[0], info.on);
+  const specks = on.pre.filter((p) => p[2] !== 'made'), made = on.pre.filter((p) => p[2] === 'made');
+  ok('S2 the speck is drawn once, at rest, before that frame, and its fence passed', drew && specks.length === 1 && specks[0][3] === false && specks[0][0] < on.frame[0] && made.length === 1, info.on);
+  ok('S4 the frame\'s first SphereMesh carried draw draws no pipeline key the page had not drawn before it', drew && !!on.first && on.first.draws > 0 && on.first.keys.length === 0, { first: on.first });
+  const off = read(await run(false, false));
+  info.off = { frame: off.frame && off.frame.map(Math.round), use: off.use && [off.use[0], Math.round(off.use[1])], ms: off.ms, first: off.first, pre: off.pre.length };
+  ok('S3 control, the warm off: the program is used first inside the frame that first draws the mesh, and no speck is drawn', !!off.frame && !!off.use && off.use[1] >= off.frame[0] && off.use[1] <= off.frame[1] && off.pre.length === 0, info.off);
+  ok('S4 control, the warm off: the frame\'s first SphereMesh carried draw draws a pipeline key first', !!off.first && off.first.keys.length > 0, { first: off.first });
+  const ratio = on.split.length >= 2 && on.split[1] > 0 ? +(on.split[0] / on.split[1]).toFixed(2) : null;
+  info.ratio = ratio;
+  ok('timing: the same-run ratio of the mesh\'s first carried draw to its second, in the frame that first draws it (reported; no bar yet)', ratio !== null, { ratio, split: on.split, frameMs: on.ms, off: off.ms });
 } finally { await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: keysScript.identifier }); }
 return { pass: fails.length === 0, fails, info };
