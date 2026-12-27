@@ -1000,6 +1000,16 @@
   // (svWarmCarry's draw made for the chain shown: the outline's step in a task of its own, not in the animation frame
   // its fence settles in, where a pane's frame draws)
   const svWarmCarryMade = () => { const k = svWarmLinesKick; svWarmLinesKick = null; if (k) setTimeout(k, 0); };
+  // The speck's outline under each plane's rest map, once its programs have linked (the map cache of a plane at rest is
+  // tfRegion's mode 0 program, whose first draw the frame a glide lands in would otherwise make: svWarmCarry's before ready,
+  // svWarmLines' again)
+  function svWarmRestLines(res, pane) {
+    const stroke = shapeStroke(SV_WARM, pane.dpr, { plane: 0 });
+    for (let k = 0; k <= nSteps(); k++) {
+      const rest = stageMap(k);
+      if (GLR.linked(['tfLine', 'lineC'], rest)) GLR.drawLines(res, Object.assign({ map: rest, view: pane.view, dpr: pane.dpr, cpu: () => cpuMap(rest) }, stroke));
+    }
+  }
   function svWarmLines(n, t0, kicked = false) {
     const sig = chainSig[nSteps()];
     if (svWarmLinesDone() || svWarmLinesFlushing === sig) return;
@@ -1034,16 +1044,8 @@
         if (svWarmLinesThrow) { svWarmLinesThrown++; throw new Error('svWarmLines: a test throw'); }
         // TEST-HOOK
         GLR.begin(pane.pw, pane.ph);
-        const stroke = shapeStroke(SV_WARM, pane.dpr, { plane: 0 });
-        const outline = (m) => GLR.drawLines(r.lineRes, Object.assign(
-          { map: m, view: pane.view, dpr: pane.dpr, cpu: () => cpuMap(m) }, stroke));
-        outline(map);
-        // (a plane at rest draws its outlines under its own stage's map, a program of its own: drawn too, for each plane
-        // whose programs have linked, so that the frame a glide lands in is not its first)
-        for (let k = 0; k <= nSteps(); k++) {
-          const rest = stageMap(k);
-          if (GLR.linked(['tfLine', 'lineC'], rest)) outline(rest);
-        }
+        GLR.drawLines(r.lineRes, Object.assign({ map, view: pane.view, dpr: pane.dpr, cpu: () => cpuMap(map) }, shapeStroke(SV_WARM, pane.dpr, { plane: 0 })));
+        svWarmRestLines(r.lineRes, pane);
       } catch (e) { return false; } finally { dropShapeGPU(SV_WARM.id); }
       const made = () => { svWarmLinesFlushing = null; if (chainSig[nSteps()] === sig) { svWarmLinesSig = sig; svWarmLinesAt = performance.now(); } };
       svWarmLinesFlushing = sig;
