@@ -21,6 +21,9 @@
 //   (20 + √z at 0) and a region where F overflows (Σ zⁿ/n, 10⁴ terms, outside the unit disc);
 // - a fast pole (FAST: a Möbius glide whose pole comes in from far, moving more than HOP0 a step of t): followed
 //   through halved steps, its track ends at no step past t = 1/8, and the key's point is the pole at FAST_T.
+// - (d) the readback holds the frames a pane shows: on FAST's scene, loaded with the warm queue off (warmInv), the glide
+//   held at WARM_U and its readback taken, the queue then run (svMeshWarm draws the glide's frames at its first places,
+//   u 0.25 and 0.75, into a frame no pane shows): every draw the readback holds carries the held u's key.
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names.
 // Prints {pass, fails, info}.
 const fails = [], info = {};
@@ -136,9 +139,24 @@ info.grows = grows;
 ok('the growth test passes a pole, a root of a Möbius step at its pole and a logarithm at 0 and at a Möbius pole', !!grows && grows.pole && grows.rootMob && grows.log0 && grows.logMob, grows);
 ok('the growth test fails a bounded branch point (20 + √z at 0) and an overflow region (Σ zⁿ/n, 10⁴ terms, at 1.5)', !!grows && grows.branch === false && grows.overflow === false, grows);
 // the fast poles: Γ's glide (FAST), whose poles come in from far and move more than HOP0 a step of t near its start
-const FAST = { steps: [{ type: 'gamma', params: {}, on: true }], srcView: { cx: -0.5, cy: 0, s: 90 } }, FAST_T = [0.25, 0.5, 0.75];
+const FAST = { steps: [{ type: 'gamma', params: {}, on: true }], srcView: { cx: -0.5, cy: 0, s: 90 } }, FAST_T = [0.25, 0.5, 0.75], WARM_U = 0.14;
+await ev('__cmwSteps({ warmInv: false }), 1');
 await loadView('steps', 'thopf' + Date.now(), { v3: true, v4: true, v5: true, v6: true, shapes: [], nextId: 50, focus: 0, srcView: FAST.srcView, steps: FAST.steps, sv: { at: 0, T: 1 } });
 await settled({ max: 60000, until: '__cmwSteps().ready.ready' });
+// (d) the warm queue's draws in the held glide's readback (warm: the carried draws svMeshWarm made meanwhile)
+const KEYS = `(GLR._srcRead.draws || []).map((d) => JSON.stringify(d.keyP && d.keyP.sing ? d.keyP.sing.map((p) => [+p.re.toFixed(3), +p.im.toFixed(3), +Inverse.keyW(p).toFixed(3)]) : null))`;
+await hold(WARM_U);
+await ev('GLR._srcRead = { on: true, clear: true, miss: 0 }; 1');
+await hold(WARM_U + 1e-4); await ev('GLR._srcRead.miss = 0; 1'); await hold(WARM_U);
+const heldKeys = await ev(KEYS);
+await ev(`window.__thopWarm = 0; window.__thopDraw = GLR.drawRegion; GLR.drawRegion = function () { if (/svMeshWarm/.test(new Error().stack)) window.__thopWarm++; return window.__thopDraw.apply(this, arguments); };
+  __cmwSteps({ warmInv: true, prestartInv: 1 }), 1`);
+await settled({ max: 120000, until: '__cmwSteps().invJobs.length === 0 && !__cmwSteps().invFlushing' });
+const warmRead = { held: heldKeys[0] || null, warm: await ev('window.__thopWarm'), keys: [...new Set(await ev(KEYS))] };
+await ev('GLR.drawRegion = window.__thopDraw; GLR._srcRead.on = false; 1');
+info.warmRead = warmRead;
+ok(`(d) the readback holds the frames a pane shows: the warm queue's glide frames drawn while u ${WARM_U} is held leave every draw it holds with u ${WARM_U}'s key`,
+  heldKeys.length > 0 && warmRead.warm > 0 && warmRead.keys.length === 1 && warmRead.keys[0] === warmRead.held, warmRead);
 const fast = await ev(`(() => {
   __cmwSteps({ dropTracks: true }); globalThis.__svPathStats = {}; globalThis.__svTrackEnds = [];
   const keys = ${JSON.stringify(FAST_T)}.map((t) => __cmwSvKey(1, t, true));
