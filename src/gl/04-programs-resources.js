@@ -795,7 +795,7 @@ float wabs(vec2 w) {
     if (e.state !== 'pending' || heldOf(e)) return false;
     return !pcExt || syncDepth > 0 || syncFwd > 0 || (gl.getProgramParameter(e.p, pcExt.COMPLETION_STATUS_KHR) && (!e.chain || groupDone(e)));
   }
-  // Where links are slow, the app holds the colour plot's link while a formula is typed (api.colourHold, the app's
+  // Where links are slow, the app holds the colour plot's link while a formula is typed (api.colourHold(id), the app's
   // typedLinkHold: the ms left of the pause after the last keystroke, 0 when nothing is held). colourLinkDeferred, at
   // getProg's ask to start a program: whether the current chain's color program `name` (id: its progId), not started, is
   // held back now; it records its first ask in heldAt (id -> ms). While it waits (until a draw starts it, the hold
@@ -803,7 +803,7 @@ float wabs(vec2 w) {
   // CPU stand-in (colourStandIn) of the formula as typed, which bareMs counts from that ask
   const heldAt = new Map();
   function colourLinkDeferred(name, ch, id) {
-    if (name !== 'color' || ch !== cur || sideMode || progs.has(id) || !(api.colourHold && api.colourHold() > 0)) return false;
+    if (name !== 'color' || ch !== cur || sideMode || progs.has(id) || !(api.colourHold && api.colourHold(id) > 0)) return false;
     if (!heldAt.has(id)) { heldAt.clear(); heldAt.set(id, performance.now()); }
     return true;
   }

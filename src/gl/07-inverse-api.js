@@ -1966,7 +1966,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     // TEST-HOOK
     // no program of chain structure key is still compiling (the ones its draws asked for landed or failed)
     ready(key) { for (const e of progs.values()) if (e.key === key && e.state === 'pending') return false; return true; },
-    // colourHold: the app's hold of the colour plot's link while a formula is typed (-> ms left, 0: none; heldAt)
+    // colourHold(id): the app's hold of the colour plot's link (program id) while a formula is typed (-> ms left, 0: none; heldAt)
     onRestore: null, onLost: null, onReady: null, onReptPending: null, colourHold: null,
   };
   // a half-resolution batch is upsampled before any other draw (drawInverse flushes it itself)
