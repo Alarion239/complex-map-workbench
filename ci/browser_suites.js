@@ -60,6 +60,8 @@ const SUITES = {
   // (the linking stand-in's fill at the device pixel ratio 1 and at 2, the kit's CMW_DPR: its hue rows' bars are per ratio,
   // and the phone's far leaves show at 2 alone)
   'steps_standin_bare_cmd.js': { runs: [{ label: 'dpr1' }, { label: 'dpr2', env: { CMW_DPR: '2' } }] },
+  // (a cold shader cache in the browser's GPU process, so its timing row reads the pipeline's build whatever ran before)
+  'steps_sm_warm_cmd.js': { runs: [{ label: 'cold', env: { MESA_SHADER_CACHE_DISABLE: 'true' } }] },
   // (the rest frame's cost rounds in the log: each round's ratio and its slices' sides, and the judge with its loads, the
   // input of tools/rest_cost_bars.js, #4093)
   'steps_rest_reach_cmd.js': { logLine: (o) => 'REST-COST ' + JSON.stringify({ judge: o.info.costJudge, rounds: (o.info.cost || []).map((x) => ({ r: x.r, sides: x.sides })) }) },
@@ -178,6 +180,7 @@ const TIMING = {
   'perp_cmd.js': [t(/^I8 rAF work no worse than the whole-circle run/)],
   'series_edit_cmd.js': [t(/^timing: /)],
   'link_standin_cmd.js': [t(/^timing: /)],
+  'steps_sm_warm_cmd.js': [t(/^timing: /)],
   'steps_line_standin_cmd.js': [t(/^timing: /)],
   'steps_stack_tubes_cmd.js': [t(/^timing: /, (d) => d && d.frames === 24)],
   'steps_stack_links_cmd.js': [t(/^timing: /, (d) => d && Array.isArray(d.frames) && d.frames[0] === 24 && d.frames[1] === 24)],
