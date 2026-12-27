@@ -5,10 +5,11 @@
 // - once the tiling's fix-up has landed (__cmwSvFixed), the gauge reads ready (svReady waits for the grids the frames
 //   asked for, svPreLeft(true)) and the left pane's frame is drawn (carry_kit's DRAWN), until the idle job has ended
 //   (__cmwSvIdle().busy false), at most IDLE_MS:
-//   - the idle job ends with nothing left to make (__cmwSvIdle().left false: every carried glide's grids made,
-//     svPreNext), having made since the page opened (GLR.carryReserve with svPreAhead on the stack, at each grid's mesh
-//     built, watched from the page's opening, as the idle job may make them before the gauge reads ready) exactly the
-//     grids the window holds (__cmwSteps().pre.res): each of which could ask for a frame;
+//   - the idle job ends with nothing left to make (__cmwSvIdle().left false, read in the same task that finds it ended: a
+//     warm-up draw of a glide (glideRevWarmJob's svMeshWarm) may ask for a twentieth a moment later and start it again;
+//     every carried glide's grids made, svPreNext), having made since the page opened (GLR.carryReserve with svPreAhead
+//     on the stack, at each grid's mesh built, watched from the page's opening, as the idle job may make them before the
+//     gauge reads ready) exactly the grids the window holds (__cmwSteps().pre.res): each of which could ask for a frame;
 //   - no left frame (an animation frame for the app's frame loop, a callback named frame) is asked for with svPreAhead
 //     on the stack while the gauge reads ready. When it does not, a grid the frame shown asked for (svPreWant) is still
 //     being made, and asks for its frame when done.
@@ -54,17 +55,18 @@ for (const name of EXAMPLES) {
   await open(name, 'prerest');
   await ev(WATCH);
   const rest = await settled({ max: READY_MS, until: `__cmwSvFixed() && __cmwSteps().ready.ready && ${DRAWN}` });
-  const idle = await settled({ max: IDLE_MS, panes: false, until: '!__cmwSvIdle().busy' });
+  const idle = await settled({ max: IDLE_MS, panes: false, until: '(() => { const i = __cmwSvIdle(); if (i.busy) return false; window.__idleLeft = i.left; return true; })()' });
   const r = info[name] = { rest: rest.ok, idle: idle.ok, idleMs: idle.ms, raf: await ev('window.__preRaf') };
   r.all = await ev('window.__preRafAll');
   r.built = await ev('window.__preBuilt');
-  r.left = await ev('__cmwSvIdle().left');
+  r.left = await ev('window.__idleLeft');
   r.pre = await ev('__cmwSteps().pre');
   ok(`${name}: the plane rests with its fix-up landed, its gauge ready and its frame drawn`, rest.ok, r);
   const made = idle.ok && !r.left && r.pre.res > 0 && r.built === r.pre.res;
   const madeRow = 'the idle job ends with nothing left, having made every grid the window holds since the page opened';
-  // (a failing control also says why: the glides svPreAhead gave up on as slow, the jobs it ran with their times, the job under way, the idle job's state)
-  if (!made) Object.assign(r, { slow: await ev('__cmwSvPreAhead()'), idleNow: await ev('__cmwSvIdle()') });
+  // (a failing control also says why: the twentieths made and deferred, the jobs svPreAhead ran with their evaluations and times, the job
+  // under way, the grids that failed to build, the idle job's state)
+  if (!made) Object.assign(r, { why: await ev('__cmwSvPre()'), idleNow: await ev('__cmwSvIdle()') });
   ok(`${name}: ${madeRow}`, made, r);
   ok(`${name}: at rest, the grids made ahead ask for no left frame`, r.raf === 0, r);
   // (info: a press of Play at rest, and the grids its first frame on the move asked for against those it drew)

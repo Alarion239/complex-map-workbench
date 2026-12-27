@@ -113,12 +113,13 @@
       rec.clipH = [data[n0], data[n0 + 1]];
       rec.clipU = new Float32Array(64);
       rec.clipU.set(data.slice(n0 + 4, n0 + 4 + 64));
-      // the early-out box (polygons, bounded formulas); x0 > x1: none
+      // the early-out box (polygons, bounded formulas); boxS, a later plane's bounded shape's (IX_FAR_BEND); x0 > x1: none
       rec.box = [1, 1, 0, 0];
-      if (!stage && !s.complement && (s.kind === 'polygon' || s.kind === 'formula')) {
+      rec.boxS = rec.box;
+      if (!s.complement && (stage || s.kind === 'polygon' || s.kind === 'formula')) {
         let bb = null;
-        try { bb = s.kind === 'polygon' ? Region.bboxOf(s) : Region.formulaBox(s); } catch (e) { bb = null; }
-        if (bb && [bb.x0, bb.x1, bb.y0, bb.y1].every(Number.isFinite) && bb.x0 <= bb.x1 && bb.y0 <= bb.y1) rec.box = [bb.x0, bb.y0, bb.x1, bb.y1];
+        try { bb = s.kind === 'formula' ? Region.formulaBox(s) : Region.bboxOf(s); } catch (e) { bb = null; }
+        if (bb && [bb.x0, bb.x1, bb.y0, bb.y1].every(Number.isFinite) && bb.x0 <= bb.x1 && bb.y0 <= bb.y1) rec[stage ? 'boxS' : 'box'] = [bb.x0, bb.y0, bb.x1, bb.y1];
       }
       rec.ptsOff = n;
       rec.nPts = 0;
@@ -424,9 +425,13 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
   // (chainJOn, false in a test's setChainJ(false) A / B: a later plane's shape takes its footprints from the chain's
   // differences in the colour pass too, as without chainRangeJ; true on the published page)
   let chainJOn = true;
-  // (kLog, a test's setKRangeLog(tag): the member range of each colour draw of a copy drawn alone, with tag()'s value at
-  // the draw; null on the published page)
+  // (kLog, a test's setKRangeLog(tag): the member range of each draw of a copy drawn alone that has one, with tag()'s
+  // value at the draw; null on the published page)
   let kLog = null;
+  // (kEdge: a copy drawn alone's edge passes and coarse draws end their walk at the draw's member range too, as its colour
+  // pass does (drawInverse, #3563); false walks every member there. Its off switch is this line, or a test's
+  // setKRangeEdge(false))
+  let kEdge = true;
   // the AFF stop's bound with the key's periodic singular terms (Inverse.prepare's stopPer, uIxStopPer; #2987) on (tests:
   // setPerStop(false), its centre term alone, uIxStopPer.x -1), and the pass data built with its singular terms (perStops)
   let perStopOn = true, perStops = 0;
@@ -529,76 +534,6 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     }
     passCache.set(prep, { inv, plan, d, pow: powStopOn, per: perStopOn });
     return d;
-  }
-  // ---- half-resolution target (cost guard) ----
-  // A pane's consecutive half-resolution passes share one batch (one target bind, clear and upsample per
-  // pass would cost more than half resolution saves): the first binds and clears the half target, each draws its scissored
-  // part, and flushHalf() (before any other draw of GLR: the api entry points call it) upsamples the union of their
-  // scissor boxes once.
-  let halfTex = null, halfFbo = null, halfW = 0, halfH = 0;
-  let halfOpen = null;   // {x0, y0, x1, y1 (device px of the pane, the union), scOn, prevSc, hw, hh, pre}
-  // force: also a pre-pass layer (beginHalfPre), which other draws leave waiting for its place in list order
-  function flushHalf(force) {
-    if (!halfOpen || !gl || preActive) return;
-    if (halfOpen.pre && force !== true) return;
-    const hb = halfOpen;
-    halfOpen = null;
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.viewport(vpX, vpY, fw, fh);
-    let x0 = vpX + hb.x0, y0 = vpY + hb.y0, x1 = vpX + hb.x1, y1 = vpY + hb.y1;
-    if (hb.prevSc) { x0 = Math.max(x0, hb.prevSc[0]); y0 = Math.max(y0, hb.prevSc[1]); x1 = Math.min(x1, hb.prevSc[0] + hb.prevSc[2]); y1 = Math.min(y1, hb.prevSc[1] + hb.prevSc[3]); }
-    if (x1 > x0 && y1 > y0) {
-      const Q = program('invUp');
-      if (Q) {
-        gl.enable(gl.SCISSOR_TEST); setScissor(x0, y0, x1 - x0, y1 - y0);
-        upDraw(Q, halfTex, [vpX, vpY, fw, fh], [hb.hw / halfW, hb.hh / halfH]);
-      }
-    }
-    if (hb.scOn) { gl.enable(gl.SCISSOR_TEST); setScissor(...hb.prevSc); } else gl.disable(gl.SCISSOR_TEST);
-  }
-  // Half resolution before the pane's main pass (13.14). Binding the half-size target in the middle of a pane's frame
-  // ends its render pass: on Metal the multisampled colour and depth are stored, then reloaded for the upsample, which
-  // at dpr 2 cost about what half resolution saved (forced half frames p95 10.3-12 ms, a full-resolution pass of a
-  // quarter of the pixels 7.4-10.3). A pane in half-resolution motion therefore draws its leading run of inverse
-  // passes first: beginHalfPre(pw, ph) begins the pane's frame (its size, status and state) without touching the
-  // default framebuffer, drawInverse({..., half: true, halfPre: true}) draws into the half target ('nohalf': this pass
-  // cannot draw at half resolution yet, nothing was drawn: the run ends there and the pass draws in the main pass),
-  // begin(pw, ph) then starts the main pass, and compositeHalf() upsamples the layer at the run's place in list order.
-  let preActive = false;
-  function beginHalfPre(pw, ph) {
-    if (!ok) return false;
-    if (preActive) gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    halfOpen = null;
-    fw = pw; fh = ph; vpX = 0; vpY = 0;
-    frameErr = ''; framePending = false; frameRefining = false; frameCompiling = false; invAltUsed = false; frameOver = 0; invFrame++;
-    preActive = true;
-    resetState();
-    return true;
-  }
-  function compositeHalf() {
-    if (!halfOpen || !halfOpen.pre || preActive) return false;
-    flushHalf(true);
-    return true;
-  }
-  function halfTarget(w, h) {
-    if (!halfFbo || halfW < w || halfH < h) {
-      if (halfTex) gl.deleteTexture(halfTex);
-      if (halfFbo) gl.deleteFramebuffer(halfFbo);
-      halfW = Math.max(w, halfW); halfH = Math.max(h, halfH);
-      halfTex = gl.createTexture();
-      gl.activeTexture(gl.TEXTURE5);
-      gl.bindTexture(gl.TEXTURE_2D, halfTex);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, halfW, halfH, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      halfFbo = gl.createFramebuffer();
-      gl.bindFramebuffer(gl.FRAMEBUFFER, halfFbo);
-      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, halfTex, 0);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    }
-    return halfFbo;
   }
   // Kept layers: a frame's picture copied out under a slot's name and drawn back into a later frame of the same size,
   // texel for texel (the steps view's plots under a glide's carried colour, which are the same in every frame of the
@@ -1106,6 +1041,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     u1i(P, 'uFormSlot', rec.formSlot); u1i(P, 'uIxOne', 1);
     if (P.loc.uClipP) { u4f(P, 'uClipH', rec.clipH[0], rec.clipH[1], 0, 0); gl.uniform4fv(P.loc.uClipP, rec.clipU); }
     u4f(P, 'uShBox', ...rec.box);
+    u4f(P, 'uShBoxS', ...rec.boxS);
     // look (regionUniforms with the pattern origin Q = 0: the walk's z is absolute)
     regionUniforms(P, Object.assign({ pattern: 'solid' }, look, { dpr: st.dpr || 1 }), [0, 0]);
     if (extra && extra.carry) {
@@ -1149,13 +1085,20 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     u2f(P, 'uCenter', hi32(v.cx), hi32(v.cy));
     u2f(P, 'uCenterLo', v.cx - hi32(v.cx), v.cy - hi32(v.cy));
     u2f(P, 'uInvScale', inv1, inv2);
-    // the colour pass of a copy drawn alone: the members outside which none has a share of a pixel of this draw
-    // (InvPatterns.secRange over its pixel centres), past which the walk of the sector's family ends; an edge pass (staged
-    // with st.edge, the band's walk distPass keeps among them), a coarse draw and every other draw walk every member
-    if (d.secOp >= 0 && !(secAllForce ?? st.secAll) && !(staged && st.edge) && !cmake) {
+    // a copy drawn alone: the members outside which none has a share of a pixel of this draw (InvPatterns.secRange over its
+    // pixel centres, the coarse draw's own texels with it), past which the walk of the sector's family ends (IX_K_END).
+    // That is exact in the colour pass (a member with no share covers nothing) and, with kEdge, in an edge pass (staged
+    // with st.edge: the band and the tint, the band's walk distPass keeps and the passes that read it) and a coarse draw:
+    // there a member with no share is no candidate (invLeaf's sh: no band, fill, distance or smooth mark, whatever its
+    // level, the band's width, the grow and the ramp), and its leaf evaluates no shape (noShare), so it marks no
+    // ixNearAll either. A REPT leaf evaluates its shape whatever its share (its unresolved mark), and its ixNonLin marks
+    // ixNearAll, and a leaf cap (IX_PRE: uIxLeafCap) counts the members a range would leave out against the next base, so
+    // those walk every member in an edge pass
+    const edgeK = (staged && !!st.edge) || cmake;
+    if (d.secOp >= 0 && !(secAllForce ?? st.secAll) && (!edgeK || (kEdge && !isRept && !(d.leafCap > 0)))) {
       const kr = InvPatterns.secRange(st.plan, st.prep, { cx: v.cx, cy: v.cy, sx: inv1, sy: inv2, nx: half ? hw : fw, ny: half ? hh : fh });
       if (kr) { u1i(P, 'uIxKOp', kr.op); u2f(P, 'uIxK', kr.lo, kr.hi); }
-      if (kLog) kLog.push({ tag: kLog.tag(), op: kr ? kr.op : -1, lo: kr ? kr.lo : null, hi: kr ? kr.hi : null, half: !!half });
+      if (kLog) kLog.push({ tag: kLog.tag(), op: kr ? kr.op : -1, lo: kr ? kr.lo : null, hi: kr ? kr.hi : null, half: !!half, edge: edgeK, coarse: cmake });
     }
     // scissor: device px of the pane, intersected with the pane's own scissor (viewport())
     const sc = st.scissor;
@@ -1255,7 +1198,8 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
   const reptAccs = new Map();     // signature -> {w, h, A: {tex, fbo}, B, phase, next, tilesA, tilesB, q}
   let reptTileSolves = 0, reptFastNodes = 0, reptHoldB = false, ctxGen = 0;
   // a REPT draw answered 'pending' since the last GLR.reptPendingTake (a pane's frame begins and ends several GL frames,
-  // and each begin clears frameStatus().pending: the pane's status takes this once a frame)
+  // and each begin clears frameStatus().pending: the left pane's frame takes this at its start, dropping what draws
+  // outside it raised, and its status takes it once the frame is drawn)
   let reptPendFlag = false;
   // the tiles of the second pass a pending REPT draw has done and has in all ({ done, total }), taken with the flag; null
   // while its second pass's tiles are not known yet (the first pass, the queries)
@@ -1803,7 +1747,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     globeHoles: false,
     get globeHolesWhy() { return holesWhy; },
     reptTiles: () => { const r = Object.assign({ kept: reptAccs.size }, reptStat); for (const k of Object.keys(reptStat)) reptStat[k] = 0; return r; },
-    setReptNodes: (n) => { reptNodes = n > 0 ? Math.floor(n) : 1 << 30; }, setPowStop: (on) => { powStopOn = !!on; }, get powStops() { return powStops; }, setLazyShade: (on) => { lazyShade = !!on; }, get lazyDraws() { return lazyDraws; }, setPerStop: (on) => { perStopOn = !!on; }, get perStops() { return perStops; }, setReptPoison: (p) => { reptPoison = p === 'nan' || p === 'inf' ? p : null; }, hatchAll, reptHatchFill, reptMarkCount, packShapes, INV_CURVE_MAX, revFree, setFormAnchor: (xy) => { formAnchor = Array.isArray(xy) && xy.every(Number.isFinite) ? xy.slice() : null; }, packShape, TKIND, drawInverse, newtRoots, inverseState, inverseWarmup, warmFullVariants, timer, CostGuard, warmInverse, flushHalf, beginHalfPre, compositeHalf, inverseEstimate, wantHalf, wantHalfSince, get useMark() { return useClock; },
+    setReptNodes: (n) => { reptNodes = n > 0 ? Math.floor(n) : 1 << 30; }, setPowStop: (on) => { powStopOn = !!on; }, get powStops() { return powStops; }, setLazyShade: (on) => { lazyShade = !!on; }, get lazyDraws() { return lazyDraws; }, setPerStop: (on) => { perStopOn = !!on; }, get perStops() { return perStops; }, setReptPoison: (p) => { reptPoison = p === 'nan' || p === 'inf' ? p : null; }, hatchAll, reptHatchFill, reptMarkCount, packShapes, INV_CURVE_MAX, revFree, setFormAnchor: (xy) => { formAnchor = Array.isArray(xy) && xy.every(Number.isFinite) ? xy.slice() : null; }, packShape, TKIND, drawInverse, newtRoots, inverseState, inverseWarmup, warmFullVariants, timer, CostGuard, warmInverse, warmUpsample, flushHalf, beginHalfPre, compositeHalf, inverseEstimate, wantHalf, wantHalfSince, get useMark() { return useClock; },
     // the carried programs' lazy variants made at a quiet moment after ready (no redraw needed: the picture is the same);
     // the carried copies' cover let in once ready (06-carry-globe-mask.js)
     warmLazy, copyCoverAllow,
@@ -1811,7 +1755,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     get inverseColdWaiting() { return inverseColdWaiting(); },
     inverseColdState, inverseHalfCold,
     // the colour plot's pipelines for the states a glide draws it in, built at a quiet moment (the steps view's svWarmPlots)
-    warmColorPlot,
+    warmColorPlot, colorPlotCold,
     // the current chain's inverse program for shapes of own (undimmed) alpha alphaOwn and a view kind, with the
     // frame's formula bundle (packShapes), without starting a compile: 'ready' | 'pending' | 'error' | 'none' (no
     // program for this chain, or its compile not started). pathOf's GLR.inverseReady(...) is status === 'ready'.
@@ -1820,6 +1764,12 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     inverseStatus(alphaOwn = 1, viewKind = 'flat', inv = null, full = false) { return invStatusOf(ok ? invProgram(invB(alphaOwn), viewKind === 'globe', false, undefined, inv) : { state: 'none' }, full); },
     // the same, starting the compile when allowed (not in side mode, after the chain's forward programs landed); offView:
     // as invProgram's
+    // the inverse program inverseRequest asks for, once it has linked (asking starts nothing), else null: an entry for
+    // warmVariant
+    inverseProg(alphaOwn = 1, viewKind = 'flat') { if (!ok) return null; const r = /** @type {any} */ (invProgram(invB(alphaOwn), viewKind === 'globe', false)); return r.state === 'ready' ? r.P : null; },
+    // one pipeline variant of a linked program warmed ahead of the frame that draws it, and a static program for it
+    // (06-warm-variants.js)
+    warmVariant, warmProg,
     inverseRequest(alphaOwn = 1, viewKind = 'flat', offView = false) { if (!ok) return 'none'; const r = invProgram(invB(alphaOwn), viewKind === 'globe', true, undefined, null, offView); if (r.state === 'pending') schedulePoll(); return r.state; },
     // the compile-time buffer size and the front count K of SPEC 4.2 for an alpha
     inverseB: (alphaOwn) => invB(alphaOwn), inverseK: (alpha) => invK(alpha), inverseStopK: invStopK,
@@ -1847,7 +1797,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     _src: { logK, DEFS, lineTemplateData, SAMPLER_UNITS, program: (name) => program(name), programSources: (name, mode) => sources(name, cur, mode || 0), warmCount, warmBarStep, REGION_FS: (s) => REGION_FS(!!s), PRE_KEY_DECL, PATTERN_SRC, INV_HEAD, INV_MAIN, INV_CARRY, INV_CARRY_STAGED, INV_CARRY_WHOLE, IX_TIE_ORDER, IX_TIE_BAND, LINE_VS, invB, invK, invSources: (B, globe, forms, extra, info) => invSources(info || cur.info, B, !!globe, forms || [], extra), invNeed: (globe, forms, extra, info, inv) => invNeed(Object.assign({}, info || cur.info, inv ? { inverse: inv } : {}), !!globe, forms || [], extra), INV_FIXED, INV_TERM, invProgram, passData, invAltProgram,
       // tests: every new inverse program gets a unique uniform (a cold compile and first draw, SPEC 13.12)
       set coldCompiles(v) { coldNonce = v ? Math.max(1, coldNonce) : 0; }, get coldCompiles() { return coldNonce > 0; } },
-    createMesh, createSkip, setSkip, createLines, destroy, alphaOnly, writeMask, clearRGB, keepInAlpha, dropCached, releaseLandscape: landRelease, createPreMesh, setPreW, setPrePos, setFarRGB, PRE_LN, PRE_BYTES, drawPreMapped, get preBytes() { return preBytes; }, M4, camera, globeLimb, clearOfLimb, landGeom, fitDist, hexRGB, phaseRGB, paletteRGB, palRGB, setPalette, palette, PATTERNS, STYLES, SEAM_EPS, SEAM_RINGS, CARRY_DISCS, CARRY_DISC_IN, wallTheta, WALL_SLOTS, CARRY_FAR_N, CARRY_POLE_N, dupGap, CARRY_JUMP_J, CARRY_POLES, CARRY_JUMP_PX, carryRfStats, carryRfBytes,
+    createMesh, createSkip, setSkip, createLines, destroy, alphaOnly, writeMask, clearRGB, keepInAlpha, dropCached, releaseLandscape: landRelease, createPreMesh, setPreW, setPrePos, setFarRGB, PRE_LN, PRE_BYTES, drawPreMapped, warmPreMapped, get preBytes() { return preBytes; }, M4, camera, globeLimb, clearOfLimb, landGeom, fitDist, hexRGB, phaseRGB, paletteRGB, palRGB, setPalette, palette, PATTERNS, STYLES, SEAM_EPS, SEAM_RINGS, CARRY_DISCS, CARRY_DISC_IN, wallTheta, WALL_SLOTS, CARRY_FAR_N, CARRY_POLE_N, dupGap, CARRY_JUMP_J, CARRY_POLES, CARRY_JUMP_PX, carryRfStats, carryRfBytes,
     get ok() { return ok; }, get lost() { return lost; }, get error() { return lastError; }, get gl() { return gl; }, get canvas() { return canvas; },
     // the steps a map applies, [lo, hi] (1-based; none when lo > hi)
     stepsOf,
@@ -1916,7 +1866,9 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     sheetInfo(map, W, end, uniq) { const p = ok ? sheetPlan(map, W, end, uniq) : null; return p ? { K: p.K, total: p.total, W: p.W, infinite: p.infinite, hom: !!p.hom } : null; },
     // TEST-HOOK (dropped from the published page by build.py)
     // (tests, #3685) the staged exclusion's switches and its float64 twin (02-glsl-inverse-staged.js)
-    stSkipTest, stSkipTwin, stSpec, stTUni, stSkipProbe, stSkipStats: () => Object.assign({}, stTally), invIdOf,
+    stSkipTest, stSkipTwin, stSpec, stTUni, stSkipProbe, stSkipStats: () => Object.assign({}, stTally), invIdOf, coarseReached: (on) => coarseReachLog(on),
+    // (tests, #3628) PLOT_ONE_BLEND's switch: on false off, null back to PLOT_ONE_BLEND -> the switch as it is now
+    plotOneBlend: (on) => { if (on !== undefined) plotOneBlend = on === null ? PLOT_ONE_BLEND : !!on; return plotOneBlend; },
     // (tests, SPEC 13.3) the points pts ([[x, y], ...]) through the current chain's mapPoint under map, read back by
     // transform feedback: a Float32Array of pairs, or null while the program compiles or without WebGL
     evalMap(map, pts) {
@@ -1958,7 +1910,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     carryStandGap: () => { const P = program('landCarryNrm'); return carryStand && P ? gl.getUniform(P.p, L_(P, 'uGap')) : null; },
     // (walls tests) the landscape's grid and refinement read back; the far ring's uGap per draw (gapWatch); the carried
     // normals pass's jump bits (landCarryBits, landNrmBits)
-    landMesh: lwMesh, landRefine: lwRefine, landHeld: lwHeld, _gapWatch: gapWatch, landCarryBits: lwCarryBits, carryStrip: drawCarryStrip, landNrmBits: lwNrmBits,
+    landMesh: lwMesh, landRefine: lwRefine, landHeld: lwHeld, _gapWatch: gapWatch, landCarryBits: lwCarryBits, mapCacheKeys, carryStrip: drawCarryStrip, landNrmBits: lwNrmBits,
     // (test/steps_far_early_cmd.js) the far leaves' programs in their late form (01-state-glsl-far-test.js)
     _farLate: farLateTest,
     // (test/steps_land_copy_cull_cmd.js) the copies' cull of the last carried frame, its flags read back and recomputed
@@ -1983,9 +1935,13 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     // (test/steps_shape_chain_j_cmd.js) the later plane's shape's footprints from chainRangeJ (true) or the differences
     // (false) in the colour pass: chainJOn
     setChainJ: (on) => { chainJOn = !!on; },
-    // (test/steps_member_range_cmd.js) from now on, each colour draw of a copy drawn alone kept with its member range (op,
-    // lo, hi: Inverse.secRange's, op -1 for none) and tag()'s value -> the list; null puts it off
+    // (test/steps_member_range_cmd.js) from now on, each draw of a copy drawn alone that takes a member range kept with it
+    // (op, lo, hi: Inverse.secRange's, op -1 for none; half; edge and coarse: an edge pass or a coarse draw's) and tag()'s
+    // value -> the list; null puts it off
     setKRangeLog: (tag) => { kLog = tag ? Object.assign([], { tag }) : null; return kLog; },
+    // (test/steps_staged_krange_cmd.js) a copy drawn alone's edge passes and coarse draws with the member range (true, the
+    // published page's) or walking every member (false): kEdge
+    setKRangeEdge: (on) => { kEdge = !!on; },
     // (the chain programs whose fragment stage is a colour evaluation, CX_KEEP defined: colourFs)
     colourProgs: () => Object.keys(DEFS).filter((n) => colourFs(DEFS[n], DEFS[n].fs())),
     // (t_lean_inverse, the six scenes' parity rows) the draws made with the lean and the full variant of the inverse program, and why the full one;
@@ -2008,7 +1964,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     onRestore: null, onLost: null, onReady: null, onReptPending: null,
   };
   // a half-resolution batch is upsampled before any other draw (drawInverse flushes it itself)
-  for (const k of ['begin', 'viewport', 'blit', 'drawGrid', 'drawRegion', 'drawPreMapped', 'drawLines', 'drawColorPlot', 'drawLandscape', 'drawSphere', 'drawPreimage']) {
+  for (const k of ['begin', 'viewport', 'blit', 'drawGrid', 'drawRegion', 'drawPreMapped', 'warmPreMapped', 'drawLines', 'drawColorPlot', 'drawLandscape', 'drawSphere', 'drawPreimage']) {
     const f = api[k];
     // (a pre-pass layer waits for compositeHalf; the blit composites one that was left waiting)
     api[k] = function () { flushHalf(k === 'blit'); return f.apply(this, arguments); };

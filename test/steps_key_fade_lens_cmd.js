@@ -16,6 +16,13 @@
 //    threshold would read the pixels the 1.6 % mix moves across it, 59 or 60 levels from rest, as a change);
 //  - the frames at u k/54 below u 0.25: at most min(today's, the frame without the fading poles') edges, neighbouring
 //    pixels more than STRAY_T levels apart, off the cut's image (CUT_R rows about the axis row; rvC's 7886628000);
+//  - the start front's steps (#3936): the frames at u k/54 below u 0.25 against the frames without the fading poles,
+//    drawn in the same order: one-pixel steps, neighbours more than max(STEP_T0, STRAY_T · share) levels apart (share:
+//    the start share the frame drew with) with the pixel beyond each side moving at most STEP_SIDE of that jump, off
+//    CUT_R rows about the axis row, counted where the no-fade frame has none within 1 px: at most STEP_MAX[k - 1] each
+//    for k up to STEP_GATED, the rest info. Those within STEP_DISC_R px of STEP_DISC are left out, and reported: the
+//    rim of the disc where the walk drops a NEWT op's members between neighbouring pixels (#4101), which no blend of
+//    the front can smooth;
 //  - straightness (#3939; the consultant's 7890815781, row 6): the frame keyed without the fading poles at each u of
 //    STRAIGHT_U, at s 90 and 22.5, down every STRAIGHT_DX-th column: each sheet boundary it draws (neighbouring rows
 //    more than STRAY_T levels apart) lies within 1.5 px of one of the CPU twin's (its front member's path changes,
@@ -34,6 +41,20 @@ const BYTE_U = [0.2778, 0.2963, 0.3148, 0.5, 0.999];
 // (today's readings, f7178f337 (89bc09365's integration with #3948) on llvmpipe, Vulkan 1.4.318: the frame at u 1/54
 // against plane w₂ at rest, and each frame k/54's edges)
 const FIRST_MAX = 20202, EDGE_TODAY = [645, 651, 623, 722, 1626, 1262, 822, 576, 486, 444, 410, 369, 410], CUT_R = 3;
+// (the bars: max(2L, L + 2SD) of the readings, a deterministic frame's, 2L: 6 runs of the blended front (4 at f1bbe918,
+// 2 at its merge with 2d2868914) on llvmpipe, Vulkan 1.4.318, read 3 / 17 / 6 / 7 / 55 / 36 / 6 / 25 / 16 / 12 / 5
+// each;
+// with the jump guard (steps_key_fade_dots) the frame reads 3 / 17 / 6 / 7 / 59 / 46 / 8 / 25 / 16 / 14 / 5 (3 runs),
+// within those bars; and 75 / 80 / 64 / 47 at k 4-7 in the disc, of which 74 / 79 / 64 / 45 are steps where one side's start
+// front is none of the other side's covering candidates (Inverse.enumerate's leaves), #4101's drop; f4754564a, the
+// front's switch drawn unblended, read 315 / 337 / 343 / 275 / 959 / 921 / 511 / 374 / 285 / 171 / 30 / 10 / 1. At k 12
+// and 13, start share 3 % and under, the frame's steps are f4754564a's (10 and 1): no bar there sits halfway to it, so
+// those two are info)
+const STEP_T0 = 8, STEP_MAX = [6, 34, 12, 14, 110, 72, 12, 50, 32, 24, 10], STEP_GATED = 11;
+// (#3936's measure, test/lib/one_px_steps.js: a frame's one-pixel steps, the new ones of a against b, and STEP_SIDE;
+// STEP_DISC and STEP_DISC_R, #4101's disc in #canvasL (848 × 620), its centre and its rim's reach at k 4-11, in px)
+const ONE_PX = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'one_px_steps.js'), 'utf8'));
+const { steps1, newSteps, STEP_DISC, STEP_DISC_R } = ONE_PX;
 const STRAIGHT_U = [0.002, 0.004, 0.007, 0.01, 0.012, 0.016, 0.02, 0.025, 0.03, 0.04], STRAIGHT_DX = 16, STRAIGHT_JUMP = 8;
 const WAIT = 120000;               // ms
 const CAYLEY = { type: 'mobius', params: { a: '1', b: '-i', c: '1', d: 'i' }, on: true };
@@ -157,13 +178,24 @@ try {
     ok(`×${s === 90 ? 1 : '¼'}: from u 0.25 on each frame is byte-identical to the frame without the fading poles, with no start share`, byte.every((r) => r.same && !(r.start > 0)), byte);
   }
   // (the edge row: each frame's own edges, the frame without the fading poles', and the start key's front alone at the
-  // share the frame drew it with)
-  const ek = EDGE_K.map((k) => xOf(k / 54)), own = await run(90, true, ek, {}, (f) => ({ e: edges(f), share: f.start }));
-  const nfE = await run(90, false, ek, {}, (f) => edges(f));
+  // share the frame drew it with; the step row: the frame's and the no-fade frame's one-pixel steps at the frame's
+  // share's threshold)
+  const stepT = (share) => Math.max(STEP_T0, STRAY_T * (share || 0));
+  const ek = EDGE_K.map((k) => xOf(k / 54));
+  const ownOf = (f) => ({ e: edges(f), share: f.start, st: steps1(f, stepT(f.start), CUT_R) });
+  const own = await run(90, true, ek, {}, ownOf);
+  const nfS = [], nfE = await run(90, false, ek, {}, (f, x) => {
+    nfS.push(steps1(f, stepT(own[ek.indexOf(x)].share), CUT_R));
+    return edges(f);
+  });
   const stE = await run(90, 'start', ek, {}, (f, x) => edgesAt(f, own[ek.indexOf(x)].share || 0));
   info.edges = EDGE_K.map((k, i) => ({ k, own: own[i].e, share: own[i].share, nofade: nfE[i], start: stE[i], today: EDGE_TODAY[i] }));
   ok('×1: each frame at u k/54 below u 0.25 has at most min(today\'s, the no-fade frame\'s and the start key\'s at its drawn share) edges off the cut',
     info.edges.every((r) => r.own <= Math.min(r.today ?? Infinity, r.nofade + r.start)), info.edges);
+  const stepsAt = (i) => newSteps(own[i].st, nfS[i], STEP_DISC, STEP_DISC_R);
+  info.steps = EDGE_K.map((k, i) => ({ k, share: own[i].share, steps: stepsAt(i) }));
+  ok(`×1: each frame at u k/54, k ≤ ${STEP_GATED}, has at most ${STEP_MAX.join(' / ')} one-pixel steps the frame without the fading poles has none of within 1 px, off #4101's disc`,
+    info.steps.length === EDGE_K.length && info.steps.every((r, i) => i >= STEP_GATED || r.steps.out <= STEP_MAX[i]), info.steps.map((r) => r.k + ': ' + r.steps.out + ' (disc ' + r.steps.disc + ')').join(', '));
   // (the straightness row: the frames without the fading poles in the plain phase colouring, whose hard edges are sheet
   // changes alone, each column's boundaries against the twin's, where its front point jumps)
   const renderer = await ev(`(() => { const g = document.createElement('canvas').getContext('webgl2'), d = g && g.getExtension('WEBGL_debug_renderer_info'); return g ? String(g.getParameter(d ? d.UNMASKED_RENDERER_WEBGL : g.RENDERER)) : ''; })()`);

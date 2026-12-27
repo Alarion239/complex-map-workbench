@@ -21,7 +21,7 @@
 //   Besides the rows below: control, the warm-up's jobs are queued at least at one stop of the WARM_TRIES
 //   (__cmwSteps().invWarm false; a loaded machine can finish them first, which info keeps per stop);
 // each:
-// - control: a call makes the carry's levels passes within WAIT_MS of the stop;
+// - control: the carry's levels passes are made within WAIT_MS of the stop (counted at the call they come before or in);
 // - the calls before it are the stopped frame's first only (no redraw of the unrefined still frame in the wait). After
 //   the scrub, the calls counted start at the first one drawn still once the pointer has let go (its state's motion off).
 // In the steps view (ci/suite_views.js). A command file for a CDP daemon (test/cdp_kit README); prints
@@ -42,12 +42,13 @@ if (!up.ok) throw new Error('the page hooks are not up after the navigation: ' +
 await ev(`__cmwSteps({ scope: 'all', surf: 'land', go: 0, now: true }); 1`);
 const ready = await settled({ max: 120000, panes: false, until: '!!__cmwSteps().ready && __cmwSteps().ready.ready' });
 ok('the chain reads prepared on the Landscape (control)', ready.ok, await ev('JSON.stringify(__cmwSteps().ready)'));
-// (in the page: each drawLandscape call while on, [ms from the stop's start when it began, the levels passes made in it,
-// 1 when the frame was drawn as moving (its state's motion: carryStill neither refines nor waits for it)], and the
+// (in the page: each drawLandscape call while on, [ms from the stop's start when it began, the levels passes made since
+// the call before it ended, in it or between the two (carryRfLevels makes them between frames), 1 when the frame was
+// drawn as moving (its state's motion: carryStill neither refines nor waits for it)], and the
 // times of the redraws the GL layer's timers ask for (GLR.onReady({ main: true }): the refinement's, rfLater and rfPoll))
 await ev(`(() => { if (window.__lsr) return 1; const R = window.__lsr = { on: false, t0: 0, calls: [], asks: [] }; const f = GLR.drawLandscape;
-  const call = (self, args) => { const p0 = GLR.carryRfStats.passes, mv = args[0] && args[0].motion ? 1 : 0, t = Math.round(performance.now() - R.t0);
-    try { return f.apply(self, args); } finally { R.calls.push([t, GLR.carryRfStats.passes - p0, mv]); } };
+  const call = (self, args) => { const mv = args[0] && args[0].motion ? 1 : 0, t = Math.round(performance.now() - R.t0);
+    try { return f.apply(self, args); } finally { const p = GLR.carryRfStats.passes; R.calls.push([t, p - R.pEnd, mv]); R.pEnd = p; } };
   // (the timers set and cleared inside the pair's draws: id -> ms from the moving draw's start to when it is due)
   const tm = new Map(), sT = window.setTimeout, cT = window.clearTimeout;
   let inPair = false, pairT = 0;
@@ -68,7 +69,7 @@ const stopped = (tag, calls, asks, from) => {
   const t0 = from >= 0 ? calls[from][0] : null, t1 = k >= 0 ? calls[k][0] : null;
   const waitAsks = t0 == null || t1 == null ? null : asks.filter((t) => t > t0 && t <= t1);
   const w = info[tag] = { calls, asks, refinedAt: t1, first: from, before: k < 0 ? null : k - from, waitAsks };
-  ok(`${tag}: a drawLandscape call makes the carry's levels passes within ${WAIT_MS} ms (control)`, k >= 0, w);
+  ok(`${tag}: the carry's levels passes are made, before or in a drawLandscape call, within ${WAIT_MS} ms (control)`, k >= 0, w);
   ok(`${tag}: before it, the stopped frame is drawn once (no redraw of the unrefined still frame in the wait)`, k - from === 1, w);
   ok(`${tag}: in the wait, one redraw is asked for (the wait's own, at its end)`, !!waitAsks && waitAsks.length === 1, w);
 };
@@ -76,7 +77,7 @@ for (const u of HOLDS) {
   const tag = `held at u ${u}`;
   await ev(`__cmwSteps({ x: ${u - 0.05} }); 1`);
   await settled({ max: 30000, panes: false, until: `!GLR.carryRfStats.pending` });
-  await ev(`(__lsr.calls = [], __lsr.asks = [], __lsr.t0 = performance.now(), __lsr.on = true, __cmwSteps({ x: ${u} }), 1)`);
+  await ev(`(__lsr.calls = [], __lsr.asks = [], __lsr.pEnd = GLR.carryRfStats.passes, __lsr.t0 = performance.now(), __lsr.on = true, __cmwSteps({ x: ${u} }), 1)`);
   await settled({ max: WAIT_MS, panes: false, until: '__lsr.calls.some((c) => c[1] > 0)' });
   const r = await ev('(__lsr.on = false, { calls: __lsr.calls, asks: __lsr.asks })');
   stopped(tag, r.calls, r.asks, 0);
@@ -91,7 +92,7 @@ for (const u of HOLDS) {
     const rail = document.querySelector('.sv-rail'), ns = [...document.querySelectorAll('.sv-track .sv-plane')].map((b) => { const r = b.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; });
     const x0 = ns[0][0], x1 = ns[0][0] + (ns[1][0] - ns[0][0]) * ${SCRUB_U}, cy = ns[0][1];
     const pe = (type, px) => rail.dispatchEvent(new PointerEvent(type, { pointerId: 76, pointerType: 'mouse', button: 0, buttons: type === 'pointerup' ? 0 : 1, isPrimary: true, bubbles: true, clientX: px, clientY: cy }));
-    __lsr.calls = []; __lsr.asks = []; __lsr.t0 = performance.now(); __lsr.on = true; __lsr.upAt = null;
+    __lsr.calls = []; __lsr.asks = []; __lsr.pEnd = GLR.carryRfStats.passes; __lsr.t0 = performance.now(); __lsr.on = true; __lsr.upAt = null;
     pe('pointerdown', x0 - 2);
     let i = 0;
     const step = () => { i++; pe('pointermove', x0 + (x1 - x0) * i / ${SCRUB_MOVES}); if (i < ${SCRUB_MOVES}) requestAnimationFrame(step); else { pe('pointerup', x1); __lsr.upAt = Math.round(performance.now() - __lsr.t0); } };
@@ -108,7 +109,7 @@ for (const u of HOLDS) {
 {
   const tag = `a moving frame then the still frame in one task, at u ${PAIR_U}`;
   await settled({ max: 30000, panes: false, until: '!GLR.carryRfStats.pending' });
-  await ev(`(__lsr.calls = [], __lsr.asks = [], __lsr.t0 = performance.now(), __lsr.on = true, __lsr.pair = true, __cmwSteps({ x: ${PAIR_U} }), 1)`);
+  await ev(`(__lsr.calls = [], __lsr.asks = [], __lsr.pEnd = GLR.carryRfStats.passes, __lsr.t0 = performance.now(), __lsr.on = true, __lsr.pair = true, __cmwSteps({ x: ${PAIR_U} }), 1)`);
   await settled({ max: WAIT_MS, panes: false, until: '__lsr.calls.some((c) => c[1] > 0)' });
   const r = await ev('(__lsr.on = false, __lsr.pair = false, { calls: __lsr.calls, asks: __lsr.asks, pending: __lsr.pending || null })');
   ok(`${tag}: the first call is the moving one (control)`, r.calls.length > 1 && r.calls[0][2] === 1 && r.calls[1][2] === 0, r.calls);
@@ -128,7 +129,7 @@ for (let i = 1; i <= WARM_TRIES; i++) {
   await ev('__cmwSteps({ T: 0 }); 1');
   await frames2();
   const queued = await ev('__cmwSteps().invWarm === false');
-  await ev('(__lsr.calls = [], __lsr.asks = [], __lsr.t0 = performance.now(), __lsr.on = true, __cmwSteps({ x: 0.5 }), 1)');
+  await ev('(__lsr.calls = [], __lsr.asks = [], __lsr.pEnd = GLR.carryRfStats.passes, __lsr.t0 = performance.now(), __lsr.on = true, __cmwSteps({ x: 0.5 }), 1)');
   await settled({ max: WAIT_MS, panes: false, until: '__lsr.calls.some((c) => c[1] > 0)' });
   const r = await ev('(__lsr.on = false, { calls: __lsr.calls, asks: __lsr.asks })');
   if (queued) queuedStops++;

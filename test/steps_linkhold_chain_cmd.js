@@ -19,7 +19,8 @@ await settled({ max: 20000 });
 await ev('GLR.holdLinks(true), 1');
 await ev(`__cmwAddStep('mul', { c: '1' }, 0), 1`);
 await settled({ max: 20000, panes: false, until: '__cmwSteps().planes.length === 4' });
-await ev(`__cmwSteps({ scope: 'all', surf: 'plane', park: 2.5 }); 1`);
+// (T 3: Phase coloured from w3, paint pull, so the plane shows colour; the row at the end needs a picture with colour, else "never another picture" cannot fail)
+await ev(`__cmwSteps({ T: 3, scope: 'all', surf: 'plane', park: 2.5 }); 1`);
 await settled({ max: 20000, panes: false, until: 'Math.abs(__cmwSvX() - 2.5) < 0.01' });
 info.pending = await ev('GLR.pendingLinks');
 ok('the new chain\'s programs are still linking', info.pending > 0, info);
@@ -31,7 +32,11 @@ await settled({ max: 60000 });
 ok('plane 2 at rest is kept', await grab('ref'), null);
 info.cmp = await compare('held', 'ref');
 // (neutral: the pane's paper, its grid and rulers, grey pixels; another chain's picture is colour)
-const blank = await ev(`(() => { const P = window.__heldPx.held; let n = 0; for (let i = 0; i < P.length; i += 4) if (Math.max(P[i], P[i + 1], P[i + 2]) - Math.min(P[i], P[i + 1], P[i + 2]) < 20) n++; return n / (P.length / 4); })()`);
+const neutral = tag => ev(`(() => { const P = window.__heldPx[${JSON.stringify(tag)}]; let n = 0; for (let i = 0; i < P.length; i += 4) if (Math.max(P[i], P[i + 1], P[i + 2]) - Math.min(P[i], P[i + 1], P[i + 2]) < 20) n++; return n / (P.length / 4); })()`);
+const blank = await neutral('held');
 info.blank = blank;
+// (control: plane 2 at rest is a picture, at least 0.05 of it not neutral, so the neutral branch above cannot pass an empty pane)
+info.refNonNeutral = 1 - await neutral('ref');
+ok('plane 2 at rest is a picture with colour', info.refNonNeutral >= 0.05, info);
 ok('the held frame is the current chain\'s plane 2 or a neutral frame, never another picture', info.cmp && (info.cmp.frac <= 0.005 || blank > 0.95), info);
 return { pass: fails.length === 0, fails, info };

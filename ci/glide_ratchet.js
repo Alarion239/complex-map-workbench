@@ -57,7 +57,7 @@ const { execFileSync } = require('child_process');
 
 const ROOT = path.resolve(__dirname, '..');
 const BASELINE = process.env.CMW_GLIDE_BASELINE || path.join(__dirname, 'glide_baseline.json');   // (the env: test/t_glide_ratchet.js)
-const SCENES = ['poly', 'rat', 'def', 'defin', 'pull', 'land', 'gamma', 'zeta'];
+const SCENES = ['poly', 'rat', 'def', 'defin', 'pull', 'land', 'gamma', 'zeta', 'cbsinall'];
 const CLOCK = 50, REPS = 2, PLACES = 4;
 // how long the steps view's idle job may take to end before the warm glides, and again before the measured ones, ms
 const IDLE_MS = 600000;

@@ -1,6 +1,7 @@
 // The steps view's thread bar (#1162, ux's ruling): the thread is centred on the pane and clear of the axis ruler above it.
-// At 1920, 1440, 1280 and 1024 px (laptop) and 390 and 360 px (phone), in en and ru, with a one-step chain (Logarithm), a
-// one-step chain with a long name (n-th root), a two-step, a three-step and a ten-step chain:
+// In en, ru and it, at 1920, 1440, 1280 and 1024 px (laptop), 390 and 360 px (phone, upright) and 740 × 360 and 915 × 412 px
+// (phone, sideways), with a one-step chain (Logarithm), a one-step chain with a long name (n-th root), a two-step, a three-step
+// and a ten-step chain:
 // - the rail's elements (pills with their selected outline, dots, the ring, the band) are at least 8 CSS px (6 on a phone)
 //   below the ruler's bottom border, measured on the rendered boxes;
 // - the rail meets no other control of the bar;
@@ -65,7 +66,8 @@ const measure = () => ev(`(() => {
     unitOff: (unit.l + unit.r) / 2 - (rb.l + rb.r) / 2, ringOff, fShown: !!fb, fIn: fb ? fb.l >= rb.l - ${EPS} && fb.r <= rb.r + ${EPS} : null, fOut: fb ? fb.l >= rb.r - ${EPS} || fb.r <= rb.l + ${EPS} : null, dotOff, atEnd, atStart, centre: strip.dataset.centre || null, planeIn: whole(curPlane), pillIn: whole(curPill), farEdge, fadeR, nextOn: !!q('.sv-next') && q('.sv-next').getAttribute('aria-disabled') !== 'true' && !q('.sv-next').disabled, overlap, scrollX: rail.scrollLeft };
 })()`);
 const SIZES = [[1920, 1080, false], [1440, 900, false], [1280, 800, false], [1024, 768, false], [390, 844, true], [360, 740, true], [740, 360, true], [915, 412, true]];
-for (const lang of ['en', 'ru', 'it']) for (const chain of ['log', 'root', 'two', 'three', 'long']) for (const [w, h, mobile] of SIZES) {
+const LANGS = ['en', 'ru', 'it'], LOOP_CHAINS = ['log', 'root', 'two', 'three', 'long'];
+for (const lang of LANGS) for (const chain of LOOP_CHAINS) for (const [w, h, mobile] of SIZES) {
   await open(w, h, mobile, lang, chain);
   const m = await measure(), tag = `${w} ${lang} ${chain}`, one = CHAINS[chain].length === 1;
   info[tag] = m;
@@ -217,5 +219,6 @@ for (const w of SELECT_WIDTHS) {
   await ev("__cmwSteps({ go: 1, now: true }); 1"); await still({ floor: SETTLE_FLOOR });
   ok(`${w} en four: after one selection a jump to plane 1 leaves the ring in the rail's view`, await ringIn(), null);
 }
-info.checks = 'steps view: the thread bar at 1920/1440/1280/1024 and 390/360, en and ru: clear of the ruler, meets no control, centred on the pane (laptop) or in its rail (phone)';
+const sizeName = ([w, h, mobile]) => !mobile ? `${w}` : h < w ? `${w}x${h} sideways` : `${w} phone`;
+info.checks = `steps view: the thread bar in ${LANGS.join(', ')} at ${SIZES.map(sizeName).join(', ')} on chains of ${LOOP_CHAINS.map((c) => CHAINS[c].length).filter((n, i, a) => a.indexOf(n) === i).join(', ')} steps: clear of the ruler (8 px, 6 on a phone), meets no control, centred on the pane within 4 px (laptop) or in its rail (phone)`;
 return { pass: fails.length === 0, fails, info };

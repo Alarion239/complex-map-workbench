@@ -14,12 +14,12 @@
   // periodic carry's rings carry coarse copies of the box's points, which the stencil keeps behind it. A copy's far
   // patches are drawn so too (stencilPatches), without the alone pass
   function drawFarRings(P, st, farPatches, drawPatch, dbg) {
-    gl.stencilMask(0xff); gl.stencilFunc(dbg.farDepth ? gl.ALWAYS : gl.EQUAL, 0, 0xff); gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
+    gl.stencilMask(carryMark || 0xff); gl.stencilFunc(dbg.farDepth ? gl.ALWAYS : gl.EQUAL, carryMark, 0x7f); gl.stencilOp(gl.KEEP, gl.KEEP, carryMark ? gl.REPLACE : gl.KEEP);
     for (const p of farPatches) drawPatch(p);
     const alone = dbg.farDepth || dbg.noAlone ? [] : farPatches.slice(0, 1).filter((p) => p.polar.alone);
     if (!alone.length) return;
     const poles = (st.carry.polar || []).slice(0, CARRY_POLES), l = L_(P, 'uPole');
-    gl.stencilFunc(gl.NOTEQUAL, 0, 0xff);
+    gl.stencilFunc(gl.NOTEQUAL, carryMark, 0x7f);
     u1i(P, 'uAlone', 1); u1i(P, 'uPoleN', poles.length);
     if (l && poles.length) gl.uniform4fv(l, poles.flatMap((p) => [p[0], p[1], p[2], p[3]]));
     try { for (const p of alone) drawPatch(p, true); } finally { u1i(P, 'uAlone', 0); }

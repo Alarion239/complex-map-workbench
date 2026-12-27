@@ -53,7 +53,7 @@ const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
 // another name; act, the page statement the record starts with (the release, by default); ms, the record's limit.
 // -> {list, runs}: the verdicts (null when the record did not end) and their runs, [verdict, count] each
 const REC_AFTER = 8, REC_MS = 30000;
-const SWAP_MAX_MS = 60000, SWAP_AFTER_FRAMES = 5;   // (the grids dropped from a held glide frame: the idle job builds them again, at most this long; then this many frames more)
+const SWAP_MAX_MS = 60000, GRID_MAX_MS = 120000, SWAP_AFTER_FRAMES = 5;   // (the grids dropped from a held glide frame: the idle job builds them again, at most this long; then this many frames more)
 const HOLD_MS = 2500;   // (a glide frame held on after a mesh of its stand-in could first be drawn, ms: the finer grid's mesh and points follow the first within 0.6 s on llvmpipe, 34 runs, so the span covers its arrival with room)
 const releaseFrames = async (fn, verdict, paint = false, act = 'GLR.holdLinks(false)', ms = REC_MS) => {
   await ev(`(() => { window.__lsFr = null;
@@ -483,9 +483,29 @@ for (const [T, inf, tie, inside] of [[0, false, false], [1, false, false], [1, t
   const held = await ev('(() => { const h = window.__lsHold; return { blank: h.blank, frames: h.frames, blankAt: h.blankAt, first: h.first > 0 }; })()');
   info[tag + 'Held'] = held;
   ok(`the glide frame at x = 1.5, colour plane ${what}, its programs held: no frame is blank once its stand-in can be drawn (${HOLD_MS / 1000} s on)`, shortG || (holdW.ok && held.first && held.blank === 0), held);
-  // (what the frame has, to be back: the built grids (pre.res), the SphereMesh entries and those whose points are done)
-  const have = await ev('(() => { const c = __cmwCarried(); return { res: __cmwSteps().pre.res, entries: __cmwSphere().entries.length, ready: c ? c.ready : 0 }; })()');
-  const dropped = await ev('(() => { const h = window.__lsHold; h.f0 = h.frames; h.blank = 0; h.blankAt = []; __cmwSteps({ preDrop: true }); return { res: __cmwSteps().pre.res, entries: __cmwSphere().entries.length }; })()');
+  // (1/z: the idle job builds the preimage grids as it gets time, each with a SphereMesh of its own made after
+  // the grid: a drop read between the two, or before the first grid, has nothing to take both of, which a loaded
+  // machine meets. A grid's SphereMesh is a linking stand-in: its coarse mesh is kept beside its finer one until the
+  // finer one's carried job is done and a frame draws it (smFor), so a slot holds two entries for a while, a count
+  // the frame does not come back to once its meshes are made again. The wait is for the first grid and the meshes
+  // settled, by state: one entry a slot, each with its carried job done (GLR's own idle slices come as the machine
+  // gives them). What the frame has is read and dropped in one evaluation that finds them so, else the wait goes on)
+  const STEADY = '(() => { const c = __cmwCarried(), e = __cmwSphere().entries; return __cmwSteps().pre.res > 0 && e.length >= 2 && new Set(e.map((x) => x.slot)).size === e.length && !!c && c.ready === e.length; })()';
+  // (what the frame has, to be back: the built grids (pre.res), the SphereMesh entries and those whose points are done;
+  // then every built grid dropped, with what is left; guard: not unless the meshes are settled, null then)
+  const haveDrop = (guard) => `(() => { if (${guard} && !${STEADY}) return null; const c = __cmwCarried(), have = { res: __cmwSteps().pre.res, entries: __cmwSphere().entries.length, ready: c ? c.ready : 0 };
+    const h = window.__lsHold; h.f0 = h.frames; h.blank = 0; h.blankAt = []; __cmwSteps({ preDrop: true }); return { have, dropped: { res: __cmwSteps().pre.res, entries: __cmwSphere().entries.length } }; })()`;
+  const gridsT0 = Date.now();
+  let grids = { ok: true }, swap = null;
+  while (!swap) {
+    if (inf) grids = await settled({ only: true, max: Math.max(0, GRID_MAX_MS - (Date.now() - gridsT0)), until: STEADY });
+    if (!grids.ok) break;
+    swap = await ev(haveDrop(inf));
+  }
+  // (the meshes never settled: what the frame has is dropped all the same, and the row below judges it)
+  if (!swap) swap = await ev(haveDrop(false));
+  ok(`the glide frame at x = 1.5, colour plane ${what}, its programs held: a preimage grid and its SphereMesh are built to be dropped, the meshes settled`, shortG || grids.ok, grids);
+  const { have, dropped } = swap;
   const back = have.res > 0 ? await settled({ only: true, max: SWAP_MAX_MS, until: `(() => { const c = __cmwCarried(); return __cmwSteps().pre.res >= ${have.res} && __cmwSphere().entries.length >= ${have.entries} && !!c && c.ready >= ${have.ready}; })()` }) : { ok: true };
   const f1 = await ev('window.__lsHold.frames');
   await settled({ only: true, max: 10000, until: `window.__lsHold.frames >= ${f1 + SWAP_AFTER_FRAMES}` });

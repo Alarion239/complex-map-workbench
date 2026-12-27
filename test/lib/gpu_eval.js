@@ -4,8 +4,9 @@
 // - steps: [[type, params], ...], the chain (each step's params over Funcs.defaults(type));
 // - pts: [[x, y], ...], the points z, read as float32 from an RGBA32F texture;
 // - o.keep: CX_KEEP defined, as in a colour program's fragment stage; o.rows: GLSL expressions in z, one row of values
-//   each, written in one draw (default ['chainStep(1, z)'], the chain's first step);
-// finite: cfin of the value. A program is linked once per chain key, rows and keep; a context without float targets
+//   each, written in one draw (default ['chainStep(1, z)'], the chain's first step); o.edit: [[from, to], ...], a
+//   mutant of the program: each text from (which must occur) replaced by to in the fragment stage's source;
+// finite: cfin of the value. A program is linked once per chain key, rows, keep and edit; a context without float targets
 // (EXT_color_buffer_float), a compile error or a link error throws.
 // Loaded as test/lib/keep_twin.js is: (() => { const module = { exports: {} }; eval(source); return module.exports; })()
 const GPU_EVAL = `(() => {
@@ -19,11 +20,12 @@ const GPU_EVAL = `(() => {
   window.__gpuEval = (steps, pts, o = {}) => {
     if (!floats) throw new Error('no float target (WebGL2 with EXT_color_buffer_float)');
     const rows = o.rows || ['chainStep(1, z)'], ss = steps.map(([t, p]) => St(t, p)), gc = GLChain.build(ss, ss.map((s) => Funcs.build(s)));
-    const key = gc.key + '|' + rows.join(';') + '|' + !!o.keep;
+    const edit = o.edit || [], key = gc.key + '|' + rows.join(';') + '|' + !!o.keep + '|' + JSON.stringify(edit);
     let p = progs.get(key);
     if (!p) {
       const body = rows.map((e, r) => 'if (r == ' + r + ') w = ' + e + ';').join('\\n  ');
-      const FS = '#version 300 es\\nprecision highp float;\\n' + (o.keep ? '#define CX_KEEP\\n' : '') + GLChain.LIB + '\\n' + gc.source + '\\nuniform highp sampler2D uP;\\nout vec4 o;\\nvoid main() {\\n  int r = int(gl_FragCoord.y);\\n  vec2 z = texelFetch(uP, ivec2(int(gl_FragCoord.x), 0), 0).xy, w = vec2(0.0);\\n  ' + body + '\\n  o = vec4(w, cfin(w) ? 1.0 : 0.0, 1.0);\\n}';
+      let FS = '#version 300 es\\nprecision highp float;\\n' + (o.keep ? '#define CX_KEEP\\n' : '') + GLChain.LIB + '\\n' + gc.source + '\\nuniform highp sampler2D uP;\\nout vec4 o;\\nvoid main() {\\n  int r = int(gl_FragCoord.y);\\n  vec2 z = texelFetch(uP, ivec2(int(gl_FragCoord.x), 0), 0).xy, w = vec2(0.0);\\n  ' + body + '\\n  o = vec4(w, cfin(w) ? 1.0 : 0.0, 1.0);\\n}';
+      for (const [from, to] of edit) { if (!FS.includes(from)) throw new Error('gpu_eval: the edit finds no ' + from); FS = FS.split(from).join(to); }
       p = gl.createProgram(); gl.attachShader(p, mk(gl.VERTEX_SHADER, VS)); gl.attachShader(p, mk(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(p);
       if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
       progs.set(key, p);
@@ -49,4 +51,43 @@ const GPU_EVAL = `(() => {
   };
   return 1;
 })()`;
-module.exports = { GPU_EVAL };
+
+// The near-point reading of Γ's and ζ's suites (glsl_gamma_poles_cmd.js, glsl_zeta_zeros_cmd.js), run in the command file
+// (ev: its page call; GPU_EVAL already loaded by it). At z = −n + δ e^(ia), n in o.centres, δ in o.dists, a in o.angles,
+// float32 points: the GPU's rows o.rows of the chain [[o.step, {}]] against o.refs (CX function names, double values at
+// the same point); per function (o.names) and distance, the largest relative error |w/ref − 1| over the points, against
+// o.tol[name]. Returns { err } (the page's error, if any) or { rows: [{ name, pass, worst }] }, a row's name as the suites
+// state it ('<fn> at distance d from the <o.kind> …: relative error under tol'), worst { rel, z, w, ref }.
+async function nearPoints(o) {
+  const pts = [];
+  for (const d of o.dists) {
+    for (const n of o.centres) {
+      for (const a of o.angles) pts.push([Math.fround(-n + d * Math.cos(a)), Math.fround(d * Math.sin(a)), d]);
+    }
+  }
+  const got = JSON.parse(await o.ev(`(() => {
+  const pts = ${JSON.stringify(pts)};
+  try {
+    const gpu = __gpuEval([['${o.step}', {}]], pts.map((p) => [p[0], p[1]]), { rows: ${JSON.stringify(o.rows)} });
+    const ref = pts.map(([x, y]) => [${o.refs.map((f) => `${f}(CX.C(x, y))`).join(', ')}].map((c) => [c.re, c.im]));
+    return JSON.stringify({ gpu, ref });
+  } catch (e) { return JSON.stringify({ err: String(e && e.message).slice(0, 400) }); }
+})()`));
+  if (!got || got.err) return { err: got && got.err };
+  const rows = [];
+  o.names.forEach((fn, r) => {
+    for (const d of o.dists) {
+      let worst = { rel: -1 };
+      pts.forEach(([x, y, pd], i) => {
+        if (pd !== d) return;
+        const [wx, wy, fin] = got.gpu[r][i], [rx, ry] = got.ref[i][r];
+        const rel = fin ? Math.hypot(wx - rx, wy - ry) / Math.hypot(rx, ry) : Infinity;
+        if (!(rel <= worst.rel)) worst = { rel, z: [x, y], w: [wx, wy], ref: [rx, ry] };
+      });
+      const name = `${fn} at distance ${d} from the ${o.kind} ${o.centres.map((n) => -n).join(', ')}: relative error under ${o.tol[fn]}`;
+      rows.push({ name, key: `${fn} ${d}`, pass: worst.rel < o.tol[fn], worst });
+    }
+  });
+  return { rows };
+}
+module.exports = { GPU_EVAL, nearPoints };

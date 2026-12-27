@@ -293,6 +293,8 @@ void main() {
     carryLayers: { chain: false, vs: () => QUAD_VS, fs: () => CARRY_LAYERS_FS },
     landLayers: { chain: false, vs: () => QUAD_VS, fs: () => LAND_LAYERS_FS },
     keepA: { chain: false, vs: () => QUAD_VS, fs: () => 'out vec4 o;\nvoid main() { o = vec4(0.0); }\n' },
+    // (the carried relief's covered samples made opaque, carryOpaqueA: alpha 1 where the stencil's bit 7 is set)
+    landOpaqueA: { chain: false, vs: () => QUAD_VS, fs: () => 'out vec4 o;\nvoid main() { o = vec4(0.0, 0.0, 0.0, 1.0); }\n' },
     // a REPT draw's accumulation target (drawInverse's reptDraw) into the pane: its pixels (uAccMode 0); the same less
     // the unresolved marks (1, 0, 0, 0) and (1, 0, 1, 0) (on the image's rim) of a region mask's pass (1); the marks alone,
     // for the stencil (2); the continue marks (0, 1, 0, 0) alone, for the occlusion query of the second pass's tiles (3);
@@ -634,8 +636,12 @@ float wabs(vec2 w) {
   // the static programs of the 2D views' first frame (the grid, cached fills and curves, identity fills and curves),
   // started at init and after a context restore: that frame needs them anyway, and their links overlap the app's
   // start-up instead of each other. And the colour plot's stand-in (colorStandIn), which a first chain's coloured plane
-  // draws while that chain's own programs link: started first, it is linked well before them
+  // draws while that chain's own programs link: started first, it is linked well before them.
+  // Where links are slow (slowLinks), prestart2d() leaves out the grid (#3926). The steps view draws its graph paper only
+  // on a plane that is not coloured, and its prestart asks for the grid when the chain has one (the app's
+  // svPrestartMaps); the classic view's first frame starts it, as any first draw of a static program does
   const PRESTART_2D = ['grid', 'regionC', 'region0', 'lineC', 'line0', 'mark', 'colorStandIn'];
+  const prestart2d = () => (slowLinks() ? PRESTART_2D.filter((n) => n !== 'grid') : PRESTART_2D);
   // the lists of the app's background warm-up (the globes' static programs, the Landscape's static ones and its chain
   // programs in mode 0): what prestart and prestartLand start, and what warmStatus counts
   const GLOBE_PROGS = ['sphere', 'sphereStandIn', 'regionSC', 'lineSC', 'disc', 'mark'];
@@ -644,7 +650,7 @@ float wabs(vec2 w) {
   // The ids of the programs of one warm-up group ('2d', 'modes' for these map modes, 'globe', 'land'), whether or not
   // they have started: the lists above and the current chain's, so the total is known before the work is
   function warmIds(group, modes) {
-    if (group === '2d') return PRESTART_2D.map((n) => n + '|static');
+    if (group === '2d') return prestart2d().map((n) => n + '|static');
     if (group === 'globe') return GLOBE_PROGS.map((n) => n + '|static');
     // (the Landscape's warm-up waits for its first draw where links are slow, landWarmOk: until then none of it is to come)
     if (group === 'land' && !landWarmOk()) return [];
@@ -1009,56 +1015,6 @@ float wabs(vec2 w) {
   }
   const mapKeyOf = (m) => (m ? `${m.mode || 0},${m.a || 0},${m.b || 0},${m.hi || 0},${m.t || 0},${m.base || 0},${m.post || 0}` : '0');
 
-  // ---------------- phase LUT: 256 x 32 RGBA8, oklch(L, min(0.13, 0.97 Cmax(L, h)), h), h = 29 deg + arg ----------------
-  const LUT_W = 256, LUT_H = 32;
-  let lutData = null, lutTex = null;
-  function oklabLin(L, a, b) {
-    const l_ = L + 0.3963377774 * a + 0.2158037573 * b;
-    const m_ = L - 0.1055613458 * a - 0.0638541728 * b;
-    const s_ = L - 0.0894841775 * a - 1.2914855480 * b;
-    const l = l_ * l_ * l_, m = m_ * m_ * m_, s = s_ * s_ * s_;
-    return [4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
-      -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
-      -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s];
-  }
-  const enc1 = (x) => { x = clamp(x, 0, 1); return x <= 0.0031308 ? 12.92 * x : 1.055 * Math.pow(x, 1 / 2.4) - 0.055; };
-  const inGamut = (c) => c[0] >= -1e-7 && c[1] >= -1e-7 && c[2] >= -1e-7 && c[0] <= 1 + 1e-7 && c[1] <= 1 + 1e-7 && c[2] <= 1 + 1e-7;
-  function cmax(L, h) {
-    const ca = Math.cos(h), sa = Math.sin(h);
-    let lo = 0, hi = 0.37;
-    for (let i = 0; i < 24; i++) { const m = 0.5 * (lo + hi); if (inGamut(oklabLin(L, m * ca, m * sa))) lo = m; else hi = m; }
-    return lo;
-  }
-  function lutBytes() {
-    if (lutData) return lutData;
-    const d = new Uint8Array(LUT_W * LUT_H * 4);
-    const h0 = 29 * Math.PI / 180;
-    for (let j = 0; j < LUT_H; j++) {
-      const L = 0.05 + 0.93 * j / (LUT_H - 1);
-      for (let i = 0; i < LUT_W; i++) {
-        const h = h0 + 2 * Math.PI * (i + 0.5) / LUT_W;
-        const C = Math.min(0.13, 0.97 * cmax(L, h));
-        const c = oklabLin(L, C * Math.cos(h), C * Math.sin(h));
-        const o = 4 * (j * LUT_W + i);
-        d[o] = Math.round(enc1(c[0]) * 255); d[o + 1] = Math.round(enc1(c[1]) * 255); d[o + 2] = Math.round(enc1(c[2]) * 255); d[o + 3] = 255;
-      }
-    }
-    return (lutData = d);
-  }
-  function lut() {
-    if (lutTex) return lutTex;
-    lutTex = gl.createTexture();
-    gl.bindTexture(gl.TEXTURE_2D, lutTex);
-    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
-    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, LUT_W, LUT_H, 0, gl.RGBA, gl.UNSIGNED_BYTE, lutBytes());
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    return lutTex;
-  }
   // the colour of a pre-mapped mesh's far leaves (PRE_VS's uFarRGB): a grey of colour c's Rec. 709 luma (of its
   // encoded channels; setFarRGB; readTheme gives the theme's well), no hue at all, so nothing reads it as a colour of the
   // plane
@@ -1108,20 +1064,6 @@ float wabs(vec2 w) {
   // ref): sRGB floats
   function paletteRGB(arg, lr) { return palId ? Palette.sample(palData, arg, lr) : phaseRGB(arg, 0.75); }
   function palRGB(arg, L, ref, lr) { return palId ? Palette.shade(Palette.sample(palData, arg, lr), L, ref) : phaseRGB(arg, L); }
-  // JS mirror of wheel(arg, L) (same texels, bilinear), for legends and readout swatches: sRGB floats
-  function phaseRGB(arg, L) {
-    const d = lutBytes();
-    const u = (((arg / (2 * Math.PI)) % 1) + 1) % 1 * LUT_W - 0.5;
-    const v = clamp((L - 0.05) / 0.93, 0, 1) * (LUT_H - 1);
-    const i0 = Math.floor(u), fu = u - i0, j0 = Math.min(LUT_H - 2, Math.floor(v)), fv = v - j0;
-    const at = (i, j, k) => d[4 * (j * LUT_W + ((i % LUT_W) + LUT_W) % LUT_W) + k] / 255;
-    const out = [0, 0, 0];
-    for (let k = 0; k < 3; k++) {
-      const a = at(i0, j0, k) * (1 - fu) + at(i0 + 1, j0, k) * fu, b = at(i0, j0 + 1, k) * (1 - fu) + at(i0 + 1, j0 + 1, k) * fu;
-      out[k] = a * (1 - fv) + b * fv;
-    }
-    return out;
-  }
 
   // ---------------- geometry templates ----------------
   const tplCache = new Map();
@@ -1377,8 +1319,12 @@ float wabs(vec2 w) {
     if (!ok || !res || !res.n) return false;
     const sph = !!st.sphere, carry = !!st.carry && !sph;
     if ((carry && st.carry.w && (!res.wBuf || carryCauchyOn(st.carry))) || (st.posed && (sph || !res.gvao))) return false;
-    const P = carry ? (st.carry.w ? program('regionPW') : program(carryCauchyOn(st.carry) ? 'regionPKZ' : st.carry.s === st.carry.T ? 'regionPKid' : 'regionPK', st.map)) : program(sph ? 'regionSP' : 'regionP');
+    const name = preProgName(st), P = program(name, DEFS[name].chain ? st.map : undefined);
     if (!P) return false;
+    // TEST-HOOK (dropped from the published page by build.py)
+    // (test/steps_sm_warm_cmd.js) api._preNames = []: the program each draw is made with, in order
+    if (api._preNames) api._preNames.push(name);
+    // TEST-HOOK
     // (moved to the end: preAll is kept least recently drawn first, the order its byte cap drops meshes in)
     preAll.delete(res); preAll.set(res, true);
     if (carry) use(P, st.map); else use(P);
@@ -1437,6 +1383,24 @@ float wabs(vec2 w) {
     gl.bindVertexArray(null);
     if (sc) { if (scOn) setScissor(prevSc[0], prevSc[1], prevSc[2], prevSc[3]); else gl.disable(gl.SCISSOR_TEST); }
     return true;
+  }
+  // the program drawPreMapped draws with under st
+  function preProgName(st) {
+    if (st.sphere) return 'regionSP';
+    if (!st.carry) return 'regionP';
+    return st.carry.w ? 'regionPW' : carryCauchyOn(st.carry) ? 'regionPKZ' : st.carry.s === st.carry.T ? 'regionPKid' : 'regionPK';
+  }
+  // drawPreMapped's first draw with st's program made ahead, on res (a speck's): 'pending' while that program links (its
+  // link started if it was not, no frame marked waiting for it and no stand-in drawn), 'error' when it cannot link, else
+  // 'drawn' (false from drawPreMapped: 'none'); res null draws nothing: 'ready' once the program has linked
+  function warmPreMapped(res, st) {
+    if (!ok || lost || !cur.info) return 'error';
+    const name = preProgName(st), map = DEFS[name].chain ? st.map : undefined;
+    let P = null;
+    try { P = getProg(name, DEFS[name].chain ? cur : null, true, map); } catch (e) { return 'error'; }
+    if (!P) { const e = progs.get(progId(name, cur, map)); return e && e.state === 'error' ? 'error' : 'pending'; }
+    if (!res) return 'ready';
+    return drawPreMapped(res, st) ? 'drawn' : 'none';
   }
   // the carried colour's stand-in on pre-mapped mesh res: w, each vertex's colour-plane point G (PRE_VS's aW), 3 floats a
   // vertex in the mesh's order: the point in a form its triangle shares (the third float: 0, (ln |G|, arg G) * 16 / tau,

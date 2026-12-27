@@ -280,6 +280,7 @@
     // (the planes keep what they showed, F or the step shown alone; the new step is selected, and the
     // toast offers Show alone: Show alone is its own choice, ui-redesign-2)
     keepShown(at + 1, 1);
+    svSigStamp();   // (an edit of the chain shown, not another chain loaded: the steps view keeps its scope, T and surface)
     commit();
     noteRecent(type);
     soundCue('stepAdd');
@@ -325,6 +326,7 @@
     spliceSteps(at, 0, ...news);
     chainChanged(true);
     keepShown(at + 1, news.length);   // (the planes keep F, the first new step is selected)
+    svSigStamp();   // (an edit of the chain shown, not another chain loaded: the steps view keeps its scope, T and surface)
     commit();
     for (const s of news) noteRecent(s.type);
     soundCue('stepAdd');

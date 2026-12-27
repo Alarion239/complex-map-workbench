@@ -175,6 +175,20 @@ check('10^{-9} sin z on the page: the chain of sin and the Möbius map', (S('cus
 // all at once (finding: one letter, two meanings): the caption names f_k and p_k when asked
 const rt = S('rational', { p: '1, 0, -1', q: '1, 0, 1' }).homTex('u', { f: 'f_{2}', p: 'p_{2}' }).tex, ct = S('cosh').homTex('u', { p: 'p_{1}' }).tex;
 check('captions take the names f_k, p_k', /zoom/.test(rt) && !/[^_]f\(|[(+]p[)+-]/.test(rt.replace(/f_\{2\}/g, 'F').replace(/p_\{2\}/g, 'P')) && /p_\{1\}=/.test(ct), { rt, ct });
+// the zoom caption's t0 (1e-3 for these formulas, up to 0.5 where the series are needed longer) prints with enough
+// places to read as itself, never as "t=0"; in Russian and Italian with the decimal comma, as the stand-in below prints it
+{
+  const caption = () => S('custom', { expr: 'e^{z}+z' }).homTex('z').tex;
+  const t0Of = (s) => /below \$t=([^$]*)\$/.exec(s);
+  const one = t0Of(caption());
+  check('zoom caption: t0 = 0.001 reads below $t=0.001$', !!one && one[1] === '0.001', one);
+  const { comma, texNum } = I18N;
+  I18N.comma = () => true; I18N.texNum = (x) => String(x).replace('.', '{,}');
+  const ru = t0Of(caption());
+  I18N.comma = comma; I18N.texNum = texNum;
+  check('zoom caption: t0 = 0.001 with the decimal comma reads 0{,}001', !!ru && ru[1] === '0{,}001', ru);
+  check('zoom caption: the 1.25 steps of t0 keep their places and drop no zeros', [0.00125, 0.0125, 0.01, 0.5].map((x) => CX.texNum(x, 4)).join(' ') === '0.0013 0.0125 0.01 0.5', [0.00125, 0.0125, 0.01, 0.5].map((x) => CX.texNum(x, 4)));
+}
 // (k) gate r1: a zoom centre lies off every cut of the formula, also where two cuts cancel (sqrt(z-1) sqrt(z+1) with
 // the cut at 0 is analytic on (1, inf), but a point within float32 rounding of p = 2 put the factors on different sides)
 for (const cut of [0, 360, 180, 90]) {

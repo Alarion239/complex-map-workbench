@@ -19,6 +19,7 @@ const fails = [], info = {};
 let pass = 0;
 const ok = (name, cond, got) => { if (cond) pass++; else fails.push({ name, got }); return !!cond; };
 const until = (expr, max = 60000) => settled({ until: expr, max });
+const { warmed } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'wait_kit.js'), 'utf8'))({ settled, ev, sleep, fails });
 const frames = () => ev('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))');
 const DEG = Math.PI / 180;
 const STEPS = [{ type: 'custom', params: { expr: 'z^3-1.2z+0.3' }, on: true }];
@@ -51,10 +52,14 @@ const square = () => ev(`(() => { const o = document.getElementById('overlayL').
 const onGlass = ([re, im]) => ev(`(() => { const o = document.getElementById('overlayL').getBoundingClientRect(), G = __cmwStack().drawn.glass, q = __cmwPlaneMenu().w2s('L', ${re}, ${im}), u = q[0] - o.left, v = q[1] - o.top; return [o.left + G[0] * u + G[2] * v + G[4], o.top + G[1] * u + G[3] * v + G[5]]; })()`);
 const mouse = (type, x, y, o = {}) => send('Input.dispatchMouseEvent', Object.assign({ type, x, y, button: 'none', pointerType: 'mouse' }, o));
 const touch = (type, pts) => send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], i) => ({ x, y, id: i + 1 })) });
-// a drag from a to b in 10 steps, by a mouse or a finger
+// a drag from a to b in 10 steps, by a mouse or a finger. A finger's press waits for the steps view's warm-up queue to end
+// (wait_kit's warmed): each touch is sent once the page has taken the one before, so a frame the page draws late after the
+// press (a queued job's first draw of an inverse program, a pipeline build of a second or more on llvmpipe) holds the finger
+// still past the long press's 450 ms, and the drag becomes a probe
 const dragTo = async (finger, a, b) => {
   const at = (i) => [a[0] + ((b[0] - a[0]) * i) / 10, a[1] + ((b[1] - a[1]) * i) / 10];
   if (finger) {
+    await warmed('true', undefined, { what: 'before a finger\'s press' });
     await touch('touchStart', [a]);
     for (let i = 1; i <= 10; i++) { await touch('touchMove', [at(i)]); await sleep(15); }
     await touch('touchEnd', []);

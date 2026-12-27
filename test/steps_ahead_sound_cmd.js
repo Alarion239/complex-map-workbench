@@ -14,7 +14,14 @@
 const fails = [], info = { glides: [] };
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return !!cond; };
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
-const goOk = async (url) => { if (!(await go(url))) throw new Error('no load event for ' + url); };
+// (go waits 15 s for the load event, which also waits on the page's CDN script and font sheet: a throw names the document's
+// state and its navigation timings, so a slow CDN answer shows as readyState 'interactive' with loadEventEnd 0)
+const goOk = async (url) => {
+  const t0 = Date.now();
+  if (await go(url)) return;
+  const now = await ev(`(() => { const n = performance.getEntriesByType('navigation')[0]; return { readyState: document.readyState, href: location.href, nav: n ? { responseEnd: Math.round(n.responseEnd), domContentLoadedEventEnd: Math.round(n.domContentLoadedEventEnd), loadEventEnd: Math.round(n.loadEventEnd) } : null, resourcesDone: performance.getEntriesByType('resource').length }; })()`).catch((e) => ({ exc: String((e && e.message) || e) }));
+  throw new Error(`no load event for ${url} after ${Date.now() - t0} ms; page ${JSON.stringify(now)}`);
+};
 const WAIT_MS = 120000;
 const BASE = { v3: true, v4: true, v5: true, v6: true, nextId: 50, focus: 0, targets: [], pattern: 'checker', lines: true,
   unit: true, snap: true, alpha: 0.85, outline: true, sheets: false };

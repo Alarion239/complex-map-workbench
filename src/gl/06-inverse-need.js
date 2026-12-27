@@ -12,6 +12,8 @@
   //   (GLChain.buildInverse's slots and nOps, at least 1 each);
   // - carried and staged: uChain, the chain's slotsOwn (slots in the staged program when its chain has chainRangeJ, whose
   //   uIxChainJ is one more), and CARRY_CAUCHY's uniforms in the Cauchy style's variant (extra.cz);
+  // - staged, on the plane and the globe: INV_TERM's far, the far-candidate test's uShBoxS and uIxKeepT (ST_AT_GLSL's, under
+  //   IX_STAGED: #3952);
   // - INV_TERM, each optional part where it is compiled in: the globe's view, the NEWT roots' texture read (the plane's,
   //   nrCount), a root's sector copy (inv.sec), two periodic families' stop (inv.pre), the saturation anchor (inv.anc), a
   //   REPT op (inv.rept: ten, and its levels' two arrays, GLChain.reptLevels, read as a program is counted, Inverse loading
@@ -19,7 +21,7 @@
   //   uFormSlot), the staged exclusion (IX_STSKIP, stCompiled, the plane's) and the cold-compile nonce (coldNonce, a
   //   test's, the plain program's)
   const INV_FIXED = { plain: 69, carry: 83, staged: 96 };
-  const INV_TERM = { globe: 1, nr: 1, cz: 53, chainJ: 1, sec: 4, pre: 4, anc: 14, rept: 10, logK: GLChain.ZETA_LN_K_COUNT / 4, forms: 1, stSkip: 8, nonce: 1 };
+  const INV_TERM = { globe: 1, nr: 1, cz: 53, chainJ: 1, sec: 4, pre: 4, anc: 14, rept: 10, far: 2, logK: GLChain.ZETA_LN_K_COUNT / 4, forms: 1, stSkip: 8, nonce: 1 };
   // the variant family of an inverse program's extra (INV_FIXED's key)
   const invFamily = (extra) => (!extra || !extra.carry ? 'plain' : extra.staged ? 'staged' : 'carry');
   // the uniform vectors of the fragment stage invSources(info, B, globe, forms, extra) declares
@@ -28,7 +30,7 @@
     const src = fam === 'plain' ? '' : staged ? info.sourceJ : info.source, j = staged && info.sourceJ !== info.source;
     let n = INV_FIXED[fam] + Math.max(1, inv.slots) + 5 * Math.max(1, inv.nOps);
     if (fam !== 'plain') n += (j ? info.slots + T.chainJ : info.slotsOwn) + (extra.cz ? T.cz : 0);
-    if (staged && !globe && stCompiled(info)) n += T.stSkip;
+    if (staged) n += T.far + (!globe && stCompiled(info) ? T.stSkip : 0);
     n += globe ? T.globe : nrCount(inv.nr) ? T.nr : 0;
     n += (inv.sec ? T.sec : 0) + (inv.pre ? T.pre : 0) + (inv.anc ? T.anc : 0) + (inv.rept ? 2 * GLChain.reptLevels() + T.rept : 0) + (forms.length ? T.forms : 0) + (coldNonce && !extra ? T.nonce : 0);
     return n + ([src, ...forms].some((s) => s.includes('uLogK[')) ? T.logK : 0);

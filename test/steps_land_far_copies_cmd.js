@@ -45,10 +45,16 @@ const open = async (f) => {
   await settled({ max: WAIT, until: `!__cmwSteps().moving && ${DRAWN}` });
   await wordsOff();
 };
-// the frame parked at x with the far rings' switches (cover: svLandFar's; lw: GLR._lw), kept as tag -> its far rings
+// the frame parked at x with the far rings' switches (cover: svLandFar's; lw: GLR._lw), kept as tag -> its far rings.
+// The wait ends once the parked frame's search for the glide map's poles has ended (__cmwLandPoleState's pending: it
+// goes on in idle slices after the first frame, and a late find changes the pole patches and with them the carried
+// state, whose first frames are drawn unrefined again) and the still frame's refinement is built (__cmwLandRf's
+// pending). At x1/4 u 0.999 a find that lands after the frame is drawn would leave the grab the unrefined frame, 8,468 px
+// off the refined one (#4089)
+const PARKED = `!__cmwLandPoleState().pending && !__cmwLandRf().pending`;
 const at = async (x, cover, lw, tag) => {
   await ev(`GLR._lw = ${JSON.stringify(lw)}; __cmwSteps({ farCover: ${cover}, x: ${x} }); 1`);
-  await settled({ max: WAIT, until: `Math.abs(__cmwSteps().x - ${x}) < 1e-9 && GLR.pendingLinks === 0 && ${UNHELD} && ${DRAWN}` });
+  await settled({ max: WAIT, until: `Math.abs(__cmwSteps().x - ${x}) < 1e-9 && GLR.pendingLinks === 0 && ${UNHELD} && ${DRAWN} && ${PARKED}` });
   await grab(tag);
   return ev('(() => { const c = __cmwLandCarry(); return c ? c.far.map((p) => ({ ring: [...p] })) : null; })()');
 };
