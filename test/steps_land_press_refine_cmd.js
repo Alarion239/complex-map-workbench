@@ -25,7 +25,10 @@ const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) 
 const { wordsOff, UNHELD, grab, compare } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
 // PAIR_BAR (CONTRIBUTING's noisy-ms form, a gate wait: the largest + 2 SD, rounded down to 5 ms): the row's median of
 // T - C in 7 quiet runs, 424 233 213 228 231 229 215 ms (SD 75.6) -> 575; llvmpipe, Vulkan 1.4.318, 1-minute loads 1.6 to
-// 3.1, 27 Dec 2026, #4203. The base, the refined frame drawn before the press is taken: 3755 ms
+// 3.1, 27 Dec 2026, #4203. The base, the refined frame drawn before the press is taken: 3755 ms; 575 is short of halfway
+// from the head's readings (193 to 236) to it, so the row catches that defect; rows T1-T3 catch it deterministically.
+// These runs are this TIMING row's record. Its gating bar comes from 6 or more judged gate runs under the load guard, at
+// code identical to the landed head.
 const ZOOM = 0.9, PRESS_MS = 250, HOLD_MS = 1200, ROUNDS = 3, RF_WAIT = 60000, PAIR_BAR = 575;
 // (the 1-minute load under which the timing row is judged: ci/perf_busy.js's)
 const LOAD_MAX = process.mainModule.require(path.join(DIR, '..', '..', 'ci', 'perf_busy.js')).defaultLoadMax(process.mainModule.require('os').cpus().length);
