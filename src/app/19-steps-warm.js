@@ -230,7 +230,14 @@
   // svScopeWait false runs them at once (set by a test hook alone, __cmwSteps({ scopeWait: false }))
   let svScopeWait = true, svScopeFree = false, svScopeLater = { key: null, jobs: [] };
   let svScopeFrom = /** @type {{ at: number | null } | null} */ (null);
-  const svScopeHeld = (job) => svScopeWait && !svScopeFree && !!job.scope;
+  function svScopeHeld(job) {
+    // TEST-HOOK (dropped from the published page by build.py)
+    // (while the late tiers' test hold is on, svLateTest, the scope jobs stay queued, held at the front by svLateOk, so a
+    // test finds the queue with only them left and lets them reach this step with the hold's end)
+    if (svLateTest) return false;
+    // TEST-HOOK
+    return svScopeWait && !svScopeFree && !!job.scope;
+  }
   function svScopeLook() {
     if (svScopeFree) return;
     if (!svScopeFrom) { svScopeFrom = { at: SV.at }; return; }
@@ -555,8 +562,9 @@
   const svIdleWait = (t) => Math.max(t, lastInputT) + SV_WARM_IDLE_MS - performance.now();
   const svLateWait = () => (svFirstReadyAt ? svIdleWait(svFirstReadyAt) : SV_WARM_IDLE_MS);
   // TEST-HOOK (dropped from the published page by build.py)
-  // (__cmwSteps({ lateHold }): the late tiers held while set, as by any hold below, so a test finds the queue with only
-  // their jobs left however late the jobs ahead of them end; test/steps_late_tiers_cmd.js)
+  // (__cmwSteps({ lateHold }): the late tiers held while set, as by any hold below, and the scope not shown's jobs kept in
+  // the queue (svScopeHeld), so a test finds the queue with only their jobs left however late the jobs ahead of them end;
+  // test/steps_late_tiers_cmd.js)
   let svLateTest = false;
   // TEST-HOOK
   // (the late tiers' holds, as above; svLateOk waits for none of them to be on)
