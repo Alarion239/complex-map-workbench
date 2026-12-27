@@ -29,15 +29,16 @@
   }
   // a redraw ms from now (default 180): one already asked for sooner stands, one asked for later comes forward; exact: at
   // that time, the one asked for before dropped (a still carried frame's wait, carryStill: while the frame stands still
-  // nothing else asks, so what it drops is a moving frame's ask, which would redraw it unrefined before the wait is over)
-  function rfLater(ms = 180, exact = false) {
+  // nothing else asks, so what it drops is a moving frame's ask, which would redraw it unrefined before the wait is over);
+  // then: called at that time in place of the redraw (the still wait's carryRfLevels, which asks for one itself)
+  function rfLater(ms = 180, exact = false, then = null) {
     frameRefining = true;
     if (typeof setTimeout !== 'function') return;
     const due = performance.now() + ms;
     if (rfTimer && rfDue <= due && !exact) return;
     if (rfTimer) clearTimeout(rfTimer);
     rfDue = due;
-    rfTimer = setTimeout(() => { rfTimer = 0; if (api.onReady) api.onReady({ main: true }); }, ms);
+    rfTimer = setTimeout(() => { rfTimer = 0; if (then) then(); else if (api.onReady) api.onReady({ main: true }); }, ms);
   }
   // The levels are read back synchronously only while something moves and every program of the frame has run before
   // (each read then waits for its own passes only). Otherwise, as at a new chain's first Landscape, whose Metal
@@ -487,6 +488,7 @@
   // The heights stay; the refinement is built again, as at a first open, when Landscape comes back. The
   // stage cards' small grid (64) is left alone
   function landRelease() {
+    carryRfAgain = null;
     for (const [n, l] of lands) if (n !== 64 && (l.lvTex || l.rbBuf)) { rfFree(l); freeScratch(l); }
     if (landS && (landS.lvTex || landS.rbBuf)) { rfFree(landS); freeScratch(landS); }
     for (const o of [landC, ...landPP]) if (o && (o.lvTex || o.rbBuf)) rfFree(o);
