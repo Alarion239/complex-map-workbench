@@ -1004,7 +1004,8 @@
   // cacheOnly: the cache's pass alone, without the lines' own draw; svWarmLines' call, after ready, draws the whole
   // outline. Returns whether each plane's was drawn: one whose program has not linked is asked for and counted not
   // drawn. Both callers treat false as a failed try: svWarmCarry's and svWarmLines' step each return false, and
-  // svWarmWhenIdle tries again until SV_WARM_TRIES, past which the chain is counted made.
+  // svWarmWhenIdle tries again until SV_WARM_TRIES, past which svWarmLines counts its chain made and svWarmCarry
+  // leaves its draw out.
   function svWarmRestLines(res, pane, cacheOnly) {
     const stroke = shapeStroke(SV_WARM, pane.dpr, { plane: 0 });
     let all = true;
@@ -1016,7 +1017,8 @@
       } else if (cacheOnly) {
         all = GLR.warmLineCache(res, rest) && all;
       } else {
-        GLR.drawLines(res, Object.assign({ map: rest, view: pane.view, dpr: pane.dpr, cpu: () => cpuMap(rest) }, stroke));
+        const at = { map: rest, view: pane.view, dpr: pane.dpr, cpu: () => cpuMap(rest) };
+        GLR.drawLines(res, Object.assign(at, stroke));
       }
     }
     return all;
