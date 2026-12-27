@@ -126,6 +126,7 @@ const VIEWS = {
   'steps_paths_rest_cmd.js': steps(),
   'steps_ahead_sound_cmd.js': steps(),
   'steps_refine_gate_cmd.js': steps(),
+  'steps_sm_warm_cmd.js': steps(),
   'steps_wait_say_cmd.js': steps(),
   'steps_wait_unknown_cmd.js': steps(),
   'steps_idle_forced_cmd.js': steps(),
@@ -386,6 +387,7 @@ const VIEWS = {
   'steps_glide_period_stop_cmd.js': steps(),
   'steps_glide_lazy_shade_cmd.js': steps(),
   'steps_lazy_idle_cmd.js': steps(),
+  'steps_land_press_refine_cmd.js': steps(),
   'steps_glide_rev_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
   'steps_glide_exterior_cmd.js': steps(),
   'steps_dh_stop_cmd.js': steps(),
@@ -411,6 +413,7 @@ const VIEWS = {
   'glsl_zoom_closed_cmd.js': steps({ pin: true }),
   'glsl_exp_small_cmd.js': steps({ pin: true }),
   'glsl_gamma_poles_cmd.js': steps({ pin: true }),
+  'glsl_zeta_zeros_cmd.js': steps({ pin: true }),
   'series_limit_cmd.js': steps({ pin: true }),
   'steps_zeta_member0_cmd.js': steps(),
   'newt_ab_cmd.js': steps({ pin: true }),
