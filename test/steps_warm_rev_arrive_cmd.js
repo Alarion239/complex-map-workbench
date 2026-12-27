@@ -2,8 +2,9 @@
 // REV programs no table has linked queues again only the jobs that plan with it, those of the glide REV draws (Inside
 // regions, plane z into plane 1: its places in both scopes, their layer jobs, its seed job), and keeps the other jobs
 // and the queue's idle wait (03-glide-rev.js revLanded, 19-steps-warm.js svInvRevRequeue). Γ with a disc, opened
-// Everywhere and then set Inside regions with the table's build held (__cmwGlideRev({ hold })), at rest on plane z; the
-// table let go when the row needs it to land:
+// Everywhere with the table's build held (__cmwGlideRev({ hold })), a first glide to plane 1 landed, and then back on plane
+// z set Inside regions; the table let go when the row needs it to land. The scope not shown's jobs wait for the page's
+// first glide to land (#4115, svScopeHeld), so the rows read the queue after that landing:
 // - A2: the first table, let go from the page once the queue has run a job that does not plan with it (the regions'
 //   mask's) and has jobs left: that job is not queued again, the jobs left are kept, the scope shown's REV jobs first;
 // - A3: a table asked for under Inside regions (the tables dropped, __cmwGlideRev({ prune })) that lands after a switch
@@ -57,15 +58,24 @@ await ev(`localStorage.setItem('complex-map-workbench-v1:${ns}', ${JSON.stringif
 await go(`http://localhost:${PORT}/test.html?ns=${ns}&view=steps`);
 await settled({ max: 30000, until: 'typeof __cmwSteps === "function" && typeof __cmwGlideRev === "function" '
   + '&& !!window.GLR' });
-await ev(`__cmwGlideRev({ hold: true }), __cmwSteps({ scope: 'in' }), 1`);
+// (the table's build held, then the first glide, to plane 1 and its landing, before the rows: the scope not shown's jobs
+// wait for it; back on plane z, Inside regions shown)
+await ev('__cmwGlideRev({ hold: true }), 1');
+await settled({ max: WAIT_MS, until: READY0 });
+await ev('__cmwSteps({ go: 1 }), 1');
+await settled({ max: WAIT_MS, panes: false, until: '!__cmwSteps().moving && Math.abs(__cmwSteps().x - 1) < 1e-6' });
+await ev(`__cmwSteps({ go: 0, now: true, scope: 'in' }), 1`);
 await ev('window.__moves = []; window.addEventListener("pointermove", () => __moves.push(performance.now()), true); 1');
 await ev(`window.__wrStart = () => ${WATCH}; 1`);
 // A2: the first table, let go from the page once a job that does not plan with it has run and jobs are left
 {
-  await ev(`(() => { const R = window.__ra = { on: true, t0: performance.now(), before: null, left: null };
+  // (read from one queue of Inside regions' key alone, svInvGen's: a queue made again in between (the switch's prestart)
+  // starts the read again, so a job of the queue before it is never counted as run)
+  await ev(`(() => { const R = window.__ra = { on: true, t0: performance.now(), before: null, gen: null, left: null };
     const rev = ${rev};
-    const tick = () => { const js = ${JOBS};
-      if (!R.before && __cmwGlideRev().busy && js.some((j) => !rev(j))) R.before = js;
+    const tick = () => { const s = __cmwSteps(), js = ${JOBS}, cur = s.scope === 'in' && s.invKeyOk && !s.prestartPending;
+      if (R.before && (!cur || s.invGens.gen !== R.gen)) R.before = null;
+      if (!R.before && cur && __cmwGlideRev().busy && js.some((j) => !rev(j))) { R.before = js; R.gen = s.invGens.gen; }
       const has = (j) => js.some((x) => JSON.stringify(x) === JSON.stringify(j));
       const gone = R.before && R.before.filter((j) => !rev(j)).some((j) => !has(j));
       if (gone && js.length) {
