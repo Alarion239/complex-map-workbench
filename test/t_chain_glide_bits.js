@@ -59,7 +59,12 @@ const hashesOf = (b, us) => {
 function measure() {
   const out = { ex15: { f: at(s2.f, PTS) }, others: {}, cutFree: hashesOf(custom(CUT_FREE_CHAIN), ZOOM_U), whole: {} };
   for (const u of KEEP_U.concat([0.3325])) out.ex15['h' + u] = at(s2.hom(u), PTS);
-  for (const e of OTHERS) { let b = null; try { b = custom(e); } catch (err) { b = null; } const h = hashesOf(b, OTHER_U); if (h) out.others[e] = h; }
+  for (const e of OTHERS) {
+    let b = null;
+    try { b = custom(e); } catch (err) { b = null; }
+    const h = hashesOf(b, OTHER_U);
+    if (h) out.others[e] = h;
+  }
   for (const e of WHOLE) out.whole[e] = hashesOf(custom(e), ZOOM_U);
   return out;
 }

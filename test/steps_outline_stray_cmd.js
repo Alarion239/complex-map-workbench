@@ -30,10 +30,11 @@
 // cuts of its logs cross (pieces GLR.drawLines drops as jumps), refined near them within the cap of a curve near a
 // singular point, strays at most KING_CSS css px over the pieces drawn; controls: some are dropped, its lines current.
 // Its last glide, held through the transient of #3651 (where the cut's crossings appear and vanish in pairs): ratchets
-// on the stray at KING_EVENT, over KING_SWEEP + 1 u and at the spikes KING_SPIKES, a known defect not met (#3598, #3731), every dropped piece a
-// jump, and every held frame drawing the glide's polylines, not the rest lines (#3728).
+// on the stray at KING_EVENT, over KING_SWEEP + 1 u and at the spikes KING_SPIKES, a known defect not met (#3598,
+// #3731), every dropped piece a jump, and every held frame drawing the glide's polylines, not the rest lines (#3728).
 // A command file for a CDP daemon (test/cdp_kit README). Prints {pass, fails, info}.
 const fails = [], info = {};
+const { chrome, PANE, DRAWN } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'pane_chrome_kit.js'), 'utf8'))({ ev, settled });
 const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }); };
 // (device px: a piece's chord this far from the curve it stands for is a visible straight side)
 const STRAY_PX = 1;
@@ -77,7 +78,6 @@ const KING_SPIKE_CSS = { desk: [40.7, 39.1, 32.4], phone: [29.7, 28.5, 23.6] };
 // (css px: example 15's outline at rest, the pieces drawn, 0.65 px within its curve's cap; a segment bent at one end
 // that the staged judge's parabola test passed unwalked would stray 1.11 px)
 const KING_CSS = 0.8;
-const DRAWN = '__cmwSteps().ready.ready && GLR.pendingLinks === 0 && !GLR.frameStatus().pending';
 // (the shapes' own outlines refined for the frame shown: the steps view's own lines, __sv…, are not refined; the
 // budget is part of what they are refined for, so a new one is waited for here too)
 const REFINED = "__cmwLines().every((l) => l.id.startsWith('__') || (l.refined && l.current && !l.running))";
@@ -125,14 +125,6 @@ const budget = async (b) => {
   await ev(`__cmwRept({ bendBudget: ${b} })`);
   await settled({ max: 120000, until: `${REFINED} && ${DRAWN}` });
 };
-// (the steps view's plane in css px, and the chrome over it shown or hidden: the toasts, tooltips, LEDs, busy hairlines
-// and the phone's view buttons, which move up while a toast is shown, change between two screenshots of the same frame)
-const PANE = `(() => { const r = document.getElementById('plotL').getBoundingClientRect();
-  return { x: r.x, y: r.y, width: r.width, height: r.height }; })()`;
-const CHROME = '#toastHost, .tip, [role=tooltip], .led, #hairL, #hairR, .viewstack';
-const chrome = (on) => ev(`(() => { let s = document.getElementById('qaNoChrome');
-  if (!s) { s = document.createElement('style'); s.id = 'qaNoChrome'; document.head.append(s); }
-  s.textContent = ${on} ? '' : '${CHROME} { visibility: hidden !important }'; return 1; })()`);
 // (the pixels two screenshots differ in, and their box [x0, y0, x1, y1])
 const differ = (a, b) => {
   let n = 0;

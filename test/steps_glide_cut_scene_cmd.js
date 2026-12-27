@@ -11,6 +11,7 @@
 //   examples, splits'); it reaches example SPLIT_EXAMPLE, and the pass ran on some glide (the control).
 // A command file for a CDP daemon (test/cdp_kit README). Prints {pass, fails, info}.
 const fails = [], info = {};
+const { chrome, PANE, DRAWN, pathsTo } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'pane_chrome_kit.js'), 'utf8'))({ ev, settled });
 const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }); };
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const SPLIT_EXAMPLE = 10;
@@ -27,7 +28,6 @@ for (const dev of Object.keys(FILL_MEASURED)) {
   for (const k of Object.keys(FILL_MEASURED[dev])) FILL_MAX[dev][k] = +(FILL_MEASURED[dev][k] + FILL_MARGIN).toFixed(4);
 }
 const FILL_US = [0.05, 0.1, 0.15, 0.2, 0.3, 0.31, 0.325, 0.33, 0.3325, 0.333];
-const DRAWN = '__cmwSteps().ready.ready && GLR.pendingLinks === 0 && !GLR.frameStatus().pending';
 const REFINED = "__cmwLines().every((l) => l.id.startsWith('__') || (l.refined && l.current && !l.running))";
 const LINES = '__cmwLines().filter((l) => !l.id.startsWith("__"))';
 // (the lines the sweep's go wait does not wait on, by example: example 11's line s28 never refines, so its wait ran
@@ -37,12 +37,6 @@ const REFINE_KEYED = { 11: ['s28'] };
 const refinedBut = (ids) => `__cmwLines().every((l) => l.id.startsWith('__') || ${JSON.stringify(ids)}.includes(l.id) || (l.refined && l.current && !l.running))`;
 const GLIDE_DONE = '!__cmwGlideLines().job && !__cmwGlideLines().left';
 const DEVICES = [{ name: 'desk', w: 1200, h: 800, mobile: false }, { name: 'phone', w: 390, h: 844, mobile: true }];
-const PANE = `(() => { const r = document.getElementById('plotL').getBoundingClientRect();
-  return { x: r.x, y: r.y, width: r.width, height: r.height }; })()`;
-const CHROME = '#toastHost, .tip, [role=tooltip], .led, #hairL, #hairR, .viewstack';
-const chrome = (on) => ev(`(() => { let s = document.getElementById('qaNoChrome');
-  if (!s) { s = document.createElement('style'); s.id = 'qaNoChrome'; document.head.append(s); }
-  s.textContent = ${on} ? '' : '${CHROME} { visibility: hidden !important }'; return 1; })()`);
 // (the share of the pixels of two frames of one size whose change exceeds `levels` in some channel)
 const changed = (a, b, levels) => {
   let n = 0;
@@ -64,11 +58,6 @@ const glidesOf = (pm) => (rows) => rows.length > 0 && rows.every((r) => pm.some(
 const restOf = (lines) => (rows) => rows.length > 0 && rows.every((r) => lines.some((l) => l.segs === r.segs));
 const keyed = (g, frames, lines) => (splitsOf(g) > 0
   ? madeOf(g).length > 0 && frames.every(glidesOf(madeOf(g))) : frames.every(restOf(lines)));
-// (Paths turned on or off by its toggle, and the frame drawn)
-const pathsTo = async (on) => {
-  await ev(`__cmwSteps().paths.on === ${on} || document.querySelector('#svStrip .sv-paths').click(), 1`);
-  await settled({ max: 30000, until: `__cmwSteps().paths.on === ${on} && ${DRAWN}` });
-};
 // (a plain page, scope in; then example i loaded and its last plane drawn, its glides' polylines made; false: no such
 // example)
 const plainPage = async () => {
