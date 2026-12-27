@@ -4,13 +4,14 @@
 // lavapipe) go into an offscreen target a share at a time while the pane keeps its picture.
 // - rest (one page): from the zoom on, each animation frame's picture of the pane (canvasL's pixels, hashed) is kept:
 //   - slices: the refined frame was drawn in more than one slice, and to its end (GLR.sliceStats);
-//   - target: it was made for the refinement and freed after it: no bytes held at rest, and at most the frame's size at
-//     the drawing buffer's samples (8 bytes each) and its 4-byte layer (the bytes at most are info.rest.peak);
+//   - target: it was made for the refinement and freed after it: at rest only the kept picture's layer is held (4 bytes a
+//     pixel), and at most the frame's size at the drawing buffer's samples (8 bytes each) and that layer (info.rest.peak);
 //   - continuity: the pane shows the picture before the zoom, the zoom's unrefined picture and the refined one, in that
 //     order, and nothing between (no slice's part of the frame, and no empty pane, is ever on the page);
+//   - kept: a redraw of the same frame draws the kept picture back in one frame (no slices), every pixel the same;
 //   - A/B (0 px): the sliced refined picture against the same frame drawn in one frame (GLR._lw.noSlice), every pixel;
-// - press: the zoom again, and ▶ (key K) once the slices are under way: the slices end (sliceStats.ended), their target is
-//   freed by the glide's first frame (read in the animation frame after it), and no slice is drawn from the keydown to it.
+// - press: the zoom again, and ▶ (key K) once the slices are under way: the slices end (sliceStats.ended), their target and
+//   the kept picture are freed by the glide's first frame (read in the animation frame after it), and no slice is drawn from the keydown to it.
 // In the steps view (ci/suite_views.js). A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
@@ -64,9 +65,17 @@ const WATCH = `(() => { const cv = document.getElementById('canvasL'), x = cv.ge
   const most = px.width * px.height * (Math.max(+samples, 1) * 8 + 4);
   info.rest = { s0, s1, pics, px, samples, most, peak: s1 && s1.peak };
   ok('slices: the refined frame was drawn in more than one slice, to its end', !!s1 && s1.done > (s0 ? s0.done : 0) && !!s1.last && s1.last.slices > 1, info.rest);
-  ok('target: freed at rest, and its bytes at most the frame\'s at the drawing buffer\'s samples with its layer', !!s1 && s1.bytes === 0 && s1.peak > 0 && s1.peak <= most, info.rest);
+  ok('target: freed at rest, the kept picture\'s layer (4 bytes a pixel) held, and their bytes at most the frame\'s at the drawing buffer\'s samples with its layer', !!s1 && s1.bytes === 0 && s1.kept === px.width * px.height * 4 && s1.peak > 0 && s1.peak <= most, info.rest);
   ok('continuity: the pane shows the picture before the zoom, the unrefined one, then the refined one, and nothing between', pics.length === 3, pics);
   await grab('sliced');
+  await ev('GLR.onReady({ main: true }), 1');
+  await ev(rAF2);
+  await settled({ max: RF_WAIT, until: QUIET + REFINED });
+  const sk = await stats();
+  await grab('again');
+  const dk = await compare('sliced', 'again');
+  info.kept = { sk, dk };
+  ok('kept: a redraw of the same frame draws the kept picture in one frame, every pixel', !!sk && sk.reused > s1.reused && sk.begun === s1.begun && !!dk && dk.apart === 0, info.kept);
   await ev('GLR._lw = { noSlice: true }, GLR.onReady({ main: true }), 1');
   await ev(rAF2);
   await settled({ max: RF_WAIT, until: QUIET + REFINED });
@@ -75,7 +84,7 @@ const WATCH = `(() => { const cv = document.getElementById('canvasL'), x = cv.ge
   await ev('GLR._lw = null, 1');
   const d = await compare('sliced', 'whole');
   info.ab = { d, s2 };
-  ok('A/B: the frame drawn in one frame was not sliced (control)', !!s2 && s2.begun === s1.begun, info.ab);
+  ok('A/B: the frame drawn in one frame was not sliced, and the kept picture is freed (control)', !!s2 && s2.begun === s1.begun && s2.kept === 0, info.ab);
   ok('A/B (0 px): the sliced refined picture is the one drawn in one frame, every pixel', !!d && d.apart === 0, d);
 }
 // ---- press
@@ -84,7 +93,7 @@ const WATCH = `(() => { const cv = document.getElementById('canvasL'), x = cv.ge
   const s0 = await stats();
   await ev(`(() => { const R = window.__lsl = { t0: 0 }, n = () => (GLR.sliceStats ? GLR.sliceStats.slices : null);
     window.addEventListener('keydown', (e) => { if (R.t0 || e.key.toLowerCase() !== 'k') return; R.t0 = performance.now(); R.n0 = n();
-      const tick = () => { if (Math.abs(__cmwSteps().x - 1) > 1e-6) { R.n1 = n(); requestAnimationFrame(() => { R.bytes = GLR.sliceStats ? GLR.sliceStats.bytes : null; R.t1 = performance.now(); }); return; } requestAnimationFrame(tick); };
+      const tick = () => { if (Math.abs(__cmwSteps().x - 1) > 1e-6) { R.n1 = n(); requestAnimationFrame(() => { R.bytes = GLR.sliceStats ? GLR.sliceStats.bytes : null; R.kept = GLR.sliceStats ? GLR.sliceStats.kept : null; R.t1 = performance.now(); }); return; } requestAnimationFrame(tick); };
       requestAnimationFrame(tick); }, { capture: true }); return 1; })()`);
   await zoom();
   const under = await settled({ max: RF_WAIT, panes: false, until: '!!GLR.sliceStats && GLR.sliceStats.bytes > 0' });
@@ -93,7 +102,7 @@ const WATCH = `(() => { const cv = document.getElementById('canvasL'), x = cv.ge
   const r = await evJson('JSON.stringify(window.__lsl)'), s1 = await stats();
   info.press = { under, r, s0, s1 };
   ok('press: the slices were under way at the press (control)', !!under.ok, info.press);
-  ok('press: the slices end, and their target is freed by the glide\'s first frame', !!s1 && s1.ended > (s0 ? s0.ended : 0) && r.bytes === 0, info.press);
+  ok('press: the slices end, and their target and the kept picture are freed by the glide\'s first frame', !!s1 && s1.ended > (s0 ? s0.ended : 0) && r.bytes === 0 && r.kept === 0, info.press);
   ok('press: no slice is drawn from the keydown to the glide\'s first frame', r.n0 != null && r.n1 === r.n0, info.press);
 }
 return { pass: fails.length === 0, fails, info };

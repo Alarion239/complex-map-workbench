@@ -7,7 +7,8 @@
   // keeps its picture: the app draws nothing on it (render3D, sliceHeld). The next slice is asked for once
   // the GPU has done this one (gpuDone), so a press or a drag waits for one slice at most. The last slice's target is
   // resolved into a layer of the frame's size and drawn into the drawing buffer texel for texel (layerDraw), which blit
-  // copies to the page.
+  // copies to the page. The layer is kept (sliceKept): a redraw of the same frame, whose draws are the same (one for what
+  // the app draws over it, a pick's twins), draws it back in one frame, its own draws issuing nothing.
   // Each slice checks that it draws the frame the first slice drew: each draw's or clear's arguments, its program, and the
   // uniforms set in that program since its last draw (the helpers' held values, uHeld, are forgotten at each slice's start,
   // so that every slice sets them alike). A frame of the left pane that is not sliced (one moving, one while the Play gate
@@ -16,9 +17,9 @@
   // A frame is sliced when the app allows it (st.slice: the left pane on the screen, the steps view not moving, no hand-over
   // fade) and its carried grids' refinement is being built (its levels in flight, o.rbFence) or was drawn at its scale by
   // the frame before, of the same camera (sliceRefined; a zoom's first frame, which draws the refinement of the scale
-  // before, is drawn in one frame): the target (8 bytes a sample, then a 4-byte layer at the end) is made in a sliced
-  // frame's first slice and freed in its last. A frame of more than SLICE_PX device pixels (a phone's whole screen at dpr
-  // 2) is drawn in one frame. SLICE_PX = 0: none is sliced
+  // before, is drawn in one frame): the target (8 bytes a sample) is made in a sliced frame's first slice and freed in
+  // its last, and the kept layer (4 bytes a pixel) is freed by the first frame that is not sliced. A frame of more than
+  // SLICE_PX device pixels (a phone's whole screen at dpr 2) is drawn in one frame. SLICE_PX = 0: none is sliced
   const SLICE_VERTS = 5e5, SLICE_PX = 1 << 20;
   // sl: the slices under way ({ fbo, rbs, w, h, k: the slice, sig: the first slice's draws, done: how many of them are
   // in the target, n: this slice's count, cut: this slice has issued its share, bad: its draws differ, ... }), or null.
@@ -26,8 +27,9 @@
   // draws in one frame
   let sl = null, sliceHold = false, sliceOne = false, sliceSamples = -1;
   // (GLR.sliceStats, the tests': sliced frames begun and drawn to the end, slices drawn, sequences ended by another frame or
-  // by a slice whose draws differ, the target's bytes now and at most, the last sequence's slices and draws)
-  const sliceStats = { begun: 0, done: 0, slices: 0, ended: 0, differ: 0, bytes: 0, peak: 0, last: null };
+  // by a slice whose draws differ, frames drawn from the kept picture, the bytes of the target and of the kept picture now,
+  // their sum at most, the last sequence's slices and draws)
+  const sliceStats = { begun: 0, done: 0, slices: 0, ended: 0, differ: 0, reused: 0, bytes: 0, kept: 0, peak: 0, last: null };
   const SLICE_DRAWS = { drawArrays: (a) => a[2], drawArraysInstanced: (a) => a[2] * a[3], drawElements: (a) => a[1], drawElementsInstanced: (a) => a[1] * a[4], drawRangeElements: (a) => a[3] };
   const SLICE_CLEARS = new Set(['clear', 'clearBufferfv', 'clearBufferiv', 'clearBufferuiv', 'clearBufferfi', 'blitFramebuffer']);
   let sliceKeys = null;
@@ -47,19 +49,24 @@
   // sliceRefined, draws it again)
   const sliceSig = (st) => JSON.stringify([st.cam, st.box, st.carry && st.carry.key]);
   let sliceRefined = null;
-  // drawLandscape's frame st on the screen: its slice begun (-> true: the frame draws into sl's target, sliceEnd after
-  // it), else false, and the slices under way ended unless st is another pane's frame
+  // drawLandscape's frame st on the screen: its slice begun (-> true: the frame draws into sl's target, or with a kept
+  // picture is checked against it, sliceEnd after it), else false, and the slices under way and the kept picture ended
+  // unless st is another pane's frame
   function sliceBegin(st) {
     const want = sliceWanted(st);
     if (want === null) return false;
     if (!want || sliceOne) {
       if (want) sliceOne = false;
       if (sl) { sliceFree(); sliceStats.ended++; }
+      sliceKeptDrop();
       return false;
     }
     // (slices of a context since lost and made again hold nothing; those of another size start again)
+    if (sliceKept && (sliceKept.gl !== gl || sliceKept.w !== fw || sliceKept.h !== fh)) sliceKeptDrop();
     if (sl && sl.gl !== gl) sl = null;
     if (sl && (sl.w !== fw || sl.h !== fh)) { sliceFree(); sliceStats.ended++; }
+    // (with a kept picture, a check: the frame's draws issue nothing, and are compared with the kept picture's, sliceKept.sig)
+    if (!sl && sliceKept) sl = { gl, check: true, fbo: null, rbs: [], w: fw, h: fh, k: -1, sig: sliceKept.sig, done: 0, n: 0, bytes: 0 };
     if (!sl && !(sl = sliceMake())) return false;
     sl.k++; sl.n = 0; sl.verts = 0; sl.cut = false; sl.prog = null; sl.pend = new Map(); sl.discard = false;
     UHELD = new WeakMap();
@@ -86,20 +93,28 @@
     const o = { gl, fbo, rbs, w, h, k: -1, sig: [], done: 0, n: 0, bytes: w * h * Math.max(s, 1) * 8 };
     if (!complete) { sliceFree(o); return null; }
     sliceStats.begun++;
-    sliceBytes(o.bytes);
+    sliceBytes(o.bytes, sliceStats.kept);
     return o;
   }
-  function sliceBytes(n) {
-    sliceStats.bytes = n;
-    sliceStats.peak = Math.max(sliceStats.peak, n);
+  // the bytes held: the target's, and the kept picture's
+  function sliceBytes(n, kept) {
+    sliceStats.bytes = n; sliceStats.kept = kept;
+    sliceStats.peak = Math.max(sliceStats.peak, n + kept);
   }
-  // the target freed (sl's, or o's), with the layer it is resolved into
+  // the target freed (sl's, or o's; a check's has none)
   function sliceFree(o = sl) {
     if (!o) return;
-    if (gl && !lost) { gl.deleteFramebuffer(o.fbo); for (const r of o.rbs) gl.deleteRenderbuffer(r); }
-    layerDrop('slice');
-    if (o === sl) { sliceStats.last = { slices: sl.k + 1, draws: sl.sig.length }; sl = null; }
-    sliceBytes(0);
+    if (gl && !lost && o.fbo) { gl.deleteFramebuffer(o.fbo); for (const r of o.rbs) gl.deleteRenderbuffer(r); }
+    if (o === sl) { if (!sl.check) sliceStats.last = { slices: sl.k + 1, draws: sl.sig.length }; sl = null; }
+    sliceBytes(0, sliceStats.kept);
+  }
+  // the kept picture freed: the layer the last sliced frame was resolved into, which a frame that draws the same draws
+  // (a redraw at rest for what is drawn over the frame: a pick's twins, a label) draws back in place of slices
+  let sliceKept = null;
+  function sliceKeptDrop() {
+    if (sliceKept && gl && !lost && sliceKept.gl === gl) layerDrop('slice');
+    sliceKept = null;
+    sliceBytes(sliceStats.bytes, 0);
   }
   // the calls a slice sees in place of the context's own (on the context object, over its prototype's), or the context's own again
   function sliceWrap(on) {
@@ -132,21 +147,37 @@
     const i = sl.n++, l = sl.pend.get(sl.prog);
     sl.pend.delete(sl.prog);
     const sig = k + '(' + a.map(argOf).join(',') + ')#' + (sl.prog ? idOf(sl.prog) : 0) + (l ? l.join(';') : '');
-    if (sl.k === 0) sl.sig.push(sig);
+    if (sl.k === 0 && !sl.check) sl.sig.push(sig);
     else if (sl.sig[i] !== sig) sl.bad = true;
-    if (sl.bad || sl.cut || i < sl.done) return undefined;
+    if (sl.check || sl.bad || sl.cut || i < sl.done) return undefined;
     const cost = n ? n(a) : 0;
     if (sl.verts > 0 && sl.verts + cost > SLICE_VERTS) { sl.cut = true; return undefined; }
     sl.verts += cost; sl.done = i + 1;
     return f.apply(gl, a);
   }
+  // the frame's picture (the kept layer's) drawn into the drawing buffer, texel for texel, in place of what it holds
+  function sliceDrawKept() {
+    gl.viewport(0, 0, fw, fh);
+    for (const c of [gl.SCISSOR_TEST, gl.STENCIL_TEST, gl.DEPTH_TEST, gl.SAMPLE_ALPHA_TO_COVERAGE, gl.SAMPLE_COVERAGE]) gl.disable(c);
+    if (!maskRGB || !maskA) colorMask(true, true, true, true);
+    layerDraw('slice', false);
+  }
   // the end of a sliced frame (drawLandscape's): the next slice asked for, or the frame drawn into the drawing buffer
-  // when its last draw is in the target, or the slices ended when this slice's draws differ from the first's
+  // when its last draw is in the target (and kept), or the slices ended when this slice's draws differ from the first's.
+  // A check's: the kept picture drawn when the frame's draws are its, else dropped and the frame drawn again in slices
   function sliceEnd() {
     sliceWrap(false);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    if (sl.n !== sl.sig.length && (sl.check || sl.k > 0)) sl.bad = true;
+    if (sl.check) {
+      const same = !sl.bad;
+      sl = null;
+      if (same) { sliceDrawKept(); sliceStats.reused++; return; }
+      sliceKeptDrop(); sliceHold = true;
+      if (api.onReady) api.onReady({ main: true });
+      return;
+    }
     sliceStats.slices++;
-    if (sl.k > 0 && sl.n !== sl.sig.length) sl.bad = true;
     if (sl.bad) {
       sliceFree(); sliceStats.differ++; sliceOne = true; sliceHold = true;
       if (api.onReady) api.onReady({ main: true });
@@ -160,16 +191,14 @@
       return;
     }
     const L = layerOf('slice');
-    sliceBytes(sl.bytes + fw * fh * 4);
+    sliceKept = { gl, w: fw, h: fh, sig: sl.sig };
+    sliceBytes(sl.bytes, fw * fh * 4);
     gl.disable(gl.SCISSOR_TEST);
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, sl.fbo);
     gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, L.fbo);
     gl.blitFramebuffer(0, 0, fw, fh, 0, 0, fw, fh, gl.COLOR_BUFFER_BIT, gl.NEAREST);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.viewport(0, 0, fw, fh);
-    for (const c of [gl.STENCIL_TEST, gl.DEPTH_TEST, gl.SAMPLE_ALPHA_TO_COVERAGE, gl.SAMPLE_COVERAGE]) gl.disable(c);
-    if (!maskRGB || !maskA) colorMask(true, true, true, true);
-    layerDraw('slice', false);
+    sliceDrawKept();
     sliceStats.done++;
     sliceFree();
   }
@@ -196,8 +225,9 @@
     if (sl && sl.ctx === ctx) { sliceFree(); sliceStats.ended++; }
     blit(ctx);
   }
-  // the slices ended with nothing drawn (the Landscape leaves the pane: landRelease)
+  // the slices and the kept picture ended with nothing drawn (the Landscape leaves the pane: landRelease)
   function sliceDrop() {
     if (sl) { sliceFree(); sliceStats.ended++; }
+    sliceKeptDrop();
     sliceHold = false;
   }
