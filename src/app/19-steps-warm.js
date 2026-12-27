@@ -668,12 +668,13 @@
     svInvJobs.unshift(...left.map((g) => ({ b: g.b, u: g.u, asked: false })));
     if (idle) svInvWarmNext();
   }
-  // whether job waits while a press waits behind the gate (SV.gate): the scope not shown's, a layer job done before
-  // (svLayerDone), a plane's frame at rest that no glide the jobs make ready lands on (land), and, for a wait for the
-  // glides through steps G
+  // whether job waits while a press waits behind the gate (SV.gate): the scope not shown's, a layer job the gate does not
+  // count (svLayerCold: done before, svLayerDone, for a wait for the glides through steps G; a wait for all, an All-at-once
+  // glide's, counts every one, so none waits), a plane's frame at rest that no glide the jobs make ready lands on (land),
+  // and, for a wait for the glides through steps G
   // (SV.gate.G, a step's press or a play's first), a job of a step outside G other than the regions' mask and the half job,
   // which svInvList and svInvCount count for any G (a seed job waits as its step's glide jobs do)
-  const svInvPutOff = (job) => !!SV.gate && !job.half && (!!job.scope || (!!job.layer && svLayerDone.has(svLayerDoneKey(job.b, job.u))) || (job.u == null && !job.land && !job.seed) || (!!SV.gate.G && !job.mask && !SV.gate.G.includes(job.b)));
+  const svInvPutOff = (job) => !!SV.gate && !job.half && (!!job.scope || (!!job.layer && !svLayerCold(SV.gate.G, job.b, job.u)) || (job.u == null && !job.land && !job.seed) || (!!SV.gate.G && !job.mask && !SV.gate.G.includes(job.b)));
   // (gen: the queue's, svInvGen; a step of an earlier queue ends it, so two queues of one key never both go on)
   function svInvWarmNext(gen = svInvGen) {
     if (gen !== svInvGen) return;
