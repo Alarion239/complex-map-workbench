@@ -100,11 +100,13 @@
       name: $t('In the Hall of the Mountain King'), tex: SEASONG.tex, blurb: $t('Edvard Grieg, Peer Gynt (1875), played by a function. Along the unit circle arg F climbs in steps, one for each note of the theme, and the sound plays each colour line it crosses. Choose Listen along in the circle\'s menu (right-click, or hold on touch): each lap is the theme twice, faster the second time, and the branch cut just before every downbeat is the drum.'),
       view: SEASONG.view, fit: SEASONG.fit, shapes: [{ kind: 'curve', pts: SEASONG.pts, song: true, nameKey: 'circle' }], steps: SEASONG.steps, sectors: SEASONG.sectors, song: true, rightMode: 'color', dc: 'phase', thumbX: true,
     },
-    // the phase portraits of ζ (its first zeros on the critical line) and of Γ (its row of poles)
+    // the phase portraits of ζ (its first zeros on the critical line) and of Γ (its row of poles). ζ's strip is the
+    // rectangle 0 ≤ Re z ≤ 1, |Im z| ≤ 120, its ends drawn: the GPU's ζ is defined up to |Im z| = 120 (CX_ZETA_TMAX,
+    // src/glslspecial.js) and blank past it, so the whole rectangle and its outline's image are drawn exactly (#3559)
     {
       name: $t('Zeros of the zeta function'), try: $t('Try: choose Landscape and look for the zeros on the line Re z = 1/2.'), tryDone: [[{ on: 'surface-changed', test: (e) => e.s === 'land' }]], tour: 'planes', tex: 'w=\\zeta(z)', blurb: $t('The phase portrait of ζ over the critical strip 0 < Re z < 1. Its first zeros, ½ + 14.13i, ½ + 21.02i and ½ + 25.01i, lie on the line Re z = ½, where every colour meets.'), view: { cx: 0.5, cy: 19.5, s: 40 },
       shapes: [
-        { kind: 'formula', expr: '0<\\Re z<1' },
+        { kind: 'rect', a: [0, -120], b: [1, 120] },
         { kind: 'line', a: [0.5, 0], b: [0.5, 1] },
         { kind: 'point', p: [0.5, 14.134725] }, { kind: 'point', p: [0.5, 21.022040] }, { kind: 'point', p: [0.5, 25.010858] },
       ],

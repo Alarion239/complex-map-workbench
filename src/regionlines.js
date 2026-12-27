@@ -265,8 +265,9 @@ const RegionLines = (host) => {
       return found;
     }
     // insertion on a straight polyline (lines, rays, segments, polygons, formula contours): per segment, the inserted
-    // points with their order keys (offset of p's foot in the segment, signed distance); breaks where a curve passes p
-    function* insertStraight(pts, sps, caps) {
+    // points with their order keys (offset of p's foot in the segment, signed distance); breaks where a curve passes p.
+    // closed: the polyline is a loop (its last point its first)
+    function* insertStraight(pts, sps, caps, closed = false) {
       const pc = caps.pc || NOPACE;
       const n = pts.length / 2;
       const P = (i) => C(pts[2 * i], pts[2 * i + 1]);
@@ -337,6 +338,12 @@ const RegionLines = (host) => {
         }
       }
       flush();
+      // a loop split somewhere: its last piece joined to its first where the loop started, unless a break or a dropped
+      // vertex is there (then the two pieces do not meet)
+      const last = out[out.length - 1];
+      if (closed && out.length >= 2 && last[last.length - 2] === out[0][0] && last[last.length - 1] === out[0][1]) {
+        out[0] = out.pop().concat(out[0].slice(2));
+      }
       return out;
     }
     // insertion on a smooth parametric curve (circles, arcs): in its parameter, uniform samples i / n as today
@@ -945,7 +952,7 @@ const RegionLines = (host) => {
         // (a parametric curve's uniform samples, sampleCurve's i / n, keep their parameters)
         if (param && !pts.ss) /** @type {any} */ (pts).ss = Array.from({ length: n + 1 }, (_, i) => i / n);
         const ps = !sps.length && !(bend && param) ? yield* split([pts], param ? c : null)
-          : straight ? yield* split(yield* insertStraight(pts, sps, cp), null, sps.length > 0)
+          : straight ? yield* split(yield* insertStraight(pts, sps, cp, !!c.closed), null, sps.length > 0)
             : yield* split(yield* insertParam(c, n, sps, cp), c, sps.length > 0);
         // (each polyline names its curve, .cv: bendPolys's callers split a curve's polylines under one budget)
         for (const p of ps) { /** @type {any} */ (p).cv = c; out.push(p); }
