@@ -1321,6 +1321,10 @@ float wabs(vec2 w) {
     if ((carry && st.carry.w && (!res.wBuf || carryCauchyOn(st.carry))) || (st.posed && (sph || !res.gvao))) return false;
     const name = preProgName(st), P = program(name, DEFS[name].chain ? st.map : undefined);
     if (!P) return false;
+    // TEST-HOOK (dropped from the published page by build.py)
+    // (test/steps_sm_warm_cmd.js) api._preNames = []: the program each draw is made with, in order
+    if (api._preNames) api._preNames.push(name);
+    // TEST-HOOK
     // (moved to the end: preAll is kept least recently drawn first, the order its byte cap drops meshes in)
     preAll.delete(res); preAll.set(res, true);
     if (carry) use(P, st.map); else use(P);
