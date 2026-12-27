@@ -522,7 +522,9 @@
   // waiting on them would wait for ever (#3751: ready waits for their links alone). The layers' upsample program
   // (GLR.upsampleCold), which a glide's arrival fade first draws (svPlotsUnderFaded's layer mix), counts with them: the
   // jobs' draws make it too, a glide's job whose frame the carried meshes draw included, and the queue's end when none did;
-  // not with __cmwSteps' invUpWarm: false (svWarmUpOff), which keeps it cold, so the gate never waits on it
+  // not with __cmwSteps' invUpWarm: false (svWarmUpOff), which keeps it cold, so the gate never waits on it. No draw unit
+  // while mask is 1: the landing plane's rest job draws only once the mask's job is done (svMaskRestWaits), and the queue
+  // ends after it, so until the mask has linked the draw waits on that link alone and the ring reads it as unknown
   function svInvCount(G, M = null, peek = false) {
     const list = svInvList(G), inv = GLR.inverseWarmup(list), late = svInvLate.filter((k) => !G || G.includes(k)).length;
     // (no seed unit while the warm-up is off, the test hook's svInvWarmOff: svInvGlides names no glide then, so
@@ -536,7 +538,7 @@
     if (half && !peek && inv.done === inv.total && !late && !seed && !mask) svHalfJob();
     const bands = new Set(svInvBands.flatMap((x) => x.sts));
     const flat = list.filter((st) => st.viewKind !== 'globe' && st !== SV_INV_MASK && !bands.has(st));
-    const draw = inv.done === inv.total && GLR.inverseCold && (GLR.inverseCold(flat) > 0 || (flat.length > 0 && !svWarmUpOff && GLR.upsampleCold())) ? 1 : 0;
+    const draw = inv.done === inv.total && !mask && GLR.inverseCold && (GLR.inverseCold(flat) > 0 || (flat.length > 0 && !svWarmUpOff && GLR.upsampleCold())) ? 1 : 0;
     if (!(late || seed || mask || half || draw)) return inv;
     return { done: inv.done, total: inv.total + late + seed + (landing ? mask : 0) + half + draw, mask, half, draw };
   }
