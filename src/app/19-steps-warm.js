@@ -200,7 +200,7 @@
   const svMaskDrawnAt = (k, areas = visibleAreas()) => k != null && areas.some((x) => shapeStage(x) < k && !derivIn(shapeStage(x), k));
   // whether the glide M of a press from rest lands on a plane whose frame draws the regions' mask, Inside regions on the flat plane:
   // while that program links, its landing would wait for the rest of the link, so the press's wait counts it (svReady). G: the
-  // steps the wait is for (a Play's first step, whose landing is the last of them, forward): the landing is the last of G, else M's end
+  // steps the wait is for (a Play's, svPlayG, whose landing is the last of them, forward): the landing is the last of G, else M's end
   function svMaskLanding(M, G = null) {
     if (!M || svInvWarmOff || SV.surf !== 'plane' || !lFlat() || !GLR.inverseRequest || !GLR.inverseWarmup || !svMaskOn()) return false;
     const P = svPlanes();
@@ -647,7 +647,7 @@
   }
   // whether job waits while a press waits behind the gate (SV.gate): the scope not shown's, a layer job (svLayerJob), a
   // plane's frame at rest that no glide the jobs make ready lands on (land), and, for a wait for the glides through steps G
-  // (SV.gate.G, a step's press or a play's first), a job of a step outside G other than the regions' mask and the half job,
+  // (SV.gate.G, a step's press or a play's), a job of a step outside G other than the regions' mask and the half job,
   // which svInvList and svInvCount count for any G (a seed job waits as its step's glide jobs do)
   const svInvPutOff = (job) => !!SV.gate && !job.half && (!!job.scope || !!job.layer || (job.u == null && !job.land && !job.seed) || (!!SV.gate.G && !job.mask && !SV.gate.G.includes(job.b)));
   // (gen: the queue's, svInvGen; a step of an earlier queue ends it, so two queues of one key never both go on)
