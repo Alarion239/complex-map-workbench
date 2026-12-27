@@ -16,8 +16,9 @@ const POLES = [0, 1, 2, 7];                                        // the poles 
 const DISTS = [1e-3, 1e-4, 1e-6];
 const ANGLES = [0, Math.PI, 0.25, Math.PI - 0.25, -0.25, Math.PI + 0.25];
 // relative, at every distance: 2 L, rounded up (a deterministic reading, SD 0), L the largest reading over the distances,
-// the same in 6 runs on llvmpipe (Vulkan 1.4.318), 25 Dec 2026, #4067. Γ at 1e-3 / 1e-4 / 1e-6: 1.46e-6 / 1.34e-6 /
-// 2.28e-6; ψ: 8.5e-8 / 1.86e-7 / 1.05e-7. (The guard's reduction reads 6.1e-5 / 8.1e-4 / 0.17 for each.)
+// the same in 6 runs on llvmpipe (Vulkan 1.4.318), 25 Dec 2026, #4067, with Γ at 2.28e-6; since the Lanczos kernel (#4038)
+// Γ reads 1.02e-6 / 1.13e-6 / 1.03e-6 at 1e-3 / 1e-4 / 1e-6 (3 runs, 27 Dec), under that bar; ψ: 8.5e-8 / 1.86e-7 / 1.05e-7.
+// (The guard's reduction reads 6.1e-5 / 8.1e-4 / 0.17 for each.)
 const REL_TOL = { 'Γ': 5e-6, 'ψ': 4e-7 };
 const GE = (() => { const module = { exports: {} }; eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'gpu_eval.js'), 'utf8')); return module.exports; })();
 await nav(`http://localhost:${PORT}/glsl-inverse-test.html`);
