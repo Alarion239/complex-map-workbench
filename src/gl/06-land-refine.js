@@ -484,11 +484,12 @@
   }
   // The pane's Landscape is not on the screen (the app calls this from each frame of the left pane that draws another view):
   // its refinement goes with its textures and buffers, ~47 MB after a play at the default mesh against the heights' 8 MB,
-  // and the carried grids' (carryRefine).
+  // and the carried grids' (carryRefine), and a sliced frame's target (sliceDrop).
   // The heights stay; the refinement is built again, as at a first open, when Landscape comes back. The
   // stage cards' small grid (64) is left alone
   function landRelease() {
     carryRfAgain = null;
+    sliceDrop();
     for (const [n, l] of lands) if (n !== 64 && (l.lvTex || l.rbBuf)) { rfFree(l); freeScratch(l); }
     if (landS && (landS.lvTex || landS.rbBuf)) { rfFree(landS); freeScratch(landS); }
     for (const o of [landC, ...landPP]) if (o && (o.lvTex || o.rbBuf)) rfFree(o);

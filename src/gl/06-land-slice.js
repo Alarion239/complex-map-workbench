@@ -1,0 +1,182 @@
+  // ---- the sliced still frame (#4203) ----
+  // A carried Landscape's still frame with its refinement (carryRefineFrame: up to ~8 M vertices, about 2 s of GPU on a
+  // software renderer, which the page's copy, blit, waits for) is drawn over several screen frames. Each frame of the left
+  // pane at rest draws the same frame again (drawLandscape), into an offscreen target with the drawing buffer's samples
+  // (sl.fbo) in place of the drawing buffer, and issues only its next draws into it: SLICE_VERTS vertices at most, one
+  // draw at least. Its draws into other targets (its passes) run as they do in any frame. Until the last slice the page
+  // keeps its picture: blit copies nothing, and the app draws nothing over it (render3D). The next slice is asked for once
+  // the GPU has done this one (gpuDone), so a press or a drag waits for one slice at most. The last slice's target is
+  // resolved into a layer of the frame's size and drawn into the drawing buffer texel for texel (layerDraw), which blit
+  // copies to the page.
+  // Each slice checks that it draws the frame the first slice drew: each draw's or clear's arguments, its program, and the
+  // uniforms set in that program since its last draw (the helpers' held values, uHeld, are forgotten at each slice's start,
+  // so that every slice sets them alike). A frame of the left pane that is not sliced (one moving, one while the Play gate
+  // waits, carryHeld, an export's) ends the slices and frees the target; a slice whose draws differ ends them too, and
+  // the frame is drawn again at once, in one frame (sliceOne).
+  // A frame is sliced when the app allows it (st.slice: the left pane on the screen at rest, with no hand-over fade) and
+  // its carried grids' refinement is drawn or is being built (o.rfOn, or its levels in flight, o.rbFence): the target
+  // (8 bytes a sample, then a 4-byte layer at the end) is made in a sliced frame's first slice and freed in its last. A
+  // frame of more than SLICE_PX device pixels (a phone's at dpr 2 and up) is drawn in one frame. SLICE_PX = 0: none is sliced
+  const SLICE_VERTS = 5e5, SLICE_PX = 1 << 20;
+  // sl: the slices under way ({ fbo, rbs, w, h, k: the slice, sig: the first slice's draws, done: how many of them are
+  // in the target, n: this slice's count, cut: this slice has issued its share, bad: its draws differ, ... }), or null.
+  // sliceHold: the frame just drawn is a slice before the last (blit copies nothing). sliceOne: the next sliced frame
+  // draws in one frame
+  let sl = null, sliceHold = false, sliceOne = false, sliceSamples = -1;
+  // (the tests' __cmwLandSlice: sliced frames begun and drawn to the end, slices drawn, sequences ended by another frame or
+  // by a slice whose draws differ, the target's bytes now and at most, the last sequence's slices and draws)
+  const sliceStats = { begun: 0, done: 0, slices: 0, ended: 0, differ: 0, bytes: 0, peak: 0, last: null };
+  const SLICE_DRAWS = { drawArrays: (a) => a[2], drawArraysInstanced: (a) => a[2] * a[3], drawElements: (a) => a[1], drawElementsInstanced: (a) => a[1] * a[4], drawRangeElements: (a) => a[3] };
+  const SLICE_CLEARS = new Set(['clear', 'clearBufferfv', 'clearBufferiv', 'clearBufferuiv', 'clearBufferfi', 'blitFramebuffer']);
+  let sliceKeys = null;
+  const sliceIds = new WeakMap();
+  let sliceId = 0;
+  const idOf = (o) => { let i = sliceIds.get(o); if (i == null) sliceIds.set(o, i = ++sliceId); return i; };
+  const argOf = (x) => (x == null ? 'n' : typeof x === 'object' ? (ArrayBuffer.isView(x) || Array.isArray(x) ? '[' + Array.prototype.join.call(x, ',') + ']' : '#' + idOf(x)) : String(x));
+  // whether drawLandscape's frame st is sliced: null for a frame of another pane (st.slice undefined), which leaves the
+  // slices alone
+  function sliceWanted(st) {
+    if (st.slice === undefined) return null;
+    if (!st.slice || !SLICE_PX || !st.carry || st.motion || carryHeld || st.full || st.card || vpX || vpY || preActive || fw * fh > SLICE_PX || (api._lw && api._lw.noSlice)) return false;
+    return [landC, ...landPP].some((o) => o && (o.rfOn || o.rbFence));
+  }
+  // drawLandscape's frame st on the screen: its slice begun (-> true: the frame draws into sl's target, sliceEnd after
+  // it), else false, and the slices under way ended unless st is another pane's frame
+  function sliceBegin(st) {
+    const want = sliceWanted(st);
+    if (want === null) return false;
+    if (!want || sliceOne) {
+      if (want) sliceOne = false;
+      if (sl) { sliceFree(); sliceStats.ended++; }
+      return false;
+    }
+    if (!sl && !(sl = sliceMake())) return false;
+    sl.k++; sl.n = 0; sl.verts = 0; sl.cut = false; sl.prog = null; sl.pend = new Map(); sl.discard = false;
+    UHELD = new WeakMap();
+    sliceWrap(true);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    // (the drawing buffer's clear, begin's, as the frame's first op; its stencil cleared as a new drawing buffer's is)
+    gl.clearStencil(0);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT);
+    return true;
+  }
+  // a target of the frame's size with the drawing buffer's samples, colour and depth with stencil, or null when it is not complete
+  function sliceMake() {
+    if (sliceSamples < 0) sliceSamples = gl.getParameter(gl.SAMPLES) || 0;
+    const s = sliceSamples, w = fw, h = fh, fbo = gl.createFramebuffer(), rbs = [gl.createRenderbuffer(), gl.createRenderbuffer()];
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    [[gl.RGBA8, gl.COLOR_ATTACHMENT0], [gl.DEPTH24_STENCIL8, gl.DEPTH_STENCIL_ATTACHMENT]].forEach(([f, at], i) => {
+      gl.bindRenderbuffer(gl.RENDERBUFFER, rbs[i]);
+      gl.renderbufferStorageMultisample(gl.RENDERBUFFER, s, f, w, h);
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, at, gl.RENDERBUFFER, rbs[i]);
+    });
+    gl.bindRenderbuffer(gl.RENDERBUFFER, null);
+    const complete = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    const o = { fbo, rbs, w, h, k: -1, sig: [], done: 0, n: 0, bytes: w * h * Math.max(s, 1) * 8 };
+    if (!complete) { sliceFree(o); return null; }
+    sliceStats.begun++;
+    sliceBytes(o.bytes);
+    return o;
+  }
+  function sliceBytes(n) {
+    sliceStats.bytes = n;
+    sliceStats.peak = Math.max(sliceStats.peak, n);
+  }
+  // the target freed (sl's, or o's), with the layer it is resolved into
+  function sliceFree(o = sl) {
+    if (!o) return;
+    if (gl && !lost) { gl.deleteFramebuffer(o.fbo); for (const r of o.rbs) gl.deleteRenderbuffer(r); }
+    layerDrop('slice');
+    if (o === sl) { sliceStats.last = { slices: sl.k + 1, draws: sl.sig.length }; sl = null; }
+    sliceBytes(0);
+  }
+  // the calls a slice sees in place of the context's own (on the context object, over its prototype's), or the context's own again
+  function sliceWrap(on) {
+    const P = Object.getPrototypeOf(gl);
+    if (!sliceKeys) sliceKeys = ['bindFramebuffer', 'useProgram', 'enable', 'disable', ...Object.keys(SLICE_DRAWS), ...SLICE_CLEARS, ...Object.getOwnPropertyNames(P).filter((k) => /^uniform(\d|Matrix)/.test(k))];
+    for (const k of sliceKeys) {
+      if (!on) { delete gl[k]; continue; }
+      const f = P[k];
+      gl[k] = (...a) => sliceCall(k, f, a);
+    }
+  }
+  function sliceCall(k, f, a) {
+    if (k === 'bindFramebuffer') {
+      // (the drawing buffer is the target: a pass that binds it back binds the target)
+      const fb = a[1] === null ? sl.fbo : a[1];
+      if (a[0] !== gl.READ_FRAMEBUFFER) sl.drawFb = fb;
+      return f.call(gl, a[0], fb);
+    }
+    if (k === 'useProgram') { sl.prog = a[0]; return f.call(gl, a[0]); }
+    if (k === 'enable' || k === 'disable') { if (a[0] === gl.RASTERIZER_DISCARD) sl.discard = k === 'enable'; return f.apply(gl, a); }
+    if (k.startsWith('uniform')) {
+      let l = sl.pend.get(sl.prog);
+      if (!l) sl.pend.set(sl.prog, l = []);
+      l.push(k + a.map(argOf).join(','));
+      return f.apply(gl, a);
+    }
+    const n = SLICE_DRAWS[k];
+    // (a pass: transform feedback, or a draw into another target)
+    if (sl.drawFb !== sl.fbo || (n && sl.discard)) return f.apply(gl, a);
+    const i = sl.n++, l = sl.pend.get(sl.prog);
+    sl.pend.delete(sl.prog);
+    const sig = k + '(' + a.map(argOf).join(',') + ')#' + (sl.prog ? idOf(sl.prog) : 0) + (l ? l.join(';') : '');
+    if (sl.k === 0) sl.sig.push(sig);
+    else if (sl.sig[i] !== sig) sl.bad = true;
+    if (sl.bad || sl.cut || i < sl.done) return undefined;
+    const cost = n ? n(a) : 0;
+    if (sl.verts > 0 && sl.verts + cost > SLICE_VERTS) { sl.cut = true; return undefined; }
+    sl.verts += cost; sl.done = i + 1;
+    return f.apply(gl, a);
+  }
+  // the end of a sliced frame (drawLandscape's): the next slice asked for, or the frame drawn into the drawing buffer
+  // when its last draw is in the target, or the slices ended when this slice's draws differ from the first's
+  function sliceEnd() {
+    sliceWrap(false);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    sliceStats.slices++;
+    if (sl.k > 0 && sl.n !== sl.sig.length) sl.bad = true;
+    if (sl.bad) {
+      sliceFree(); sliceStats.differ++; sliceOne = true; sliceHold = true;
+      if (api.onReady) api.onReady({ main: true });
+      return;
+    }
+    if (sl.done < sl.sig.length) {
+      // (the frame is not on the page yet: its refinement reads as still to come)
+      sliceHold = true; frameRefining = true; carryRfStats.pending = true;
+      const s = sl;
+      gpuDone().then(() => { if (sl === s && api.onReady) api.onReady({ main: true }); });
+      return;
+    }
+    const L = layerOf('slice');
+    sliceBytes(sl.bytes + fw * fh * 4);
+    gl.disable(gl.SCISSOR_TEST);
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, sl.fbo);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, L.fbo);
+    gl.blitFramebuffer(0, 0, fw, fh, 0, 0, fw, fh, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, fw, fh);
+    for (const c of [gl.STENCIL_TEST, gl.DEPTH_TEST, gl.SAMPLE_ALPHA_TO_COVERAGE, gl.SAMPLE_COVERAGE]) gl.disable(c);
+    if (!maskRGB || !maskA) colorMask(true, true, true, true);
+    layerDraw('slice', false);
+    sliceStats.done++;
+    sliceFree();
+  }
+  // GLR.drawLandscape: drawLandscape's frame, sliced where sliceBegin begins a slice
+  function landSliced(st) {
+    const on = !!st && sliceBegin(st);
+    if (!on) return drawLandscape(st);
+    try { return drawLandscape(st); } finally { sliceEnd(); }
+  }
+  // GLR.blit: the frame copied to ctx -> true; false, with nothing copied, after a slice before the last
+  function sliceBlit(ctx) {
+    if (sliceHold) { sliceHold = false; return false; }
+    blit(ctx);
+    return true;
+  }
+  // the slices ended with nothing drawn (the Landscape leaves the pane: landRelease)
+  function sliceDrop() {
+    if (sl) { sliceFree(); sliceStats.ended++; }
+    sliceHold = false;
+  }
