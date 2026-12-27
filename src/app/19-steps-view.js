@@ -2015,7 +2015,7 @@
     if (!col) paper(pane);
     // (the plane's graph paper, past the colour plane; strip: a coloured plane's, where a waiting frame's colour layer does
     // not reach, glideRevWaitDraw)
-    const grid = (under, strip) => !bare && (strip ? col : !col) && GLR.drawGrid && GLR.drawGrid({ view: pane.view, dpr: pane.dpr, plane: TH.planeRGB, minor: GLR.hexRGB(TH.gridMinor), medium: GLR.hexRGB(TH.gridMedium), major: GLR.hexRGB(TH.gridMajor), axis: TH.axisRGB, unit: S.unit, unitAlpha: 0.55, under });
+    const grid = (under, strip) => !bare && (strip ? col : !col) && svPaperGrid(pane, under);
     svColCv = svCanvas(svColCv, pane);
     const cc = svColCv.getContext('2d');
     const T = svT(), still = u <= SV_REST_U || b === a, rimB = svRimUnderAt(pane, b, u, still);
@@ -3390,7 +3390,7 @@
     svRingSizes.clear();
     svRingMemo = null;
     svMeshDone = null;
-    svWarmSig = null;
+    svWarmReset();
     svPrestartSoon(0);
   }
   // svPrestart again once the edits have stopped for `ms` (a chain or a shape edited, an example, a link, an undo), in an
@@ -3458,8 +3458,9 @@
       try { inv = GLR.inverseWarmup ? svInvCount(G, M, peek) : inv; } catch (e) { svInvStates = []; }
       parts.inverse = inv;
       if (!peek && !(parts.programs.failed > 0) && inv.done + (inv.half || 0) < inv.total && !svInvFlushing && (svInvJobs.every((j) => j.scope || svInvPutOff(j)) || svInvWarmKey !== svInvKey()) && !glideRevWarmed()) svPrestartInv();
-      done += inv.done;
-      total += inv.total;
+      // (and the landing's states, warmed once the jobs that link their programs are done: no part of rest, which those
+      // wait for, svWarmArriveInto)
+      ({ done, total } = svWarmArriveInto(parts, done + inv.done, total + inv.total));
     }
     return { done, total, parts, ready: svReadyMark(total > 0 && done === total, G), rest, failed: parts.programs.failed > 0 };
   }
