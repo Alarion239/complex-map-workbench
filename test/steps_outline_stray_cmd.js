@@ -71,8 +71,11 @@ const KING_OVER = { desk: { 1: 13, 2: 13 }, phone: { 1: 18, 2: 16 } };
 const KING_EARLY = 0.3035, KING_EARLY_CSS = 10.2;
 // (the transient's spikes, between the sweep's u: the worst stray of #3598's own sweep, held at each KING_SPIKES u, on
 // the glide's polylines: at most KING_SPIKE_CSS css px by device, one bar a u, the measured value rounded up to 0.1
-// (the same in css px at dpr 1 and 2: desk 40.656, 39.078, 32.337; phone 29.625, 28.476, 23.563), its target
-// GLIDE_KING_CSS; the same known defect)
+// (6 runs, identical, CPU geometry as KING_RATCHET_CSS's: the same in css px at dpr 1 and 2, desk 40.656, 39.078 (39.079
+// at dpr 1), 32.337; phone 29.625, 28.476, 23.563). Ratchets on a known defect, which only come down: the fix for #3898
+// lowers them to GLIDE_KING_CSS, the decision's 2 px, and that PR removes the "known defect" wording. Must-fail: the
+// jump test's drop turned off in the hook that reads the pieces drawn (every piece kept, the ~530 px jumps among them)
+// reads each above its bar)
 const KING_SPIKES = [0.3271, 0.3306, 0.3324];
 const KING_SPIKE_CSS = { desk: [40.7, 39.1, 32.4], phone: [29.7, 28.5, 23.6] };
 // (css px: example 15's outline at rest, the pieces drawn, 0.65 px within its curve's cap; a segment bent at one end
