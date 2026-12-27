@@ -56,6 +56,8 @@ const SHARDS = [
   // (#3598's transient: example 15's last glide held at 41 u on the desk and the phone, alone in its job)
   { id: 'outline-stray', suites: ['steps_outline_stray_cmd.js#dpr1'] },   // 961 s (lavapipe, locally); its #dpr2 run is in i18n-desktop
   // (#3952's far candidates: a glide's frames with and without the lever and twelve Plays, alone in its job)
+  // (example 15's fill across u = 1/3, #3728's strict rows on shipped example 10 and the sweep of the examples' cut pass)
+  { id: 'cut-scene', suites: ['steps_glide_cut_scene_cmd.js#dpr1', 'steps_glide_cut_scene_cmd.js#dpr2'] },
   { id: 'far-marks', suites: ['steps_glide_far_marks_cmd.js'] },   // 265 to 290 s (llvmpipe, locally)
   // (#3954's exclusion with every copy at once: identity, truth and the kept walk's pairs, alone in its job)
   { id: 'all-skip', suites: ['steps_glide_all_skip_cmd.js'] },   // 191 to 204 s (llvmpipe, locally)
