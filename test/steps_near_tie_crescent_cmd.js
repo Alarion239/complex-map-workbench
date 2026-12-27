@@ -37,12 +37,12 @@ try {
     await ev(`__cmwSteps({ keyRamp: ${ramp} }), 1`);
     const F = [];
     for (const u of us) F.push(await hold(u));
-    return { hook: await ev('__cmwSteps().keyRamp'), n: us.slice(1, -1).map((u, i) => [u, crescent(F[i], F[i + 1], F[i + 2])]) };
+    return { hook: await ev('__cmwSteps().keyRamp'), path: await ev('(__cmwSteps().glide || {}).path || null'), n: us.slice(1, -1).map((u, i) => [u, crescent(F[i], F[i + 1], F[i + 2])]) };
   };
   const A = await run(true), B = await run(false);
   info.ramp = A; info.switch = B;
   ok(`Γ(z)^6's glide, u ${U0} to ${U1} by ${DU}: at each inner u at most ${CRESCENT_MAX} pixels show another sheet for that step of u alone (A -> B -> A by more than ${CH} levels)`,
-    A.n.every(([, n]) => n <= CRESCENT_MAX), A.n);
+    A.n.every(([, n]) => n <= CRESCENT_MAX), { ramp: A, switch: B });
 } catch (e) {
   fails.push({ name: 'the suite threw', got: String((e && e.stack) || e).slice(0, 600) });
 }
