@@ -2059,7 +2059,7 @@
     };
     const colour = () => {
       // (the other sheets' copies, svGlideSheets, nearest the principal sheet first)
-      const sheets = svCopySheets(!still && map.mode === 1 && !isDeriv(b) && svColoured(b) && !svMaskOn() && SV.glideSheets !== 1, a, b);
+      const sheets = svSatSheets(still, map, a, b);
       // (front to back, when the inverse pass draws the frame and its copies into a frame still empty: the principal sheet
       // and then the copies, nearest first, each blended by SRC_ALPHA_SATURATE (drawInverse's saturate), then the
       // planes' plots under them (drawColorPlot's under), plane a's no-value colour first so that it stays over plane
@@ -2071,7 +2071,7 @@
       // (the plots under them as svPlotsUnder keeps them: drawn back from the kept layer under the copies (layerDraw's
       // under), with plane a's no-value colour faded near arrival (svFadeMix); with no layer of their key, drawn into the
       // layer first (svPlotsInto), not into the frame)
-      if (sheets.length && !frame.open && SV.glideSat !== 0 && svExactGlide(b, u, null) && !svHomPaths(b, u, null).h.paths.some((p) => p.plan.ops.some((o) => o.kind === 'REPT'))) {
+      if (!frame.open && svSatPath(sheets, b, u)) {
         const key = svPlotsKeyOf(pane, a, b);
         GLR.begin(pane.pw, pane.ph); frame.open = true;
         let kept = key !== null && key === svPlotsKey && key === svPlotsKeyB, fresh = false;
