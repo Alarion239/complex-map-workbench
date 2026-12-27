@@ -32,6 +32,16 @@
 //   draw of the fix makes); with it drawn writing every channel (warmMaskAll: the state the
 //   app's cold-program warm-up drew it in), R4 is red (its alpha-only state first drawn in the window); with the
 //   upsample left out (invUpWarm: false), R2 is red;
+// - the Mountain King pressed early, on a page of its own, the suite's last (after every scene's pages, the cold
+//   ready's reloads included, so those read the cache their own scene's pages left): Play in the first animation frame
+//   with its planes up and ready not yet read (#4216). Play waits behind the gate for every glide it plays (svPlay's
+//   G), so none of them is in motion with a program or a pipeline state still cold (a cold first draw of a later
+//   glide's inverse program froze the glide for 2 s). Over its motion, from the first frame with the thread moved until
+//   REST_AFTER_MS after the rest: control (the press is made before ready, and the thread rests on plane 2), E2: no
+//   program is linked; E4: no pipeline state is first drawn; timing (reported): no main-thread task over BUILD_MS
+//   starts (judged as R3). Info (reported, no bar): info.scenes.mk.early.times: the press to the first moved frame
+//   (pressToMotion), the page's start to it (loadToMotion) and to the first frame after the press that read ready
+//   (readyAt), and the page's own first ready (firstReady);
 // - ready, cold: the page's time from its start to the press, over the ready of the same scene on a page of its own
 //   loaded again straight after it, in the cache the cold page filled (same scope, dpr and size, in the same run), is
 //   at most READY_COLD_RATIO for its scene and dpr. Cold ready is the warm-up's pipeline builds, serial on llvmpipe's
@@ -165,10 +175,12 @@ const SCENES = [
   { id: 'mk', name: 'the Mountain King', st: MK, land: 2, press: '.sv-play' },
 ];
 const renderer = async () => String(await ev("(() => { const g = window.GLR && GLR.gl, e = g && g.getExtension('WEBGL_debug_renderer_info'); return e ? String(g.getParameter(e.UNMASKED_RENDERER_WEBGL) || '') : ''; })()"));
-// scene sc on a fresh page, __cmwSteps' switches o made once the hook is there, pressed at its first ready frame -> the
-// press's window: { pressed, readyMs, frame0, rested, links, long, fresh, renderer, load }; with readyOnly, the page left
-// at the press: { pressed, readyMs, renderer, dpr, load }
-async function pressCold(sc, o, readyOnly) {
+// scene sc on a fresh page, __cmwSteps' switches o made once the hook is there, pressed at its first ready frame (early:
+// at its first frame with its planes up, before ready) -> the press's window: { pressed, early, readyAtPress, readyMs,
+// frame0, rested, links, long, fresh, renderer, load }, and early, times: { pressToMotion, loadToMotion, readyAt, firstReady }
+// (ms; readyAt: the page's clock at the first frame from the press that read ready, null if none did by the window's end);
+// with readyOnly, the page left at the press: { pressed, readyMs, renderer, dpr, load }
+async function pressCold(sc, o, { early = false, readyOnly = false } = {}) {
   const ns = 'svac' + Date.now();
   await go(`http://localhost:${PORT}/gl-helpers.html`);
   await settled({ panes: false });
@@ -176,21 +188,46 @@ async function pressCold(sc, o, readyOnly) {
   await go(`http://localhost:${PORT}/test.html?ns=${ns}&lang=en&view=steps`);
   await settled({ max: 30000, until: `typeof __cmwSteps === 'function' && !!window.__ac` });
   if (o) await ev(`(__cmwSteps(${JSON.stringify(o)}), 1)`);
-  await ev(`(() => { const tick = () => { let s = null; try { s = __cmwSteps(); } catch (e) { s = null; }
-    if (s && s.ready.ready && !s.moving) { __ac.press = performance.now(); __ac.x0 = __cmwSvX(); document.querySelector('${sc.press}').click(); return; }
-    requestAnimationFrame(tick); }; requestAnimationFrame(tick); return 1; })()`);
+  // (each animation frame until the press: the press made in the first that reads ready and not moving (early: the
+  // first with its planes up and the button there); pressed early, each frame from it records when ready first reads
+  // true (readyAt), until the rest)
+  await ev(`(() => {
+    const tick = () => {
+      let s = null;
+      try { s = __cmwSteps(); } catch (e) { s = null; }
+      const at = s && (${early}
+        ? s.planes.length > ${sc.land} && !!document.querySelector('${sc.press}')
+        : s.ready.ready && !s.moving);
+      if (!at) { requestAnimationFrame(tick); return; }
+      __ac.press = performance.now();
+      __ac.readyAtPress = s.ready.ready;
+      __ac.x0 = __cmwSvX();
+      document.querySelector('${sc.press}').click();
+      if (!${early}) return;
+      const rd = () => {
+        let q = false;
+        try { q = __cmwSteps().ready.ready; } catch (e) { q = false; }
+        if (q) __ac.readyAt = performance.now();
+        else if (__ac.rest == null) requestAnimationFrame(rd);
+      };
+      requestAnimationFrame(rd);
+    };
+    requestAnimationFrame(tick);
+    return 1;
+  })()`);
   const w = await settled({ max: READY_MS, panes: false, until: '__ac.press != null' });
   if (!w.ok) return { pressed: false, parts: await ev('JSON.stringify(__cmwSteps().ready.parts)') };
   if (readyOnly) return { pressed: true, readyMs: Math.round(await ev('__ac.press')), renderer: await renderer(), dpr: await ev('devicePixelRatio'), load: +os.loadavg()[0].toFixed(2) };
   // (the rest: the first frame on the landing plane, not moving; the window runs on REST_AFTER_MS after it)
-  await settled({ max: ARRIVE_MS, panes: false, until: `!__cmwSteps().moving && Math.abs(__cmwSvX() - ${sc.land}) < 1e-6` });
+  await settled({ max: ARRIVE_MS + (early ? READY_MS : 0), panes: false, until: `!__cmwSteps().moving && Math.abs(__cmwSvX() - ${sc.land}) < 1e-6` });
   await ev(`(__ac.rest = performance.now() - __ac.press, 1)`);
   await settled({ max: 5000, panes: false, until: `performance.now() - __ac.press > __ac.rest + ${REST_AFTER_MS}` });
   const r = await ev(`(() => { const R = __ac, t0 = R.press, end = R.rest + ${REST_AFTER_MS}, moved = R.ticks.find(([, x]) => x !== R.x0);
-    return { pressed: true, readyMs: Math.round(t0), frame0: moved ? Math.round(moved[0]) : null, rested: Math.round(R.rest), x: __cmwSvX(),
+    return { pressed: true, early: ${early}, readyAtPress: R.readyAtPress, readyMs: Math.round(t0), frame0: moved ? Math.round(moved[0]) : null, rested: Math.round(R.rest), x: __cmwSvX(),
       links: R.links.filter(([t]) => t <= end).map(([t, h]) => [Math.round(t), h]),
       long: R.long && R.long.filter(([a]) => a >= t0 - 5 && a - t0 <= end).map(([a, d]) => [Math.round(a - t0), Math.round(d)]),
       fresh: [...R.all].filter(([, t]) => t >= t0 && t - t0 <= end).map(([k, t]) => [Math.round(t - t0), k]),
+      times: ${early} ? { pressToMotion: moved ? Math.round(moved[0]) : null, loadToMotion: moved ? Math.round(t0 + moved[0]) : null, readyAt: R.readyAt != null ? Math.round(R.readyAt) : null, firstReady: Math.round(__cmwSteps().firstReady) || null } : undefined,
       near: [...R.all].filter(([, t]) => t >= t0 - ${NEAR_MS} && t < t0).map(([k, t]) => [Math.round(t - t0), k]) }; })()`);
   r.renderer = await renderer();
   r.dpr = await ev('devicePixelRatio');
@@ -215,7 +252,7 @@ try {
       const at = `${sc.id}@${r.dpr}`;
       if (COLD) {
         // (the same scene again, in the cache this page filled: the ratio's denominator)
-        const again = I.reload = await pressCold(sc, null, true), bar = READY_COLD_RATIO[at];
+        const again = I.reload = await pressCold(sc, null, { readyOnly: true }), bar = READY_COLD_RATIO[at];
         const ratio = again.pressed ? +(r.readyMs / again.readyMs).toFixed(3) : null;
         I.ready = { coldMs: r.readyMs, reloadMs: again.readyMs, ratio };
         if (!again.pressed) ok(`${sc.name}: control: the scene loaded again reads ready`, false, again);
@@ -238,6 +275,18 @@ try {
     ok(`${sc.name}: must-fail: with the landing's mask drawn writing every channel, its alpha-only state is first drawn in the press's window (R4 red)`, all.pressed && all.fresh.some(([, k]) => / 0001 /.test(k)), all);
     const up = I.invUpOff = await pressCold(sc, { invUpWarm: false });
     ok(`${sc.name}: must-fail: with the upsample left out of the warm-up, a program is linked in the press's window (R2 red)`, up.pressed && up.links.length > 0, up);
+  }
+  // (the Mountain King pressed early: the rows over its motion, from its first moved frame)
+  const mk = SCENES.find((x) => x.id === 'mk'), e = info.scenes.mk.early = await pressCold(mk, null, { early: true });
+  const inMotion = (a) => (a || []).filter(([t]) => e.frame0 != null && t >= e.frame0);
+  e.motion = { links: inMotion(e.links), fresh: inMotion(e.fresh), long: inMotion(e.long) };
+  ok(`${mk.name}, pressed early: control: the press is made before ready, and the thread moves and rests on plane ${mk.land}`, e.pressed && e.readyAtPress === false && e.frame0 != null && Math.abs(e.x - mk.land) < 1e-6, e);
+  if (e.pressed) {
+    ok(`${mk.name}, pressed early: E2: no program is linked from its first moved frame to ${REST_AFTER_MS} ms after the rest`, e.motion.links.length === 0, e.motion.links);
+    ok(`${mk.name}, pressed early: E4: no pipeline state is first drawn from its first moved frame to ${REST_AFTER_MS} ms after the rest`, e.motion.fresh.length === 0, e.motion.fresh);
+    const w = worst({ long: e.motion.long });
+    if (judged(e)) ok(`timing: ${mk.name}, pressed early: no task over ${BUILD_MS} ms starts from its first moved frame to ${REST_AFTER_MS} ms after the rest`, w <= BUILD_MS, { frame0: e.frame0, long: e.motion.long });
+    else noCheck.push({ name: `${mk.name}, pressed early: the task row`, why: `renderer ${e.renderer || '(not read)'}, 1-minute load ${e.load} (judged on llvmpipe under ${LOAD_MAX})`, got: { frame0: e.frame0, worst: w } });
   }
 } finally {
   if (COLD_DIR && fs.existsSync(COLD_DIR)) info.cache.end = duOf(COLD_DIR);
