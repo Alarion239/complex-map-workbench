@@ -20,7 +20,19 @@
 //             hung, the result's kitHung): ci/browser.js lists those in one collapsed line, and every other suite's under its own heading
 //   PAGES     how the extra pages are made
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
+// (an empty directory of this process's under the system's temporary one, emptied again at each call and removed when
+// the process exits: a run's cold cache)
+const freshDirs = new Set();
+const freshDir = (name) => {
+  const d = path.join(os.tmpdir(), `${name}-${process.pid}`);
+  fs.rmSync(d, { recursive: true, force: true });
+  fs.mkdirSync(d, { recursive: true });
+  if (!freshDirs.size) process.once('exit', () => { for (const x of freshDirs) fs.rmSync(x, { recursive: true, force: true }); });
+  freshDirs.add(d);
+  return d;
+};
 
 const EXCLUDED = {
   // not pass/fail suites
@@ -60,6 +72,10 @@ const SUITES = {
   // (the linking stand-in's fill at the device pixel ratio 1 and at 2, the kit's CMW_DPR: its hue rows' bars are per ratio,
   // and the phone's far leaves show at 2 alone)
   'steps_standin_bare_cmd.js': { runs: [{ label: 'dpr1' }, { label: 'dpr2', env: { CMW_DPR: '2' } }] },
+  // (a cold shader cache in the browser's GPU process, so its timing row reads the pipeline's build whatever ran before: Mesa's
+  // cache in an empty directory, made afresh for each run as the run's environment is read, as tools/rat_bars.js's cold
+  // rounds and tools/first_draw.js's cold pass start; one per process of ci/browser.js, so parallel jobs keep their own)
+  'steps_sm_warm_cmd.js': { runs: [{ label: 'cold', env: { get MESA_SHADER_CACHE_DIR() { return freshDir('cmw-sm-warm-mesa'); } } }] },
   // (the rest frame's cost rounds in the log: each round's ratio and its slices' sides, and the judge with its loads, the
   // input of tools/rest_cost_bars.js, #4093)
   'steps_rest_reach_cmd.js': { logLine: (o) => 'REST-COST ' + JSON.stringify({ judge: o.info.costJudge, rounds: (o.info.cost || []).map((x) => ({ r: x.r, sides: x.sides })) }) },
@@ -68,6 +84,9 @@ const SUITES = {
   'steps_key_fade_dots_cmd.js': { runs: [{ label: 'dpr1' }, { label: 'dpr2', env: { CMW_DPR: '2' } }] },
   // (the gate's rows with the layer jobs held, and the smoke check's page loads, each in its own shard)
   'steps_prestart_bands_cmd.js': { runs: ['gate', 'smoke'].map((p) => ({ label: p, preamble: `globalThis.PART = '${p}';` })) },
+  // (the first press's arrival with a cold driver cache, a fresh Mesa cache directory for each run, made once as its run
+  // starts, and with the cache as the machine has it: the cold run judges R3's must-fail and the cold ready bar, #3603)
+  'steps_arrive_cold_cmd.js': { runs: [{ label: 'cold', get env() { return this.dir || (this.dir = { MESA_SHADER_CACHE_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'cmw-mesa-')) }); } }, { label: 'warm' }] },
   // (the half-resolution governor's engagement on a chain whose frames outlast its glides: rat12's at dpr 2 on lavapipe, #3966)
   'steps_half_engage_cmd.js': { runs: [{ label: 'dpr2', env: { CMW_DPR: '2' } }] },
   // (the outlines' strays at the device pixel ratio 1 and at the Mac screen's 2, the kit's CMW_DPR: the outline's splits are judged
@@ -146,6 +165,7 @@ const SUITES = {
   'glsl_zoom_closed_cmd.js': { pages: ['glsl-inverse-test.html'] },
   'glsl_exp_small_cmd.js': { pages: ['glsl-inverse-test.html'] },
   'glsl_gamma_poles_cmd.js': { pages: ['glsl-inverse-test.html'] },
+  'glsl_zeta_zeros_cmd.js': { pages: ['glsl-inverse-test.html'] },
   'series_limit_cmd.js': { pages: ['glsl-inverse-test.html'] },
   'export_tex_cmd.js': { pages: ['mj', 'test-mj.html'] },   // (#529: the figure's own text)
   'steps_land_footprint_fig_cmd.js': { pages: ['mj', 'test-mj.html'] },
@@ -178,6 +198,7 @@ const TIMING = {
   'perp_cmd.js': [t(/^I8 rAF work no worse than the whole-circle run/)],
   'series_edit_cmd.js': [t(/^timing: /)],
   'link_standin_cmd.js': [t(/^timing: /)],
+  'steps_sm_warm_cmd.js': [t(/^timing: /)],
   'steps_line_standin_cmd.js': [t(/^timing: /)],
   'steps_stack_tubes_cmd.js': [t(/^timing: /, (d) => d && d.frames === 24)],
   'steps_stack_links_cmd.js': [t(/^timing: /, (d) => d && Array.isArray(d.frames) && d.frames[0] === 24 && d.frames[1] === 24)],
@@ -192,8 +213,10 @@ const TIMING = {
   'deform_dirichlet_cmd.js': [t(/^timing: /)],
   'steps_glide_negpow_cmd.js': [t(/^timing: /)],
   'steps_glide_closed_cmd.js': [t(/^timing: /)],
+  'steps_arrive_cold_cmd.js': [t(/^timing: /)],
   'steps_glide_warm_cmd.js': [t(/waits at most/)],
   'steps_press_points_cmd.js': [t(/^timing: /)],
+  'steps_press_scope_warm_cmd.js': [t(/^timing: /)],
   'steps_sphere_copies_mask_cmd.js': [t(/^timing: first visit/)],
   'sound_cmd.js': [t(/^frames: Hear F keeps the hover sweep/), t(/^tracker cost:/)],
   'seasong_cmd.js': [t(/60 fps while it plays \(p95 under 20 ms\)$/)],

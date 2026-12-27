@@ -1765,6 +1765,12 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     inverseStatus(alphaOwn = 1, viewKind = 'flat', inv = null, full = false) { return invStatusOf(ok ? invProgram(invB(alphaOwn), viewKind === 'globe', false, undefined, inv) : { state: 'none' }, full); },
     // the same, starting the compile when allowed (not in side mode, after the chain's forward programs landed); offView:
     // as invProgram's
+    // the inverse program inverseRequest asks for, once it has linked (asking starts nothing), else null: an entry for
+    // warmVariant
+    inverseProg(alphaOwn = 1, viewKind = 'flat') { if (!ok) return null; const r = /** @type {any} */ (invProgram(invB(alphaOwn), viewKind === 'globe', false)); return r.state === 'ready' ? r.P : null; },
+    // one pipeline variant of a linked program warmed ahead of the frame that draws it, and a static program for it
+    // (06-warm-variants.js)
+    warmVariant, warmProg,
     inverseRequest(alphaOwn = 1, viewKind = 'flat', offView = false) { if (!ok) return 'none'; const r = invProgram(invB(alphaOwn), viewKind === 'globe', true, undefined, null, offView); if (r.state === 'pending') schedulePoll(); return r.state; },
     // the compile-time buffer size and the front count K of SPEC 4.2 for an alpha
     inverseB: (alphaOwn) => invB(alphaOwn), inverseK: (alpha) => invK(alpha), inverseStopK: invStopK,
@@ -1792,7 +1798,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     _src: { logK, DEFS, lineTemplateData, SAMPLER_UNITS, program: (name) => program(name), programSources: (name, mode) => sources(name, cur, mode || 0), warmCount, warmBarStep, REGION_FS: (s) => REGION_FS(!!s), PRE_KEY_DECL, PATTERN_SRC, INV_HEAD, INV_MAIN, INV_CARRY, INV_CARRY_STAGED, INV_CARRY_WHOLE, IX_TIE_ORDER, IX_TIE_BAND, LINE_VS, invB, invK, invSources: (B, globe, forms, extra, info) => invSources(info || cur.info, B, !!globe, forms || [], extra), invNeed: (globe, forms, extra, info, inv) => invNeed(Object.assign({}, info || cur.info, inv ? { inverse: inv } : {}), !!globe, forms || [], extra), INV_FIXED, INV_TERM, invProgram, passData, invAltProgram,
       // tests: every new inverse program gets a unique uniform (a cold compile and first draw, SPEC 13.12)
       set coldCompiles(v) { coldNonce = v ? Math.max(1, coldNonce) : 0; }, get coldCompiles() { return coldNonce > 0; } },
-    createMesh, createSkip, setSkip, createLines, destroy, alphaOnly, writeMask, clearRGB, keepInAlpha, dropCached, releaseLandscape: landRelease, createPreMesh, setPreW, setPrePos, setFarRGB, PRE_LN, PRE_BYTES, drawPreMapped, get preBytes() { return preBytes; }, M4, camera, globeLimb, clearOfLimb, landGeom, fitDist, hexRGB, phaseRGB, paletteRGB, palRGB, setPalette, palette, PATTERNS, STYLES, SEAM_EPS, SEAM_RINGS, CARRY_DISCS, CARRY_DISC_IN, wallTheta, WALL_SLOTS, CARRY_FAR_N, CARRY_POLE_N, dupGap, CARRY_JUMP_J, CARRY_POLES, CARRY_JUMP_PX, carryRfStats, carryRfBytes,
+    createMesh, createSkip, setSkip, createLines, destroy, alphaOnly, writeMask, clearRGB, keepInAlpha, dropCached, releaseLandscape: landRelease, createPreMesh, setPreW, setPrePos, setFarRGB, PRE_LN, PRE_BYTES, drawPreMapped, warmPreMapped, get preBytes() { return preBytes; }, M4, camera, globeLimb, clearOfLimb, landGeom, fitDist, hexRGB, phaseRGB, paletteRGB, palRGB, setPalette, palette, PATTERNS, STYLES, SEAM_EPS, SEAM_RINGS, CARRY_DISCS, CARRY_DISC_IN, wallTheta, WALL_SLOTS, CARRY_FAR_N, CARRY_POLE_N, dupGap, CARRY_JUMP_J, CARRY_POLES, CARRY_JUMP_PX, carryRfStats, carryRfBytes,
     get ok() { return ok; }, get lost() { return lost; }, get error() { return lastError; }, get gl() { return gl; }, get canvas() { return canvas; },
     // the steps a map applies, [lo, hi] (1-based; none when lo > hi)
     stepsOf,
@@ -1961,7 +1967,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     onRestore: null, onLost: null, onReady: null, onReptPending: null, colourHold: null,
   };
   // a half-resolution batch is upsampled before any other draw (drawInverse flushes it itself)
-  for (const k of ['begin', 'viewport', 'blit', 'drawGrid', 'drawRegion', 'drawPreMapped', 'drawLines', 'drawColorPlot', 'drawLandscape', 'drawSphere', 'drawPreimage']) {
+  for (const k of ['begin', 'viewport', 'blit', 'drawGrid', 'drawRegion', 'drawPreMapped', 'warmPreMapped', 'drawLines', 'drawColorPlot', 'drawLandscape', 'drawSphere', 'drawPreimage']) {
     const f = api[k];
     // (a pre-pass layer waits for compositeHalf; the blit composites one that was left waiting)
     api[k] = function () { flushHalf(k === 'blit'); return f.apply(this, arguments); };

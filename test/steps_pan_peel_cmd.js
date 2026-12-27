@@ -9,9 +9,9 @@
 //   frames and as at rest (__cmwSteps({ peelMoving: false })): the median of the pairs' differences of the frames'
 //   mean ms (renderLeft's, the asker ring's draw entries) is under 0; and the frames peeled as moving take at most
 //   PAN_MS[dpr], the largest of the gate machines' quiet runs + 75 ms rounded down to 5 ms. Both judged on llvmpipe
-//   (or a renderer whose name cannot be read) with the 1-min load average under LOAD_MAX (ci/perf_busy.js's
-//   defaultLoadMax) at the pairs' start (after waiting up to QUIET_MS for it, quietWait) and at every sample up to their end; else they make no
-//   check, returned in noCheck;
+//   (or a renderer whose name cannot be read) where ci/perf_busy.js's guard reads the machine quiet from the pairs'
+//   start (after waiting up to QUIET_MS for it, guardWait) to their end (sectionGuard: foreign CPU where /proc is, else
+//   the 1-min load); else they make no check, returned in noCheck;
 // - R2, the layers: the frames of a pan, of a wheel zoom and of a pan under Inside regions peel the moving frame's
 //   layers (layerN 1, layerMoved) once the press's fade (a layer's, PEEL_FADE_MS) is over, and the frames at rest after
 //   them all of theirs (the frame at rest's before the motion: 3 Everywhere, 2 Inside);
@@ -27,13 +27,12 @@
 //   first notch's to the last notch moved (a wheel's change ends WHEEL_END_MS after the frame that drew it, a drag's
 //   VIEW_END_MS). In a window of R7_W x R7_H, whose frames take well under NOTCH_MS on llvmpipe.
 // The phone (390 x 844, touch, dpr 2.6) runs R2 and R4 for the pan.
-// info: per case the frames' layers and times, the pairs and the loads, the pictures' differences.
-// A command file for a CDP daemon (test/cdp_kit README); prints {pass, fails, noCheck, info}.
+// info: per case the frames' layers and times, the pairs and the guard's readings, the pictures' differences.
+// A command file for a CDP daemon (test/cdp_kit README); prints {pass, fails, noCheck, info, guard}.
 const fails = [], info = {}, noCheck = [];
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
 const need = (r, what) => { if (r && r.__exc !== undefined) throw new Error(what + ' failed: ' + r.__exc); return r; };
-const os = process.mainModule.require('os'), BUSY = process.mainModule.require(path.join(DIR, '..', '..', 'ci', 'perf_busy.js'));
-const LOAD_MAX = BUSY.defaultLoadMax(os.cpus().length), QUIET_MS = 60000;
+const BUSY = process.mainModule.require(path.join(DIR, '..', '..', 'ci', 'perf_busy.js')), QUIET_MS = 60000;
 const PAN_STEPS = 6, PAIRS = 5, END_MS = 5000, WHEEL_NOTCHES = 6, NOTCH_MS = 250, R7_W = 480, R7_H = 360;
 // (R1's bar: a pan frame's mean ms peeled as moving, the largest of every quiet run on the gate machines + 75 ms, rounded
 // down to 5 ms (llvmpipe, a 4-core Xeon, the 1-min load 0.9-3.9). dpr 2: 612.0, 570.2, 585.5, 648.3, 663.5, 611.2, 668.3,
@@ -149,7 +148,7 @@ if (DPR > 2.2) {
   await noPop('desk, wheel zoom', 'wheel');
   // R1: the pairs
   {
-    const load0 = (await BUSY.quietWait({ limit: LOAD_MAX, maxWaitMs: QUIET_MS, pollMs: 1000, sleep, log: () => {} })).after;
+    const wait = (await BUSY.guardWait({ maxWaitMs: QUIET_MS, pollMs: 1000, sleep })).after;
     const pairs = [];
     const run = async (rest, sign) => {
       need(await ev(`(__cmwSteps({ peelMoving: ${rest ? 'false' : 'null'} }), 1)`), 'the peel');
@@ -168,10 +167,10 @@ if (DPR > 2.2) {
       pairs.push({ now: got.now && +got.now.toFixed(1), rest: got.rest && +got.rest.toFixed(1), d: got.now != null && got.rest != null ? +(got.now - got.rest).toFixed(1) : null });
     }
     need(await ev('(__cmwSteps({ peelMoving: null }), 1)'), 'the peel back');
-    const load1 = BUSY.sectionLoad(), ds = pairs.map((p) => p.d).filter((d) => d != null).sort((a, b) => a - b), med = ds.length ? ds[Math.floor(ds.length / 2)] : null;
+    const g = BUSY.sectionGuard({ timed: TIMED }), ds = pairs.map((p) => p.d).filter((d) => d != null).sort((a, b) => a - b), med = ds.length ? ds[Math.floor(ds.length / 2)] : null;
     const nows = pairs.map((p) => p.now).filter((m) => m != null).sort((a, b) => a - b), nowMed = nows.length ? nows[Math.floor(nows.length / 2)] : null;
-    info.R1 = { pairs, med, nowMed, loads: [+load0.toFixed(2), +load1.toFixed(2)], bar: PAN_MS[DPR < 2 ? 1 : 2] };
-    const why = !TIMED ? `llvmpipe's, the pane draws with ${DRAWN_BY}` : load0 < LOAD_MAX && load1 < LOAD_MAX ? '' : `load ${info.R1.loads.join(' / ')}, under ${LOAD_MAX}`;
+    info.R1 = { pairs, med, nowMed, guard: { wait: +wait.toFixed(2), section: g.note }, bar: PAN_MS[DPR < 2 ? 1 : 2] };
+    const why = !TIMED ? `llvmpipe's, the pane draws with ${DRAWN_BY}` : g.quiet ? '' : g.why;
     const r1a = `desk, pan: R1, a pan's frames peeled as a moving frame cost less than peeled as at rest: the median of ${PAIRS} pairs' differences under 0 (dpr ${DPR})`;
     const r1b = `desk, pan: R1, a pan's frame takes at most ${info.R1.bar} ms (the median of ${PAIRS} pans; dpr ${DPR})`;
     if (!why) { ok(r1a, med !== null && med < 0, info.R1); ok(r1b, nowMed !== null && nowMed <= info.R1.bar, info.R1); }
@@ -210,4 +209,4 @@ if (DPR > 2.2) {
   await scene(1200, 800, false, 'in');
   await layersAndRest('desk, Inside, pan', 'pan');
 }
-return { pass: fails.length === 0, fails, noCheck, info };
+return { pass: fails.length === 0, fails, noCheck, info, guard: BUSY.guardTally() };
