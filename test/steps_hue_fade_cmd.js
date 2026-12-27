@@ -301,8 +301,9 @@ ok(`the product's colours near its roots do not step in blocks: at most ${STEPS_
     // frame of the product in arbPhase (x 0.2 to 0.6), five frames timed with the palette prefiltered and five with
     // it point-sampled, PAIRS pairs back to back: the median of the paired differences is at most PAIR_MS ms. Both
     // sides make one filtered 8-texel fetch (GLR._palPoint copies level 0 into every level of the texture, so the
-    // point-sampled side reads the same texels through the same call); the row reads READING, a time measured
-    // against a bar of PAIR_MS, and is reported only
+    // point-sampled side reads the same texels through the same call), so the paired difference is frame-time noise:
+    // on llvmpipe the six differences of a run span -17.5 to +10.3 ms and their median has read -5.4 to +2.4 ms. The row
+    // is reported only; the gate is the fetch count below
     // judged where ci/perf_busy.js's guard reads the machine quiet from the start (a quiet wait first) to the end (sectionGuard:
     // foreign CPU where /proc is, else the 1-min load), else no check
     {
