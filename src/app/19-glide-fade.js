@@ -74,7 +74,7 @@
     return null;
   }
   // svPatMove for the frame drawn now on pane at bt (svBetween's), drawn at the hold's place hold (or null). A frame on a
-  // plane the motion passes reads the points of the glide's frame just past it, the way the motion goes
+  // plane the motion passes reads the points of the glide frame drawn before it
   function svPatAt(pane, bt, hold) {
     const t0 = performance.now();
     svPatMove = 0;
@@ -85,13 +85,14 @@
   }
   // the motion svPatAt sets: 0 for no fade
   function svPatMoveAt(pane, bt, hold) {
-    const xs = svPatPlaces(hold), x = SV.g.x, n = xs.length - 1;
+    const xs = svPatPlaces(hold), n = xs.length - 1;
     if (!SV_PAT_FADE || svPatOff || !xs.some((p, k) => k < n && p !== xs[k + 1]) || svPatCells(C(1, 0), C(0, 0)) === null) return 0;
-    const rest = bt.u <= SV_REST_U || bt.b === bt.a, g = rest ? svBetween(x + Math.sign(xs[n] - xs[0]) * 4 * SV_REST_U) : bt;
-    if (g.u <= SV_REST_U || g.b === g.a || isDeriv(g.b)) return 0;
     // (the inverse paths the frame draws by, svHomPaths: kept for the frame, which its hold test read before it, so reading
-    // them here changes nothing the frame draws; the first shape's, the whole plane's Everywhere)
-    const hp = svHomPaths(g.b, g.u, svSpanPaths(g)).h, kp = hp && hp.paths[0];
+    // them here changes nothing the frame draws; on a plane the motion passes, which draws none, those the glide frame
+    // before it kept, so that no paths are made for the estimate alone; the first shape's, the whole plane's Everywhere)
+    const rest = bt.u <= SV_REST_U || bt.b === bt.a;
+    if (!rest && isDeriv(bt.b)) return 0;
+    const hp = rest ? svHomMemo && svHomMemo.h : svHomPaths(bt.b, bt.u, svSpanPaths(bt)).h, kp = hp && hp.paths[0];
     // (a plan with a NEWT op: its roots are seeded by the GPU's roots pass, which the CPU twin does not have)
     if (!kp || !kp.plan || !kp.prep || kp.plan.ops.some((o) => o.kind === 'NEWT')) return 0;
     // (each place's map once: the steps share their ends, and places past the motion's ends repeat)
