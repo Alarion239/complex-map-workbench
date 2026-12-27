@@ -16,9 +16,10 @@
 //   holds its main thread, counts) to the first animation frame whose thread has left plane 1. For T: the gate waits
 //   (control: __cmwSteps().gating just after the keydown), and from the keydown to the glide's first frame no Landscape
 //   frame makes a levels pass or draws refined grids; and the timing row (TIMING, #4203): the median over the rounds of
-//   T's wait less C's is under PAIR_BAR (a noCheck, with its reading, when a round's 1-minute load, waited on at its
-//   start (quietWait) and read to its end (sectionLoad), is over ci/perf_busy.js's defaultLoadMax).
-// In the steps view (ci/suite_views.js). A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, noCheck, info }.
+//   T's wait less C's is under PAIR_BAR (a noCheck, with its reading, when ci/perf_busy.js's guard, waited on at a
+//   press's start (guardWait) and read to its end (sectionGuard: foreign CPU where /proc is, else the 1-min load), reads
+//   any press's section busy).
+// In the steps view (ci/suite_views.js). A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, noCheck, info, guard }.
 const fails = [], info = {}, noCheck = [];
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
@@ -33,11 +34,9 @@ const { wordsOff, UNHELD, grab, compare } = eval(fs.readFileSync(path.join(DIR, 
 // 1.01 s at most from the zoom, by when an unheld refinement has made its levels passes (they come between frames, at
 // the still wait's end, long before its refined frame's 2.7 to 3.7 s): 1200 leaves 190 ms over that, and is kept.
 const ZOOM = 0.9, PRESS_MS = 250, HOLD_MS = 1200, ROUNDS = 3, RF_WAIT = 60000, PAIR_BAR = 575;
-// (the 1-minute load under which the timing row is judged, and the wait for it: ci/perf_busy.js's)
-const BUSY = process.mainModule.require(path.join(DIR, '..', '..', 'ci', 'perf_busy.js'));
-const LOAD_MAX = BUSY.defaultLoadMax(process.mainModule.require('os').cpus().length), QUIET_MS = 60000;
-const quietLoad = async () => +(await BUSY.quietWait({ limit: LOAD_MAX, maxWaitMs: QUIET_MS, pollMs: 1000, sleep, log: () => {} })).after.toFixed(2);
-const readLoad = () => +BUSY.sectionLoad().toFixed(2);
+// (the guard under which the timing row is judged, and the wait for a quiet machine: ci/perf_busy.js's)
+const BUSY = process.mainModule.require(path.join(DIR, '..', '..', 'ci', 'perf_busy.js')), QUIET_MS = 60000;
+const quietWait = async () => +(await BUSY.guardWait({ maxWaitMs: QUIET_MS, pollMs: 1000, sleep })).after.toFixed(2);
 // (the parked frame's refinement is built and drawn: a frame has reported its refined grids, where QUIET alone holds in the
 // frames before the still wait has begun)
 const REFINED = ' && Object.keys(__cmwLandRf().grids).length > 0';
@@ -78,14 +77,13 @@ const refinedCall = '__lpr.calls.some((c) => c[3])';
 {
   await open('R');
   info.drawnBy = await ev('(() => { const g = document.createElement("canvas").getContext("webgl2"), e = g && g.getExtension("WEBGL_debug_renderer_info"); return e ? g.getParameter(e.UNMASKED_RENDERER_WEBGL) : ""; })()');
-  const load0 = await quietLoad();
   await record();
   const s0 = await zoom();
   await settled({ max: RF_WAIT, panes: false, until: refinedCall });
   await settled({ max: RF_WAIT, until: QUIET });
   const calls = await evJson('JSON.stringify((__lpr.on = false, __lpr.calls))');
   const k = calls.findIndex((c) => c[3]), g = await grids();
-  info.rest = { load: [load0, readLoad()], calls, refinedAt: k, grids: g };
+  info.rest = { calls, refinedAt: k, grids: g };
   ok('rest: the zoom\'s still frame is drawn refined, with its grids refined (control)', k >= 0 && Object.values(g).some((x) => x.cells > 0), info.rest);
   ok('rest: the refined frame is the second Landscape frame from the zoom (no frame between draws the unrefined still state again)', k === 1 && calls[0][3] === 0, info.rest);
   await grab('rest');
@@ -119,7 +117,7 @@ const ARM = `(() => { window.__pressRec = null; const rec = { t0: 0, t1: 0, call
     requestAnimationFrame(tick); }, { capture: true }); return 1; })()`;
 const press = async (tag, zoomed) => {
   await open(tag);
-  const l0 = await quietLoad();
+  const wait = await quietWait();
   await record();
   await ev(ARM);
   if (zoomed) await zoom();
@@ -127,11 +125,11 @@ const press = async (tag, zoomed) => {
   const meant = Date.now();
   await key('k');
   await settled({ max: RF_WAIT, panes: false, until: '!!window.__pressRec' });
-  const p = await evJson('JSON.stringify(Object.assign({ origin: performance.timeOrigin, rt0: __lpr.t0, calls: (__lpr.on = false, __lpr.calls) }, window.__pressRec))');
+  const g = BUSY.sectionGuard(), p = await evJson('JSON.stringify(Object.assign({ origin: performance.timeOrigin, rt0: __lpr.t0, calls: (__lpr.on = false, __lpr.calls) }, window.__pressRec))');
   const t0e = p.origin + p.t0, t1e = p.origin + p.t1;
   // (the frames begun from the keydown to the glide's first frame)
   const after = p.calls.slice(p.calls0).filter((c) => c[0] <= p.t1 - p.rt0);
-  return { tag, load: [l0, readLoad()], wait: Math.round(t1e - meant), late: Math.round(t0e - meant), gating: p.gating, after, calls: p.calls };
+  return { tag, guard: { wait, section: g.note }, quiet: g.quiet, why: g.why, wait: Math.round(t1e - meant), late: Math.round(t0e - meant), gating: p.gating, after, calls: p.calls };
 };
 info.pairs = [];
 for (let i = 1; i <= ROUNDS; i++) {
@@ -142,7 +140,7 @@ for (let i = 1; i <= ROUNDS; i++) {
 }
 const ds = info.pairs.map((p) => p.d).sort((a, b) => a - b), med = ds[(ds.length - 1) >> 1];
 info.median = med;
-const loads = info.pairs.flatMap((p) => [...p.T.load, ...p.C.load]);
-if (loads.every((l) => l < LOAD_MAX)) ok(`timing: the median over ${ROUNDS} rounds of T's wait less C's is under ${PAIR_BAR} ms`, med < PAIR_BAR, { ds, med, loads });
-else noCheck.push(`timing: median ${med} ms, rounds ${ds.join(', ')} ms, loads ${loads.join(', ')} not all under ${LOAD_MAX}, not judged`);
-return { pass: fails.length === 0, fails, noCheck, info };
+const reads = info.pairs.flatMap((p) => [p.T, p.C]), busy = reads.filter((x) => !x.quiet);
+if (!busy.length) ok(`timing: the median over ${ROUNDS} rounds of T's wait less C's is under ${PAIR_BAR} ms`, med < PAIR_BAR, { ds, med, guards: reads.map((x) => x.guard) });
+else noCheck.push(`timing: median ${med} ms, rounds ${ds.join(', ')} ms, not judged: ${busy.map((x) => `${x.tag} ${x.why}`).join('; ')}`);
+return { pass: fails.length === 0, fails, noCheck, info, guard: BUSY.guardTally() };

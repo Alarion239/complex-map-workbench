@@ -54,8 +54,9 @@
 //   counted in, per scene (info.cost, with the median of the CPU ms of the cover's pass, GLR._copyMask.ms): the cells
 //   copyMaskOn rests on. Its precondition, judged on any renderer: each "on" sample's frames drew the cover
 //   (GLR._copyMask.drawn grew in it, why null; COST_SAMPLE); a sample that did not is a missing value, never a reading,
-//   and the cell with one fails. Timed: judged on llvmpipe (or a renderer whose name cannot be read) with the 1-min load
-//   average under LOAD_MAX at the pairs' start and end; else noCheck. Its must-fail is a cover made that leaves no
+//   and the cell with one fails. Timed: judged on llvmpipe (or a renderer whose name cannot be read) where
+//   ci/perf_busy.js's guard reads the machine quiet from the pairs' start (guardWait) to their end (sectionGuard: foreign
+//   CPU where /proc is, else the 1-min load); else noCheck. Its must-fail is a cover made that leaves no
 //   triangle out (uCoverAt.w 0 in coverUniforms): +35 / +48 ms a frame at dpr 1 on llvmpipe, so the row is red.
 //   The count per cell: the √ scene at dpr 1 reads the smallest saving, so it takes COST_PAIRS_SQRT_DPR1 pairs. Over 8
 //   judged runs of 6 pairs its medians were -33.1, +6.7, -22.2, -12.6, -32.9, -30.4, -28.9 and -26.5 ms (median -27.7,
@@ -65,12 +66,13 @@
 // Every fresh page but the hosts row's reads as a host the app lets the cover in on (LAZY_HOST: links parallel and not
 // slow), so that the rows hold on any renderer; info.host is this renderer's own (on llvmpipe, links are synchronous:
 // the app keeps the cover out there, which the hosts row reads).
-// A command file for a CDP daemon (test/cdp_kit README). Prints {pass, fails, noCheck, info}.
+// A command file for a CDP daemon (test/cdp_kit README). Prints {pass, fails, noCheck, info, guard}.
 const fails = [], info = {}, noCheck = [];
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
 const need = (r, what) => { if (r && r.__exc !== undefined) throw new Error(what + ' failed: ' + r.__exc); return r; };
-const os = process.mainModule.require('os'), BUSY = process.mainModule.require(path.join(DIR, '..', '..', 'ci', 'perf_busy.js'));
-const LOAD_MAX = BUSY.defaultLoadMax(os.cpus().length), QUIET_MS = 60000;
+// (the guard under which the timed rows are judged, and the wait for a quiet machine: ci/perf_busy.js's)
+const BUSY = process.mainModule.require(path.join(DIR, '..', '..', 'ci', 'perf_busy.js')), QUIET_MS = 60000;
+const quietWait = async () => (await BUSY.guardWait({ maxWaitMs: QUIET_MS, pollMs: 1000, sleep })).after;
 const { hold, grab, compare, UNHELD } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
 const { warmed } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'wait_kit.js'), 'utf8'))({ settled, ev, sleep, fails });
 const PLACES = [0.25, 0.5, 0.75], THIN = [0.05, 0.95], FAR_ZOOM = 0.25, FAR_PLACES = [0.05, 0.5, 0.95], TILT = { yaw: 0.9, pitch: 0.7 }, COST_PAIRS = 6, COST_PAIRS_SQRT_DPR1 = 10, READY_PAIRS = 5, FIRST_REPORT_MS = 350, BUILD_MS = 500, HOST_MS = 10000;
@@ -221,7 +223,7 @@ for (const sc of SCENES) {
   }
   need(await ev(`(__cmwCam('L', { yaw: ${cam0.yaw}, pitch: ${cam0.pitch} }), 1)`), 'the camera back');
   // cost: alternating pairs at u 0.5
-  const load0 = (await BUSY.quietWait({ limit: LOAD_MAX, maxWaitMs: QUIET_MS, pollMs: 1000, sleep, log: () => {} })).after, pairs = [], passMs = [];
+  const wait = await quietWait(), pairs = [], passMs = [];
   const costPairs = sc.id === '√' && DPR < 2 ? COST_PAIRS_SQRT_DPR1 : COST_PAIRS;
   for (let i = 0; i < costPairs; i++) {
     const t = {};
@@ -235,27 +237,27 @@ for (const sc of SCENES) {
     pairs.push(t.on == null ? { on: null, off: +t.off.toFixed(1), d: null } : { on: +t.on.toFixed(1), off: +t.off.toFixed(1), d: +(t.on - t.off).toFixed(1) });
   }
   const missing = pairs.filter((p) => p.d == null).length;
-  const load1 = os.loadavg()[0], ds = pairs.map((p) => p.d).filter((d) => d != null).sort((a, b) => a - b), med = ds.length ? ds[Math.floor(ds.length / 2)] : null;
+  const gd = BUSY.sectionGuard({ timed: timed() }), ds = pairs.map((p) => p.d).filter((d) => d != null).sort((a, b) => a - b), med = ds.length ? ds[Math.floor(ds.length / 2)] : null;
   const ps = passMs.filter((x) => x != null).sort((a, b) => a - b), pass = ps.length ? +ps[Math.floor(ps.length / 2)].toFixed(2) : null;
-  const cost = info[`${sc.id}: cost`] = { pairs, med, missing, passMs: pass, copies: (g.sheets || 1) - 1, loads: [+load0.toFixed(2), +load1.toFixed(2)], timed: timed() };
+  const cost = info[`${sc.id}: cost`] = { pairs, med, missing, passMs: pass, copies: (g.sheets || 1) - 1, guard: { wait: +wait.toFixed(2), section: gd.note }, timed: timed() };
   ok(`${sc.id}, dpr ${DPR}: the cost's precondition, each "on" sample drew the cover (its frames drew one, why null)`, missing === 0, cost);
   const costName = `${sc.id}, dpr ${DPR}: the cover saves frame time, the median of ${costPairs} pairs (on − off) below 0`;
-  if (!cost.timed || load0 >= LOAD_MAX || load1 >= LOAD_MAX) noCheck.push(`${costName}: ${med} ms (${cost.timed ? `load ${load0.toFixed(2)} / ${load1.toFixed(2)}, under ${LOAD_MAX}` : `drawn by ${info.drawnBy}`})`);
+  if (!cost.timed || !gd.quiet) noCheck.push(`${costName}: ${med} ms (${cost.timed ? gd.why : `drawn by ${info.drawnBy}`})`);
   else ok(costName, missing === 0 && med < 0, cost);
   need(await ev('(GLR.copyMask = null, GLR._copyMask = null, GLR._carriedCopies = null, 1)'), 'the reset');
 }
 // first visit
 if (DPR < 2) {
-  const load0 = (await BUSY.quietWait({ limit: LOAD_MAX, maxWaitMs: QUIET_MS, pollMs: 1000, sleep, log: () => {} })).after, pairs = [];
+  const wait = await quietWait(), pairs = [];
   for (let i = 0; i < READY_PAIRS; i++) {
     const t = {};
     for (const m of i % 2 ? [true, false] : [false, true]) t[m ? 'on' : 'off'] = await open(SCENES[0], null, m);
     pairs.push({ on: t.on && Math.round(t.on), off: t.off && Math.round(t.off), d: t.on != null && t.off != null ? Math.round(t.on - t.off) : null });
   }
-  const load1 = os.loadavg()[0], ds = pairs.map((p) => p.d).filter((d) => d != null).sort((a, b) => a - b), med = ds.length ? ds[Math.floor(ds.length / 2)] : null;
-  info.firstVisit = { pairs, med, loads: [+load0.toFixed(2), +load1.toFixed(2)] };
+  const gd = BUSY.sectionGuard({ timed: timed() }), ds = pairs.map((p) => p.d).filter((d) => d != null).sort((a, b) => a - b), med = ds.length ? ds[Math.floor(ds.length / 2)] : null;
+  info.firstVisit = { pairs, med, guard: { wait: +wait.toFixed(2), section: gd.note } };
   const name = `timing: first visit: the steps view's ready on the Sphere with the cover is at most ${FIRST_REPORT_MS} ms later than without it (the median of ${READY_PAIRS} pairs; reported, not gated)`;
-  if (!timed() || load0 >= LOAD_MAX || load1 >= LOAD_MAX) noCheck.push(`${name}: ${med} ms (${timed() ? `load ${load0.toFixed(2)} / ${load1.toFixed(2)}, under ${LOAD_MAX}` : `drawn by ${info.drawnBy}`})`);
+  if (!timed() || !gd.quiet) noCheck.push(`${name}: ${med} ms (${timed() ? gd.why : `drawn by ${info.drawnBy}`})`);
   else ok(name, med !== null && med <= FIRST_REPORT_MS, info.firstVisit);
   need(await ev('(GLR.copyMask = null, 1)'), 'the reset');
 }
@@ -308,4 +310,4 @@ info.firstReady = firstReady;
 ok('first ready: no link of the cover\'s programs is asked for and no cover drawn while the steps view is not ready (each stamped at its own moment); up to its first frame that reads ready, with none asked nothing links, and with none drawn any copies drew whole (cold)',
   firstReady.length > 0 && firstReady.every((f) => f && f.early.length === 0 && (f.asked > 0 || f.linking.length === 0)
     && (f.drawn > 0 ? f.why === null : f.why === 'cold' || (f.why === 'none' && f.copiesAt === null))), firstReady);
-return { pass: fails.length === 0, fails, noCheck, info };
+return { pass: fails.length === 0, fails, noCheck, info, guard: BUSY.guardTally() };

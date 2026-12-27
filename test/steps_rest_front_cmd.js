@@ -27,9 +27,9 @@
 //   uncut (the footprint's row goes red where the kept pixels are misregistered, as by 4 px; kept pixels the two
 //   pictures share draw nothing at any alpha, so a fade not cut to the footprint passes it while its frame is
 //   registered); its length (its first step to its end) at least SM_DEEP_FADE_MS and at most FADE_END_MAX, judged
-//   where the page draws with llvmpipe (or a renderer it cannot read) with the 1-min load average under LOAD_MAX
-//   (ci/perf_busy.js's defaultLoadMax) when the deeper job is let go (after waiting up to QUIET_MS for it, quietWait)
-//   and at every sample up to the fade's read, else no check, returned in noCheck;
+//   where the page draws with llvmpipe (or a renderer it cannot read) where ci/perf_busy.js's guard reads the
+//   machine quiet from when the deeper job is let go (after waiting up to QUIET_MS for it, guardWait) to the fade's read
+//   (sectionGuard: foreign CPU where /proc is, else the 1-min load), else no check, returned in noCheck;
 // - motion during the fade: a glide to plane 1 started at the fade's first animation frame cuts it, and the fade
 //   draws and reads nothing more (its 2D ops, __cmwDeep().fade.ops, counted from the glide's start to its arrival: 0);
 //   the control: the fade began and is recorded cut, and the glide moved;
@@ -96,10 +96,9 @@ const MESH_WAIT = 240000;          // ms for the pre-mapped meshes, and the deep
 // down to 5 ms; FADE_END_RUNS: all 7 runs that measured it, on llvmpipe, Vulkan 1.4.318, 4-core Xeon, 25 Dec 2026, #3631)
 const FADE_END_RUNS = [212.4, 215.1, 204.9, 215.1, 218.2, 202.3, 211.4];
 const FADE_END_MAX = Math.floor((Math.max(...FADE_END_RUNS) + 75) / 5) * 5;
-// (the 1-min load average under which the fade's length is judged, and the wait for it: ci/perf_busy.js's)
-const os = process.mainModule.require('os'), BUSY = process.mainModule.require(path.join(DIR, '..', '..', 'ci', 'perf_busy.js'));
-const LOAD_MAX = BUSY.defaultLoadMax(os.cpus().length), QUIET_MS = 60000;
-const quietLoad = async () => (await BUSY.quietWait({ limit: LOAD_MAX, maxWaitMs: QUIET_MS, pollMs: 1000, sleep, log: () => {} })).after;
+// (the guard under which the fade's length is judged, and the wait for a quiet machine: ci/perf_busy.js's)
+const BUSY = process.mainModule.require(path.join(DIR, '..', '..', 'ci', 'perf_busy.js')), QUIET_MS = 60000;
+const quietWait = async () => (await BUSY.guardWait({ maxWaitMs: QUIET_MS, pollMs: 1000, sleep })).after;
 const { rendererSource } = process.mainModule.require(path.join(DIR, '..', 'lib', 'gpu_probe.js'));
 // (the SphereMesh state when a wait for MESHED ends without it: the guard's ended meshes, the jobs and wants, the entries)
 const SM_DIAG = `(() => { const q = __cmwSphere(); return { ended: __cmwDeep().ended.map((x) => ({ end: x.end, n: x.n, gpu: x.gpu })), preBytes: q.preBytes, running: q.running, kick: q.kick, jobs: q.jobs.map((j) => [j.slot, j.key.includes('*|'), j.slices]), want: q.want.map(([s]) => s), entries: q.entries.map((e) => [e.slot, e.deep, e.partial, e.gpu, e.n]), stage: __cmwSteps().stage, fixed: __cmwSvFixed() }; })()`;
@@ -224,7 +223,7 @@ await view(1200, 800, false, false);
   const size = await keep('A');
   info.base = await meshes();
   await ev(`__cmwDeep({ reset: true }); ${FADE_REC}`);
-  const load0 = await quietLoad();
+  const wait = await quietWait();
   await ev('window.__deep.hold = false; 1');
   const swapped = await settled({ max: MESH_WAIT, until: `${MESHED} && ${DRAWN}` });
   await keep('B');
@@ -249,7 +248,7 @@ await view(1200, 800, false, false);
   // (the fade: the pictures recorded from the deeper mesh's publication, the fade's record, and a frame's ms at rest
   // once it is over, reported beside the fade's own steps, which draw no frame of the pane)
   const fade = info.fade = Object.assign(await ev(FADE_READ), { rec: ((await ev('__cmwDeep()')).fade || {}) });
-  const load1 = BUSY.sectionLoad(), drawnBy = ((await ev(rendererSource)) || {}).renderer || null;
+  const drawnBy = ((await ev(rendererSource)) || {}).renderer || null, onLlvmpipe = !drawnBy || /llvmpipe/i.test(drawnBy), g = BUSY.sectionGuard({ timed: onLlvmpipe });
   fade.frameMs = (await ev('__cmwTime(3)')).left;
   const al = (fade.rec.last && fade.rec.last.alphas) || [];
   ok('the swap\'s fade: the pane shows pictures between the first mesh\'s and the deeper one\'s, and its last is the deeper one\'s, byte for byte', swapped.ok && fade.between >= 1 && fade.last, fade);
@@ -257,10 +256,10 @@ await view(1200, 800, false, false);
   ok('the swap\'s fade: outside the footprint (dilated by 1 px) every picture is the deeper mesh\'s, byte for byte', fade.foot && fade.seq >= 1 && fade.outF === 0 && fade.outAB === 0, fade);
   ok('the swap\'s fade: its alphas fall from 1 to 0 through values between, and nothing cuts it', al.length >= 3 && al[0] === 1 && al[al.length - 1] === 0 && al.some((a) => a > 0 && a < 1) && al.every((a, i) => !i || a <= al[i - 1]) && fade.rec.last.end != null, fade.rec);
   const last = fade.rec.last || {}, len = last.end != null ? +(last.end - last.t0).toFixed(1) : null;
-  fade.length = { ms: len, max: FADE_END_MAX, loads: [+load0.toFixed(2), +load1.toFixed(2)], under: LOAD_MAX, drawnBy };
+  fade.length = { ms: len, max: FADE_END_MAX, guard: { wait: +wait.toFixed(2), section: g.note }, drawnBy };
   const lenRow = `the swap's fade lasts at least SM_DEEP_FADE_MS and at most ${FADE_END_MAX} ms`;
-  if ((!drawnBy || /llvmpipe/i.test(drawnBy)) && load0 < LOAD_MAX && load1 < LOAD_MAX) ok(lenRow, len != null && len >= fade.rec.ms && len <= FADE_END_MAX, fade.length);
-  else noCheck.push(`${lenRow}: ${len} ms (${drawnBy && !/llvmpipe/i.test(drawnBy) ? `drawn by ${drawnBy}` : `load ${fade.length.loads.join(' / ')}, under ${LOAD_MAX}`})`);
+  if (onLlvmpipe && g.quiet) ok(lenRow, len != null && len >= fade.rec.ms && len <= FADE_END_MAX, fade.length);
+  else noCheck.push(`${lenRow}: ${len} ms (${onLlvmpipe ? g.why : `drawn by ${drawnBy}`})`);
   const after = await meshes(), deep = after.find((e) => e.deep), ring = info.base.find((e) => e.slot.startsWith('__svRing|'));
   const baseMax = Math.max(...info.base.map((e) => e.maxSlice || 0));
   Object.assign(info.slices, { base: info.base.map((e) => [e.slot, e.maxSlice, e.over, e.slices]), baseMax });
@@ -535,4 +534,4 @@ await view(1200, 800, false, false);
   info.phone.slices = { deep: deep && deep.maxSlice, ring: ring && ring.maxSlice };
   ok(`the phone: no slice of the deeper job or the ring's is over ${SLICE_CEIL} ms`, !!deep && !!ring && Math.max(deep.maxSlice || 0, ring.maxSlice || 0) <= SLICE_CEIL, info.phone.slices);
 }
-return { pass: fails.length === 0, fails, noCheck, info };
+return { pass: fails.length === 0, fails, noCheck, info, guard: BUSY.guardTally() };
