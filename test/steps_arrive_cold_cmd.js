@@ -32,20 +32,22 @@
 //   draw of the fix makes); with it drawn writing every channel (warmMaskAll: the state the
 //   app's cold-program warm-up drew it in), R4 is red (its alpha-only state first drawn in the window); with the
 //   upsample left out (invUpWarm: false), R2 is red;
-// - ready, cold: the page's time from its start to the press, over the ready of the same scene on a page of its own loaded
-//   again straight after it, in the cache the cold page filled (same scope, dpr and size, in the same run), is at most
-//   READY_COLD_RATIO for its scene and dpr. Cold ready is the warm-up's pipeline builds, serial on llvmpipe's one queue
-//   thread, so it follows the host's single-core speed; the reload's ready is the same page's work without those builds,
-//   and the ratio cancels part of the host (#4212). A regression ceiling on what the warm-up costs before ready (the
-//   largest of the cold runs on two runners and twice their standard deviation, rounded up to 0.01, as a ratio of two
-//   scenes measured in the same run), and a loose one: llvmpipe's cold codegen cost varies by host more than the reload
-//   does, so one runner's ratios sit well above another's (#4224 tracks a compile-speed normaliser measured in the same
-//   run, which would tighten it). Its sensitivity, measured: see READY_COLD_RATIO. A build without the landing mask's and the upsample's warm-ups reads ready sooner, so R2 and R4 are the
-//   rows that catch the build moving back into the press. A warm-side regression lowers the ratio, which the warm ready
-//   bar (below) covers. Judged as R1 is, both pages, only with a cold cache, as R3's must-fail, and only at a dpr it has a
-//   bar for. The cold ready in ms, the reload's and the ratio go to info with the host's CPU model (info.host);
+// - ready, cold: the page's time from its start to the press, over the ready of the same scene on a page of its own
+//   loaded again straight after it, in the cache the cold page filled (same scope, dpr and size, in the same run), is
+//   at most READY_COLD_RATIO for its scene and dpr. Cold ready is the warm-up's pipeline builds, serial on llvmpipe's
+//   one queue thread, so it follows the host's single-core speed; the reload's ready is the same page's work without
+//   those builds, and the ratio cancels part of the host (#4212). A regression ceiling on what the warm-up costs before
+//   ready (the largest of the cold runs on two runners and twice their standard deviation, rounded up to 0.01, as a
+//   ratio of two scenes measured in the same run), and a loose one: llvmpipe's cold codegen cost varies by host more
+//   than the reload does, so one runner's ratios sit well above another's (#4224 tracks a compile-speed normaliser
+//   measured in the same run, which would tighten it). Its sensitivity, measured: see READY_COLD_RATIO. A build without
+//   the landing mask's and the upsample's warm-ups reads ready sooner, so R2 and R4 are the rows that catch the build
+//   moving back into the press. A warm-side regression lowers the ratio, which the warm ready bar (below) covers.
+//   Judged as R1 is, both pages, only with a cold cache, as R3's must-fail, and only at a dpr it has a bar for. The
+//   cold ready in ms, the reload's and the ratio go to info with the host's CPU model (info.host);
 // - timing (reported, ci/browser_suites.js's TIMING): with a warm cache, ready within READY_WARM_MS (the largest of six
-//   warm runs and twice their standard deviation, rounded down to 5 ms). With a warm cache the cold rows are each in noCheck, named.
+//   warm runs and twice their standard deviation, rounded down to 5 ms). With a warm cache the cold rows are each in
+//   noCheck, named.
 // ci/browser_suites.js runs it twice: cold, with MESA_SHADER_CACHE_DIR a fresh directory of its own (the suite fails if
 // that directory is not cold as it starts, and removes it as it ends), and warm.
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names.
