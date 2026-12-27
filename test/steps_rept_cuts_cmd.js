@@ -25,12 +25,11 @@
 // - in the glide, ×3 and ×5 (GLIDE_NS), at rail positions GLIDE_US (each a REPT frame with a head, the record's ops)
 //   and GLIDE_NONE (the first copy: not a REPT frame): the REPT frames draw cut pixels and list four forced cuts (the
 //   head's two rays and the step's two carried by the head), the first copy's frame none; the cuts lie on the frame's
-//   seams: of the profiles
-//   across the listed cuts on the bare frame (__cmwSteps({ bare }): the colour layer alone; seamProfiles), at least
-//   SEAM_SHARE_MIN cross one (the rest are where the region's edge image or the other cut runs close beside, a junction);
-//   across the frames at u − GLIDE_DU, u and u + GLIDE_DU no cut flickers (a pixel FLICK_TOL inside a cut's line at u and
-//   outside it at both neighbours, or the reverse), and the cuts move with the plane: the lines at u − GLIDE_DU and
-//   u + GLIDE_DU differ (control). The frames are read once the canvas holds still (grab).
+//   seams: of the profiles across the listed cuts on the bare frame (__cmwSteps({ bare }): the colour layer alone;
+//   seamProfiles), at least SEAM_SHARE_MIN cross one (the rest are where the region's edge image or the other cut runs
+//   close beside, a junction); across the frames at u − GLIDE_DU, u and u + GLIDE_DU no cut flickers (a pixel FLICK_TOL
+//   inside a cut's line at u and outside it at both neighbours, or the reverse), and the cuts move with the plane: the
+//   lines at u − GLIDE_DU and u + GLIDE_DU differ (control). The frames are read once the canvas holds still (grab).
 // Must-fail: on the base (no forced cuts drawn) (c), the two listed and the glide's presence and seam rows fail (and the
 // flicker row's control). By hand (once each, 2026-12-26): reptCuts keeping the rays across which any root jumps (the
 // ray from 1 at 0° too) fails (a) (785 and 787 pixels off the rays at ×3 and ×5); drawReptCuts with the image of the

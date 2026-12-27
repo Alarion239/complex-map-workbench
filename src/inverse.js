@@ -558,8 +558,8 @@ const Inverse = (() => {
   }
   // The walk's buffer order: keys in the same step of ln(1 + D) / ORDER_D (the tie band is one step wide, in that
   // variable) are ordered by the tie rule, so the order is a total one and a buffer cut to its first entries keeps the
-  // first of that order whatever order the walk meets its members in (a band is not transitive). The entries kept are then put front to back by Inverse.order
-  // (a REPT search's stay in the walk's order, Inverse.enumerate's walkOrd).
+  // first of that order whatever order the walk meets its members in (a band is not transitive). The entries kept are
+  // then put front to back by Inverse.order (a REPT search's stay in the walk's order, Inverse.enumerate's walkOrd).
   // The pre-mapped meshes' depth (PRE_KEY's rounding step, KEY_STEPS = 2^17 a unit of ln(1 + D)) orders sheets the same
   // way, in steps of ln(1 + D) / ORDER_D: Inverse.frontByStep(a, b) is it for a pair.
   const dStep = (D) => (D === Infinity ? Infinity : Math.round(Math.log(1 + D) / ORDER_D));
@@ -1551,7 +1551,8 @@ const Inverse = (() => {
     const twin = (a, b) => a.cv < 1 && b.cv < 1 && a.lvl < 1e30 && b.lvl < 1e30 && a.lg && b.lg && (a.lg[0] * b.lg[0] + a.lg[1] * b.lg[1]) < -0.5
       && isFin(a.z) && isFin(b.z) && Math.hypot(a.z.re - b.z.re, a.z.im - b.z.im) <= a.fp;
     const admit = (e) => {
-      // (a REPT search, the plan's only op, keeps its leaves in the walk's order, the first covering member in front: the GLSL ixFront's)
+      // (a REPT search, the plan's only op, keeps its leaves in the walk's order, the first covering member in front:
+      // the GLSL ixFront's)
       let pos = ent.length;
       for (let i = 0; i < ent.length && !walkOrd; i++) if (byStep(e, ent[i])) { pos = i; break; }
       for (const k of [pos - 1, pos]) {

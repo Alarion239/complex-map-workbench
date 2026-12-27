@@ -10,8 +10,9 @@
   // vertices, or the polylines' group boxes and vertices.
   // IX_RECORD(L, D, cov) is a hook for the parity test (test/glsl_inverse_test.js), empty here.
   // The buffer's final order (the CPU twin is Inverse.order): ixTieOrder puts the walk's buffer front to back (a REPT
-  // search's buffer is in the walk's order already, ixFront's, and skips it). Needs IX_B, IX_TIE_BAND's text, nb and the buffer arrays bD, bZ, bC, bCol; a standalone shader of the
-  // test (test/glsl_tie_order_cmd.js) declares them and includes both texts.
+  // search's buffer is in the walk's order already, ixFront's, and skips it). Needs IX_B, IX_TIE_BAND's text, nb and
+  // the buffer arrays bD, bZ, bC, bCol; a standalone shader of the test (test/glsl_tie_order_cmd.js) declares them and
+  // includes both texts.
   // The tie bands, which the order, the admission and the early stops use; the tie-order test compiles them too. ixTieBand:
   // the order's band (Inverse.tieBand), IX_ORDER_D (Inverse.ORDER_D, 2^-17 = 0.00000762939453125 octave, the key's float
   // error ten times over and more) and the same part of D. ixKeepBand's floor, IX_TIE_D (Inverse.TIE_D, 2^-14 =
