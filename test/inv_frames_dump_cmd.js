@@ -10,7 +10,8 @@
 // (the colour layer alone, no outlines or paths over it). Each frame's
 // record: the thread's place and the glide's record (u, path, half), the size, the bytes' sha256 (and the bytes in a
 // file), and the inverse programs' buffer classes drawn while it was held (the B a draw keeps: a program's IX_B, or its
-// uIxBn where it has one and that is set), read by a recorder of every linked program's fragment text.
+// uIxBn where it has one and that is set), read by a recorder of every linked program's fragment text, and the frame's cost
+// (ms: the median of three __cmwTime(TIME_N) reads, each the left pane drawn and read back TIME_N times), after the bytes.
 // The scenes: z³ on two discs (steps_arrive_cold_cmd.js's op, opacity 0.85: the B 5 class, and the rotation's tie frames
 // with the keep band: B 8), the same at opacity 0.3 (B 8 by opacity), the Mountain King (mk, opacity 0.85, and 0.55), and
 // exp of the left half-plane at opacity 0.55 (more covering candidates than B 5 keeps: B 5 and B 8 draw it apart).
@@ -21,7 +22,7 @@ const crypto = process.mainModule.require('crypto');
 const OUT = (typeof process !== 'undefined' && process.env.CMW_FRAMES_OUT) || '';
 ok('CMW_FRAMES_OUT names a directory to write to', !!OUT, OUT);
 if (OUT) fs.mkdirSync(OUT, { recursive: true });
-const GLIDE_MS = 40, FREEZE = 1e-9;
+const GLIDE_MS = 40, FREEZE = 1e-9, TIME_N = 10;
 const RECORDER = `(() => {
   const R = window.__ib = { B: new WeakMap(), drawn: {} };
   const P = WebGL2RenderingContext.prototype, link = P.linkProgram;
@@ -110,6 +111,10 @@ for (const sc of SCENES) {
       const meta = await ev(`(() => { const g = __cmwSteps().glide, c = document.getElementById('canvasL'); return { x: window.__fz.x, xNow: __cmwSvX(), u: g && g.u, path: g && g.path, half: g && !!g.half, size: [c.width, c.height], drawn: Object.assign({}, window.__ib.drawn) }; })()`);
       const buf = await bytesOf(tag);
       meta.sha = buf ? crypto.createHash('sha256').update(buf).digest('hex') : null;
+      // (the held frame's cost: the left pane drawn TIME_N times and read back, __cmwTime, three times; their median, ms)
+      const ms = [];
+      for (let i = 0; i < 3; i++) ms.push(await ev(`__cmwTime(${TIME_N}).left`));
+      meta.ms = ms.sort((p, q) => p - q)[1];
       if (buf && OUT) fs.writeFileSync(path.join(OUT, tag + '.rgba'), buf);
       recs.push(Object.assign({ tag }, meta));
       await ev(`delete window.__heldPx[${JSON.stringify(tag)}]; 1`);
