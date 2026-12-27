@@ -42,6 +42,30 @@ const up = 'typeof __cmwSteps === "function" && typeof GLR === "object" && GLR.o
 // animation frame, the longest time ready read false with no link pending, and when it first read true (readyAt); the
 // wait stamps readyAt as well, from the page's own ready flag read in that same evaluate
 const quietWatch = (q) => `(() => { const q = window.${q} = { since: 0, longest: 0, readyAt: 0 }; const t = () => { const now = performance.now(), rd = __cmwSteps().ready.ready; if (rd) { if (!q.readyAt) q.readyAt = now; q.since = 0; } else if (GLR.pendingLinks === 0) { if (!q.since) q.since = now; q.longest = Math.max(q.longest, now - q.since); } else q.since = 0; if (!q.readyAt) requestAnimationFrame(t); }; requestAnimationFrame(t); return 1; })()`;
+// ▶'s legs on a cold page: every animation frame from the press of __cmwSteps(o), into window.__sviNext: Play's gauge as
+// last read before the glide moved (inv) and the motion's time (moved); then each frame with ▶ in the wait look (cue);
+// the live region's words as they change (said); and the frames with the 10 s message on the screen (toast, ms from t0),
+// until the play stops on the last plane
+const watchPlay = (o) => `(() => {
+  const w = window.__sviNext = { t0: performance.now(), inv: null, moved: 0, cue: [], said: [], toast: [], last: __cmwSteps().planes.length - 1 };
+  const live = document.querySelector('.sr-only[aria-live]');
+  const t = () => {
+    const q = __cmwSteps(), now = performance.now();
+    if (q.x > 0 && !w.moved) w.moved = now;
+    if (!w.moved) w.inv = q.ready.parts.inverse || w.inv;
+    else if (document.querySelector('[data-wait]')) w.cue.push(now);
+    const s = live && live.textContent;
+    if (s && s !== w.said[w.said.length - 1]) w.said.push(s);
+    const m = document.querySelector('#toastHost .toast');
+    if (m && /Still preparing/.test(m.textContent)) w.toast.push(Math.round(now - w.t0));
+    if (!w.moved || q.moving || q.x !== w.last) requestAnimationFrame(t);
+  };
+  requestAnimationFrame(t);
+  __cmwSteps(${JSON.stringify(o)});
+  return 1;
+})()`;
+// for each link (ms after the motion), whether a frame with the hold's cue up came before it and after the link before it
+const cuedOf = (cue, links) => links.map((t, k) => cue.cue.some((c) => c - cue.moved < t && (k === 0 || c - cue.moved > links[k - 1])));
 const readyWait = (q, max) => settled({ max, only: true, until: `(__cmwSteps().ready.ready === true && (window.${q}.readyAt ||= performance.now())) || window.${q}.longest > ${READY_AFTER_MS}` });
 const readsReady = (wait, q) => wait.ok && q.readyAt > 0 && q.longest <= READY_AFTER_MS;
 await nav(`${base}/test.html?ns=${ns}&view=steps`);
@@ -136,15 +160,14 @@ ok('› on a cold page starts its glide before Play\'s later glides\' programs h
 // link that blocks the page (svHoldStart), and the live region said "Preparing the glide…"
 await nav(`${base}/test.html?ns=${ns}np&view=steps&glprof`);
 await settled({ max: LOAD_MS, until: up });
-// (every animation frame from the press: Play's gauge until the glide moves (moved, its time); then whether ▶ is in the
-// wait look, and the live region's words, until the play stops on the last plane)
-await ev(`(() => { const w = window.__sviNext = { inv: null, moved: 0, cue: [], said: [], last: __cmwSteps().planes.length - 1 }, live = document.querySelector('.sr-only[aria-live]'); const t = () => { const q = __cmwSteps(), now = performance.now(); if (q.x > 0 && !w.moved) w.moved = now; if (!w.moved) w.inv = q.ready.parts.inverse || w.inv; else if (document.querySelector('[data-wait]')) w.cue.push(now); const s = live && live.textContent; if (s && s !== w.said[w.said.length - 1]) w.said.push(s); if (!w.moved || q.moving || q.x !== w.last) requestAnimationFrame(t); }; requestAnimationFrame(t); __cmwSteps({ play: true }); return 1; })()`);
+// (every animation frame from the press: watchPlay)
+await ev(watchPlay({ play: true }));
 const playStepped = await settled({ max: PLAY_MS, only: true, until: 'window.__sviNext.moved > 0' });
 const playLast = await ev('window.__sviNext.last');
 const playEnded = await settled({ max: PLAY_MS, only: true, until: `!__cmwSteps().moving && __cmwSteps().x === ${playLast}` });
 const cue = await ev('window.__sviNext'), playAtMotion = cue.inv;
 const heldLinks = await ev(`GLR.profile().filter((x) => x.inv && x.t0 > ${cue.moved}).map((x) => Math.round(x.t0 - ${cue.moved}))`);
-const cued = heldLinks.map((t, k) => cue.cue.some((c) => c - cue.moved < t && (k === 0 || c - cue.moved > heldLinks[k - 1])));
+const cued = cuedOf(cue, heldLinks);
 info.playCold = { playStepped, playAtMotion, playEnded, heldLinks, cued, said: cue.said.slice(0, 8) };
 ok('▶ on a cold page starts its glide once every glide it plays has its programs linked (Play\'s gauge full), and plays to the last plane', playStepped.ok && !!playAtMotion && playAtMotion.total > 0 && playAtMotion.done === playAtMotion.total && playEnded.ok, info.playCold);
 ok('▶ on a cold page: each inverse link after the motion starts comes after a frame with the hold\'s cue up, and is said', cued.every(Boolean) && (!heldLinks.length || cue.said.some((w) => /Preparing the glide/.test(w))), info.playCold);
@@ -152,22 +175,22 @@ ok('▶ on a cold page: each inverse link after the motion starts comes after a 
 // alone (svInvGlides, at most SV_INV_WARM_MAX), so a later glide waits at its start in svLinkHold's hold, and the cue
 // row above is read where its links are real. The chain: the default page's, then z², a Möbius map and z³, saved under
 // a namespace of its own, opened cold. Every animation frame from the press, as above, and whether the 10 s message
-// is on the screen (#toastHost's toast with the gate's words)
-const CAP = +/const SV_INV_WARM_MAX = (\d+)/.exec(fs.readFileSync(DIR + '/../../src/app/19-steps-warm.js', 'utf8'))[1];
+// is on the screen (#toastHost's toast with the gate's words): watchPlay
 await nav(`${base}/test.html?ns=${ns}cap&view=steps`);
 await settled({ max: LOAD_MS, until: up });
 await ev("(__cmwAddStep('pown', { n: 2 }), __cmwAddStep('mobius', {}), __cmwAddStep('pown', { n: 3 }), 1)");
 await settled({ max: LOAD_MS, only: true, until: `(JSON.parse(localStorage.getItem('complex-map-workbench-v1:${ns}cap') || '{}').steps || []).length === 5` });
 await nav(`${base}/test.html?ns=${ns}cap&view=steps&glprof`);
 await settled({ max: LOAD_MS, until: up });
-const capAt = await ev(`(() => { const q = __cmwSteps(), P = q.planes, G = q.invGlides; return { planes: P, glides: G, t: performance.now(), past: P.slice(1).filter((b) => !G.some(([g]) => g === b)) }; })()`);
-await ev(`(() => { const w = window.__sviNext = { t0: performance.now(), inv: null, moved: 0, cue: [], said: [], toast: [], last: __cmwSteps().planes.length - 1 }, live = document.querySelector('.sr-only[aria-live]'); const t = () => { const q = __cmwSteps(), now = performance.now(); if (q.x > 0 && !w.moved) w.moved = now; if (!w.moved) w.inv = q.ready.parts.inverse || w.inv; else if (document.querySelector('[data-wait]')) w.cue.push(now); const s = live && live.textContent; if (s && s !== w.said[w.said.length - 1]) w.said.push(s); const m = document.querySelector('#toastHost .toast'); if (m && /Still preparing/.test(m.textContent)) w.toast.push(Math.round(now - w.t0)); if (!w.moved || q.moving || q.x !== w.last) requestAnimationFrame(t); }; requestAnimationFrame(t); __cmwSteps({ play: true }); return 1; })()`);
+const capAt = await ev(`(() => { const q = __cmwSteps(), P = q.planes, G = q.invGlides; return { planes: P, glides: G, cap: q.invCap, t: performance.now(), past: P.slice(1).filter((b) => !G.some(([g]) => g === b)) }; })()`);
+const CAP = capAt.cap;
+await ev(watchPlay({ play: true }));
 const capStepped = await settled({ max: PLAY_MS, only: true, until: 'window.__sviNext.moved > 0' });
 const capLast = await ev('window.__sviNext.last');
 const capEnded = await settled({ max: PLAY_MS, only: true, until: `!__cmwSteps().moving && __cmwSteps().x === ${capLast}` });
 const capCue = await ev('window.__sviNext');
 const capLinks = await ev(`GLR.profile().filter((x) => x.inv && x.t0 > ${capCue.moved}).map((x) => Math.round(x.t0 - ${capCue.moved}))`);
-const capCued = capLinks.map((t, k) => capCue.cue.some((c) => c - capCue.moved < t && (k === 0 || c - capCue.moved > capLinks[k - 1])));
+const capCued = cuedOf(capCue, capLinks);
 info.capCold = { cap: CAP, at: capAt, stepped: capStepped, ended: capEnded, firstMotion: capCue.moved ? Math.round(capCue.moved - capCue.t0) : null, links: capLinks, cued: capCued,
   said: capCue.said.slice(0, 8), message: capCue.toast.length ? { first: capCue.toast[0], frames: capCue.toast.length } : null };
 ok(`▶ on a cold page past the jobs' cap: control: the jobs fill the cap (${CAP}) and a glide Play plays is past it`, capAt.planes.length >= 6 && capAt.glides.length === CAP && capAt.past.length > 0, info.capCold);

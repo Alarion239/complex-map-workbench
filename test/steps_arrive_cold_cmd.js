@@ -187,11 +187,31 @@ async function pressCold(sc, o, { early = false, readyOnly = false } = {}) {
   await go(`http://localhost:${PORT}/test.html?ns=${ns}&lang=en&view=steps`);
   await settled({ max: 30000, until: `typeof __cmwSteps === 'function' && !!window.__ac` });
   if (o) await ev(`(__cmwSteps(${JSON.stringify(o)}), 1)`);
-  await ev(`(() => { const tick = () => { let s = null; try { s = __cmwSteps(); } catch (e) { s = null; }
-    if (s && (${early} ? s.planes.length > ${sc.land} && !!document.querySelector('${sc.press}') : s.ready.ready && !s.moving)) { __ac.press = performance.now(); __ac.readyAtPress = s.ready.ready; __ac.x0 = __cmwSvX(); document.querySelector('${sc.press}').click();
-      if (${early}) { const rd = () => { let q = false; try { q = __cmwSteps().ready.ready; } catch (e) { q = false; } if (q) __ac.readyAt = performance.now(); else if (__ac.rest == null) requestAnimationFrame(rd); }; requestAnimationFrame(rd); }
-      return; }
-    requestAnimationFrame(tick); }; requestAnimationFrame(tick); return 1; })()`);
+  // (each animation frame until the press: the press made in the first that reads ready and not moving (early: the
+  // first with its planes up and the button there); pressed early, each frame from it records when ready first reads
+  // true (readyAt), until the rest)
+  await ev(`(() => {
+    const tick = () => {
+      let s = null;
+      try { s = __cmwSteps(); } catch (e) { s = null; }
+      const at = s && (${early} ? s.planes.length > ${sc.land} && !!document.querySelector('${sc.press}') : s.ready.ready && !s.moving);
+      if (!at) { requestAnimationFrame(tick); return; }
+      __ac.press = performance.now();
+      __ac.readyAtPress = s.ready.ready;
+      __ac.x0 = __cmwSvX();
+      document.querySelector('${sc.press}').click();
+      if (!${early}) return;
+      const rd = () => {
+        let q = false;
+        try { q = __cmwSteps().ready.ready; } catch (e) { q = false; }
+        if (q) __ac.readyAt = performance.now();
+        else if (__ac.rest == null) requestAnimationFrame(rd);
+      };
+      requestAnimationFrame(rd);
+    };
+    requestAnimationFrame(tick);
+    return 1;
+  })()`);
   const w = await settled({ max: READY_MS, panes: false, until: '__ac.press != null' });
   if (!w.ok) return { pressed: false, parts: await ev('JSON.stringify(__cmwSteps().ready.parts)') };
   if (readyOnly) return { pressed: true, readyMs: Math.round(await ev('__ac.press')), renderer: await renderer(), dpr: await ev('devicePixelRatio'), load: +os.loadavg()[0].toFixed(2) };
