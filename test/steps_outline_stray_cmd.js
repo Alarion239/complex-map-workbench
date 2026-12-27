@@ -30,7 +30,7 @@
 // cuts of its logs cross (pieces GLR.drawLines drops as jumps), refined near them within the cap of a curve near a
 // singular point, strays at most KING_CSS css px over the pieces drawn; controls: some are dropped, its lines current.
 // Its last glide, held through the transient of #3651 (where the cut's crossings appear and vanish in pairs): ratchets
-// on the stray at KING_EVENT and over KING_SWEEP + 1 u, a known defect not met (#3598, #3731), every dropped piece a
+// on the stray at KING_EVENT, over KING_SWEEP + 1 u and at the spikes KING_SPIKES, a known defect not met (#3598, #3731), every dropped piece a
 // jump, and every held frame drawing the glide's polylines, not the rest lines (#3728).
 // A command file for a CDP daemon (test/cdp_kit README). Prints {pass, fails, info}.
 const fails = [], info = {};
@@ -68,6 +68,11 @@ const KING_OVER = { desk: { 1: 13, 2: 13 }, phone: { 1: 18, 2: 16 } };
 // (on the phone, the worst of the sweep's u from 0.3026 to 0.3061, on the glide's polylines: at most KING_EARLY_CSS
 // css px, the measured 10.15 rounded up, its target GLIDE_KING_CSS; the same known defect)
 const KING_EARLY = 0.3035, KING_EARLY_CSS = 10.2;
+// (the transient's spikes, between the sweep's u: the worst stray of #3598's own sweep, held at each KING_SPIKES u, on
+// the glide's polylines: at most KING_SPIKE_CSS css px by device and dpr, the measured value rounded up to 0.1, its
+// target GLIDE_KING_CSS; the same known defect. A dpr with no measurement fails its row)
+const KING_SPIKES = [0.3271, 0.3306, 0.3324];
+const KING_SPIKE_CSS = { desk: { 1: 999, 2: 999 }, phone: { 1: 999, 2: 999 } };
 // (css px: example 15's outline at rest, the pieces drawn, 0.65 px within its curve's cap; a segment bent at one end
 // that the staged judge's parabola test passed unwalked would stray 1.11 px)
 const KING_CSS = 0.8;
@@ -284,6 +289,12 @@ for (const d of DEVICES) {
     await settled({ max: 120000, until: `Math.abs(__cmwSteps().x - ${kx - 1 + u}) < 1e-9 && ${DRAWN}` });
     swept[+u.toFixed(6)] = await ev('__cmwRept({ outlineM: true })');
   }
+  const spikes = {};
+  for (const u of KING_SPIKES) {
+    await ev(`__cmwRept({ outlineM: true }), __cmwSteps({ x: ${kx - 1 + u} }), 1`);
+    await settled({ max: 120000, until: `Math.abs(__cmwSteps().x - ${kx - 1 + u}) < 1e-9 && ${DRAWN}` });
+    spikes[u] = await ev('__cmwRept({ outlineM: true })');
+  }
   info[`${d.name} example 15, glide held`] = { held, dpr: kdpr };
   const drawn = (rows) => Math.max(0, ...rows.map((r) => (typeof r.atMDrawn === 'number' ? r.atMDrawn : Infinity)));
   // (the glide's polylines: its entries that took splits, by their points; a frame drew them where its segments are
@@ -327,6 +338,13 @@ for (const d of DEVICES) {
     ok(`ratchet: example 15, phone, its last glide held at u ${KING_EARLY}: the pieces drawn stray at most `
       + `${KING_EARLY_CSS} css px (target ${GLIDE_KING_CSS}, #3598; ${known})`,
     !!early && glides(early) && drawn(early) <= KING_EARLY_CSS * kdpr, early);
+  }
+  const spikeCss = KING_SPIKE_CSS[d.name][kdpr];
+  info[`${d.name} example 15, the spikes`] = KING_SPIKES.map((u) => [u, glides(spikes[u]), +(drawn(spikes[u]) / kdpr).toFixed(3)]);
+  for (const u of KING_SPIKES) {
+    ok(`ratchet: example 15, ${d.name}, its last glide held at u ${u}, a spike of the transient: the pieces drawn stray `
+      + `at most ${atDpr(spikeCss, ' css px')} at dpr ${kdpr} (target ${GLIDE_KING_CSS}, #3598, #3731; ${known})`,
+    spikeCss !== undefined && glides(spikes[u]) && drawn(spikes[u]) <= spikeCss * kdpr, spikes[u]);
   }
   ok(`ratchet: example 15, ${d.name}, its last glide over those u: at most ${atDpr(overMax, '')} at dpr ${kdpr} stray `
     + `more than ${GLIDE_KING_CSS} css px (target 0, #3598; ${known})`, overMax !== undefined && over.length <= overMax, over);
