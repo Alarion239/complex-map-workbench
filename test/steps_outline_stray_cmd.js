@@ -69,10 +69,11 @@ const KING_OVER = { desk: { 1: 13, 2: 13 }, phone: { 1: 18, 2: 16 } };
 // css px, the measured 10.15 rounded up, its target GLIDE_KING_CSS; the same known defect)
 const KING_EARLY = 0.3035, KING_EARLY_CSS = 10.2;
 // (the transient's spikes, between the sweep's u: the worst stray of #3598's own sweep, held at each KING_SPIKES u, on
-// the glide's polylines: at most KING_SPIKE_CSS css px by device and dpr, the measured value rounded up to 0.1, its
-// target GLIDE_KING_CSS; the same known defect. A dpr with no measurement fails its row)
+// the glide's polylines: at most KING_SPIKE_CSS css px by device, one bar a u, the measured value rounded up to 0.1
+// (the same in css px at dpr 1 and 2: desk 40.656, 39.078, 32.337; phone 29.625, 28.476, 23.563), its target
+// GLIDE_KING_CSS; the same known defect)
 const KING_SPIKES = [0.3271, 0.3306, 0.3324];
-const KING_SPIKE_CSS = { desk: { 1: 999, 2: 999 }, phone: { 1: 999, 2: 999 } };
+const KING_SPIKE_CSS = { desk: [40.7, 39.1, 32.4], phone: [29.7, 28.5, 23.6] };
 // (css px: example 15's outline at rest, the pieces drawn, 0.65 px within its curve's cap; a segment bent at one end
 // that the staged judge's parabola test passed unwalked would stray 1.11 px)
 const KING_CSS = 0.8;
@@ -339,13 +340,13 @@ for (const d of DEVICES) {
       + `${KING_EARLY_CSS} css px (target ${GLIDE_KING_CSS}, #3598; ${known})`,
     !!early && glides(early) && drawn(early) <= KING_EARLY_CSS * kdpr, early);
   }
-  const spikeCss = KING_SPIKE_CSS[d.name][kdpr];
   info[`${d.name} example 15, the spikes`] = KING_SPIKES.map((u) => [u, glides(spikes[u]), +(drawn(spikes[u]) / kdpr).toFixed(3)]);
-  for (const u of KING_SPIKES) {
+  KING_SPIKES.forEach((u, j) => {
+    const css = KING_SPIKE_CSS[d.name][j];
     ok(`ratchet: example 15, ${d.name}, its last glide held at u ${u}, a spike of the transient: the pieces drawn stray `
-      + `at most ${atDpr(spikeCss, ' css px')} at dpr ${kdpr} (target ${GLIDE_KING_CSS}, #3598, #3731; ${known})`,
-    spikeCss !== undefined && glides(spikes[u]) && drawn(spikes[u]) <= spikeCss * kdpr, spikes[u]);
-  }
+      + `at most ${css} css px (target ${GLIDE_KING_CSS}, #3598, #3731; ${known})`,
+    glides(spikes[u]) && drawn(spikes[u]) <= css * kdpr, spikes[u]);
+  });
   ok(`ratchet: example 15, ${d.name}, its last glide over those u: at most ${atDpr(overMax, '')} at dpr ${kdpr} stray `
     + `more than ${GLIDE_KING_CSS} css px (target 0, #3598; ${known})`, overMax !== undefined && over.length <= overMax, over);
   ok(`example 15, ${d.name}, its last glide over those u: every piece the jump test drops is a jump`,
