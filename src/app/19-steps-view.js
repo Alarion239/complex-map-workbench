@@ -1018,7 +1018,7 @@
   // (an: the chain up to plane T analytic, as the F tile and the Inspector read it, so the colour's footprint across a
   // pixel gives the one down it; move: the frame's pattern motion, svPatMove, which is 0 outside the moving frame that set it:
   // a warm draw's, the Landscape's and the globe's read 0)
-  const svCarryStyle = (T) => ({ s: 0, T, style: S.dc, sectors: S.sectors || 12, grid: dcGridStep(), plane: TH.planeRGB, ink: TH.inkRGB, dark: TH.dark, move: svPatMove,
+  const svCarryStyle = (T) => ({ s: 0, T, style: S.dc, sectors: S.sectors || 12, grid: dcGridStep(), plane: TH.planeRGB, ink: TH.inkRGB, dark: TH.dark, move: SV.surf === 'sphere' && lGlobe() ? 0 : svPatMove,
     an: Funcs.composeProps(activeSteps().filter((k) => k <= T).map((k) => built[k - 1].props)).analytic, cauchy: svCauchyCarry() });
   // the Cauchy style's residue data (plan, edges at the shared camera's scale, part shown) with the chain's length, for the carried colour on a plane past z; null for
   // any other style, with no closed curve, or when the integral is not by the residue theorem (the carried colour is then the stages' colour)
@@ -1989,7 +1989,7 @@
   // frames asked for (renderAsks) before that hold asked for its own
   function svRenderMoving(pane, hold = null, asks = renderAsks) {
     // (the globe's frame: the motion's frame drawn where it is, unless it waits, svLinkHold with svGlobeHolds)
-    if (SV.surf === 'sphere' && lGlobe()) { svPatMove = 0; svHeldOn = null; svSphereMoving(pane, hold); if (hold == null) svMotionDrawn(svMotion()); return; }
+    if (SV.surf === 'sphere' && lGlobe()) { svHeldOn = null; svSphereMoving(pane, hold); if (hold == null) svMotionDrawn(svMotion()); return; }
     // (a motion whose frames were drawn ahead shows them)
     if (svAheadShow(pane)) return;
     // (at rest the picture is drawn from the one camera every plane shares, S.srcView, and the view a pan or a zoom moves
