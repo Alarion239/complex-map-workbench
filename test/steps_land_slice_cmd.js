@@ -10,14 +10,24 @@
 //     order, and nothing between (no slice's part of the frame, and no empty pane, is ever on the page);
 //   - kept: a redraw of the same frame draws the kept picture back in one frame (no slices), every pixel the same;
 //   - A/B (0 px): the sliced refined picture against the same frame drawn in one frame (GLR._lw.noSlice), every pixel;
+//   - timing (TIMING, #4234): from the zoom to the first animation frame that shows the refined picture is under REST_BAR,
+//     judged on llvmpipe where ci/perf_busy.js's guard reads the machine quiet from a quiet wait before the zoom to the
+//     refined frame (else a noCheck with its reading);
 // - press: the zoom again, and ▶ (key K) once the slices are under way: the slices end (sliceStats.ended), their target and
 //   the kept picture are freed by the glide's first frame (read in the animation frame after it), and no slice is drawn from the keydown to it.
-// In the steps view (ci/suite_views.js). A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
-const fails = [], info = {};
+// In the steps view (ci/suite_views.js). A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, noCheck, info, guard }.
+const fails = [], info = {}, noCheck = [];
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const { wordsOff, UNHELD, grab, compare } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
-const ZOOM = 0.9, RF_WAIT = 60000;
+// REST_BAR (CONTRIBUTING's noisy-ms form: the largest + 2 SD, rounded down to 5 ms): from the zoom to the refined picture
+// in 6 quiet runs, 4711 4056 3892 4272 4191 4122 ms (SD 278.5) -> 5265; llvmpipe, Vulkan 1.4.318, foreign CPU -0.03 to
+// 0.04 cores, 1-minute loads 1.2 to 2.3, 27 Dec 2026, #4234. A regression ceiling on the slices' cost at rest: the frame
+// drawn in one frame shows its refined picture sooner (#4234 owes that time back), and no reading slower than the head's
+// is a must-fail. Its gating bar comes from 6 or more judged gate runs under the guard, at code identical to the landed head.
+const ZOOM = 0.9, RF_WAIT = 60000, REST_BAR = 5265;
+// (the guard under which the timing row is judged, and the wait for a quiet machine: ci/perf_busy.js's)
+const BUSY = process.mainModule.require(path.join(DIR, '..', '..', 'ci', 'perf_busy.js')), QUIET_MS = 60000;
 const rAF2 = 'new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))';
 const QUIET = `!__cmwSteps().moving && __cmwSvX() === 1 && ${UNHELD} && !__cmwLandPoleState().pending && !__cmwLandPoleState().fading && !__cmwLandRf().pending`;
 const REFINED = ' && Object.keys(__cmwLandRf().grids).length > 0';
@@ -42,11 +52,11 @@ const zoom = async () => {
   await ev(`__cmwSet('srcView', { cx: ${v.cx}, cy: ${v.cy}, s: ${v.s * ZOOM} }), 1`);
 };
 // each animation frame's picture of the pane, hashed (FNV-1a over its pixels), runs of the same picture kept once:
-// __lslPics [hash, frames]
+// __lslPics [hash, frames, the first frame's performance.now()]
 const WATCH = `(() => { const cv = document.getElementById('canvasL'), x = cv.getContext('2d'); window.__lslPics = []; window.__lslOn = true;
   const tick = () => { if (!window.__lslOn) return; const d = new Uint32Array(x.getImageData(0, 0, cv.width, cv.height).data.buffer); let h = 2166136261;
     for (let i = 0; i < d.length; i += 1) h = Math.imul(h ^ d[i], 16777619) >>> 0;
-    const P = window.__lslPics, l = P[P.length - 1]; if (l && l[0] === h) l[1]++; else P.push([h, 1]); requestAnimationFrame(tick); };
+    const P = window.__lslPics, l = P[P.length - 1]; if (l && l[0] === h) l[1]++; else P.push([h, 1, Math.round(performance.now())]); requestAnimationFrame(tick); };
   requestAnimationFrame(tick); return 1; })()`;
 // ---- rest
 {
@@ -55,6 +65,8 @@ const WATCH = `(() => { const cv = document.getElementById('canvasL'), x = cv.ge
   const s0 = await stats();
   await ev(WATCH);
   await ev(rAF2);
+  const wait = +(await BUSY.guardWait({ maxWaitMs: QUIET_MS, pollMs: 1000, sleep })).after.toFixed(2);
+  const tz = await ev('performance.now()');
   await zoom();
   await settled({ max: RF_WAIT, panes: false, until: `!!GLR.sliceStats && GLR.sliceStats.done > ${s0 ? s0.done : 0}` });
   await settled({ max: RF_WAIT, until: QUIET + REFINED });
@@ -67,6 +79,11 @@ const WATCH = `(() => { const cv = document.getElementById('canvasL'), x = cv.ge
   ok('slices: the refined frame was drawn in more than one slice, to its end', !!s1 && s1.done > (s0 ? s0.done : 0) && !!s1.last && s1.last.slices > 1, info.rest);
   ok('target: freed at rest, the kept picture\'s layer (4 bytes a pixel) held, and their bytes at most the frame\'s at the drawing buffer\'s samples with its layer', !!s1 && s1.bytes === 0 && s1.kept === px.width * px.height * 4 && s1.peak > 0 && s1.peak <= most, info.rest);
   ok('continuity: the pane shows the picture before the zoom, the unrefined one, then the refined one, and nothing between', pics.length === 3, pics);
+  const g = BUSY.sectionGuard({ timed: /llvmpipe/i.test(info.drawnBy) }), refinedMs = Math.round(pics[pics.length - 1][2] - tz);
+  info.timing = { refinedMs, wait, guard: g.note };
+  if (!/llvmpipe/i.test(info.drawnBy)) noCheck.push(`timing: the refined picture ${refinedMs} ms after the zoom, not judged (drawn by ${info.drawnBy})`);
+  else if (g.quiet) ok(`timing: at rest, the refined picture is on the page under ${REST_BAR} ms after the zoom`, refinedMs < REST_BAR, info.timing);
+  else noCheck.push(`timing: the refined picture ${refinedMs} ms after the zoom (${g.why})`);
   await grab('sliced');
   await ev('GLR.onReady({ main: true }), 1');
   await ev(rAF2);
@@ -105,4 +122,4 @@ const WATCH = `(() => { const cv = document.getElementById('canvasL'), x = cv.ge
   ok('press: the slices end, and their target and the kept picture are freed by the glide\'s first frame', !!s1 && s1.ended > (s0 ? s0.ended : 0) && r.bytes === 0 && r.kept === 0, info.press);
   ok('press: no slice is drawn from the keydown to the glide\'s first frame', r.n0 != null && r.n1 === r.n0, info.press);
 }
-return { pass: fails.length === 0, fails, info };
+return { pass: fails.length === 0, fails, noCheck, info, guard: BUSY.guardTally() };
