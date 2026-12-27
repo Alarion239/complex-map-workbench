@@ -558,7 +558,8 @@ const Inverse = (() => {
   }
   // The walk's buffer order: keys in the same step of ln(1 + D) / ORDER_D (the tie band is one step wide, in that
   // variable) are ordered by the tie rule, so the order is a total one and a buffer cut to its first entries keeps the
-  // first of that order whatever order the walk meets its members in (a band is not transitive). The entries kept are then put front to back by Inverse.order.
+  // first of that order whatever order the walk meets its members in (a band is not transitive). The entries kept are
+  // then put front to back by Inverse.order (a REPT search's stay in the walk's order, Inverse.enumerate's walkOrd).
   // The pre-mapped meshes' depth (PRE_KEY's rounding step, KEY_STEPS = 2^17 a unit of ln(1 + D)) orders sheets the same
   // way, in steps of ln(1 + D) / ORDER_D: Inverse.frontByStep(a, b) is it for a pair.
   const dStep = (D) => (D === Infinity ? Infinity : Math.round(Math.log(1 + D) / ORDER_D));
@@ -1540,7 +1541,7 @@ const Inverse = (() => {
     // the REPT search's account: root solves, pruned children, leaves left unresolved by their chain error, a node whose
     // certificate failed, the node budget reached, the pixel on the image's rim (reptClosed)
     const rst = { nodes: 0, pruned: 0, unres: 0, fail: false, cap: false, rim: false };
-    const admitLimit = Math.min(B, K + 2);
+    const admitLimit = Math.min(B, K + 2), walkOrd = ops.some((o) => o.kind === 'REPT');
     // (the key the early stops compare with: the front's, InvPatterns.satKey; a dimmed draw (not opts.all) with K past B
     // stops at the B-th key)
     // (with fading poles, prep.fadeS, the start key's front too, st (InvPatterns.frontTake): no stop before the
@@ -1550,8 +1551,10 @@ const Inverse = (() => {
     const twin = (a, b) => a.cv < 1 && b.cv < 1 && a.lvl < 1e30 && b.lvl < 1e30 && a.lg && b.lg && (a.lg[0] * b.lg[0] + a.lg[1] * b.lg[1]) < -0.5
       && isFin(a.z) && isFin(b.z) && Math.hypot(a.z.re - b.z.re, a.z.im - b.z.im) <= a.fp;
     const admit = (e) => {
+      // (a REPT search, the plan's only op, keeps its leaves in the walk's order, the first covering member in front:
+      // the GLSL ixFront's)
       let pos = ent.length;
-      for (let i = 0; i < ent.length; i++) if (byStep(e, ent[i])) { pos = i; break; }
+      for (let i = 0; i < ent.length && !walkOrd; i++) if (byStep(e, ent[i])) { pos = i; break; }
       for (const k of [pos - 1, pos]) {
         const t = ent[k];
         if (t && twin(e, t)) { t.cv = Math.min(1, t.cv + e.cv); if (t.cv > U) U = t.cv; t.merged = (t.merged || 0) + 1; return; }
@@ -1823,7 +1826,7 @@ const Inverse = (() => {
       return null;
     };
     rec(ops.length - 1, { u: w, J: [1, 0, 0, 1], JL: null, lvl: Infinity, lg: null, lam: null, anc: null, path: '' });
-    const out = { leaves, visited, capped, truncated: truncated || capped, tailInf, entries: order(ent, tw, trot), nCov, U, restT: restA.T(ent, U), start: st.c && st.c.lf, startR: (st.c && st.r && st.r.lf) || null };
+    const out = { leaves, visited, capped, truncated: truncated || capped, tailInf, entries: walkOrd ? ent : order(ent, tw, trot), nCov, U, restT: restA.T(ent, U), start: st.c && st.c.lf, startR: (st.c && st.r && st.r.lf) || null };
     if (ends) out.ends = ends;
     // a REPT plan's verdict for the pixel: 1 covered (a leaf covers), 0 empty (the search ran out, every leaf resolved),
     // -1 unresolved (a failed certificate, the node budget, or an unresolved leaf, and no cover)
