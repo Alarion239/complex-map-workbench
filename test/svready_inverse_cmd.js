@@ -10,8 +10,8 @@
 // - Play from plane 0 of the default page once ready reads true (#3072): it links no inverse program (GLR.profile(),
 //   ?glprof), the glides to the last plane and the planes it lands on having been counted; and › pressed on a cold page
 //   waits for its own glide and landing alone (svReady's G): its glide starts while Play's gauge is not yet full; ▶
-//   pressed there waits for its first step's alone, its later glides waiting at their starts behind the hold's cue
-//   (each later link after a frame with ▶ in the wait look), and plays to the end;
+//   pressed there waits for every glide it plays (svPlay's G, #4216): its glide starts with Play's gauge full, any later
+//   link after a frame with ▶ in the wait look, and it plays to the end;
 // - ‹ from plane 1 of four once ready reads true: the glide back is made ready before Play's later glides fill the jobs'
 //   cap, so it links no inverse program;
 // - a page opened parked on plane 1, an example loaded (its view puts the thread on plane 0), its warm-up done there, then
@@ -123,11 +123,11 @@ const stepped = await settled({ max: PLAY_MS, only: true, until: 'window.__sviNe
 const atMotion = await ev('window.__sviNext.inv');
 info.next = { stepped, atMotion };
 ok('› on a cold page starts its glide before Play\'s later glides\' programs have linked', stepped.ok && !!atMotion && atMotion.total > 0 && atMotion.done < atMotion.total, info.next);
-// ▶ pressed on a cold page as soon as it is up: the press waits for its first step's glide and landing alone
-// (svPlay's G), so its glide starts while its later glides' programs are not linked; each of those waits at its start
-// in svLinkHold's hold, and the play reaches the last plane. Each inverse link begun after the motion started comes
-// after a frame drawn with ▶ in the wait look (data-wait), so the hold's cue is on the screen before a link that
-// blocks the page (svHoldStart), and the live region said "Preparing the glide…"
+// ▶ pressed on a cold page as soon as it is up: the press waits for every glide and landing it plays (svPlay's G,
+// #4216), so its glide starts with Play's gauge full: none of its glides links or first draws a program in motion. A
+// glide past the jobs' cap would wait at its start in svLinkHold's hold: each inverse link begun after the motion
+// started comes after a frame drawn with ▶ in the wait look (data-wait), so the hold's cue is on the screen before a
+// link that blocks the page (svHoldStart), and the live region said "Preparing the glide…"
 await nav(`${base}/test.html?ns=${ns}np&view=steps&glprof`);
 await settled({ max: LOAD_MS, until: up });
 // (every animation frame from the press: Play's gauge until the glide moves (moved, its time); then whether ▶ is in the
@@ -140,7 +140,7 @@ const cue = await ev('window.__sviNext'), playAtMotion = cue.inv;
 const heldLinks = await ev(`GLR.profile().filter((x) => x.inv && x.t0 > ${cue.moved}).map((x) => Math.round(x.t0 - ${cue.moved}))`);
 const cued = heldLinks.map((t, k) => cue.cue.some((c) => c - cue.moved < t && (k === 0 || c - cue.moved > heldLinks[k - 1])));
 info.playCold = { playStepped, playAtMotion, playEnded, heldLinks, cued, said: cue.said.slice(0, 8) };
-ok('▶ on a cold page starts its glide before its later glides\' programs have linked, and plays to the last plane', playStepped.ok && !!playAtMotion && playAtMotion.total > 0 && playAtMotion.done < playAtMotion.total && playEnded.ok, info.playCold);
+ok('▶ on a cold page starts its glide once every glide it plays has its programs linked (Play\'s gauge full), and plays to the last plane', playStepped.ok && !!playAtMotion && playAtMotion.total > 0 && playAtMotion.done === playAtMotion.total && playEnded.ok, info.playCold);
 ok('▶ on a cold page: each inverse link after the motion starts comes after a frame with the hold\'s cue up, and is said', cued.every(Boolean) && (!heldLinks.length || cue.said.some((w) => /Preparing the glide/.test(w))), info.playCold);
 // ‹ from a middle plane with two planes ahead (the default page with a Möbius step added: four planes, on plane 1) once
 // ready reads true: Play's glides ahead fill the jobs' cap, and the glide back, which ‹ plays, is still counted and
