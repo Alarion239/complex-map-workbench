@@ -1013,7 +1013,9 @@
   // draws the mesh: the plane shown's map and sheet key, the colour style and plane, below full opacity through the
   // layers (GLR.carryLayers) and through the resolve of ties where that frame's sheets can tie (svCarryTies), into the GL
   // canvas, which no pane shows until a frame draws it anew. The carried colour's peel state is put back (svOffscreen).
-  // Once for what svSmWarmKey names, made once the GPU has run the draw (GLR.gpuDone's fence, as svWarmCarry's).
+  // Once for what svSmWarmKey names, made once the GPU has run the draw (GLR.gpuDone's fence, as svWarmCarry's). A draw that
+  // throws or draws nothing, and a program that fails to link, mark the key made too: the publishing frame then links the
+  // program at its first draw, as it does with the warm off.
   // svSmWarmOff turns it off (set by a test hook alone, __cmwSteps({ preWarm: false }), and false in the app)
   let svSmWarmOff = false;
   const SV_SM_SPECK = { n: 1, pos: [0, 0, 1, 0, 0, 1], attr: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], tri: [0], cart: [0], origin: [0, 0] };
@@ -1035,11 +1037,15 @@
     if (!svSmSpeck || !svSmSpeck.n) svSmSpeck = GLR.createPreMesh(SV_SM_SPECK);
     if (!svSmSpeck) return;
     const carry = Object.assign(svCarryStyle(T), { s: 0 }), v = paneL.view;
-    const st = { map, view: { cx: v.cx, cy: v.cy, s: v.s }, dpr: paneL.dpr, alpha: 1, pattern: 'carry', cell: 1, lines: false, carry, key, depth: 'only', preZ: GLR.PATTERNS[S.pattern] === GLR.PATTERNS.grid, peel: false, own: null, farClip: null };
+    const st = {
+      map, view: { cx: v.cx, cy: v.cy, s: v.s }, dpr: paneL.dpr, alpha: 1, pattern: 'carry', cell: 1, lines: false,
+      carry, key, depth: 'only', preZ: GLR.PATTERNS[S.pattern] === GLR.PATTERNS.grid, peel: false, own: null, farClip: null,
+    };
     const ties = GLR.carryResolve ? svCarryTies(map, b, key) : 0, a = svOpacity(), layers = a < 0.999 && !!GLR.carryLayers;
     st.peel = layers || !!ties;
     const q = GLR.warmPreMapped(null, st);
-    if (q !== 'ready') { if (q === 'error') svSmWarmMade = k; return; }
+    if (q === 'error') svSmWarmMade = k;
+    if (q !== 'ready') return;
     // (the speck at the view's centre: SV_SM_SPECK's triangle has unit sides from its origin)
     svSmSpeck.org = [v.cx, v.cy];
     let r = 'none';
@@ -1055,7 +1061,8 @@
     svSmWarmLog.push([performance.now(), k, SV.g.x, svMoving()]);
     // TEST-HOOK
     const made = () => {
-      svSmWarmFlushing = null; svSmWarmMade = k;
+      svSmWarmFlushing = null;
+      svSmWarmMade = k;
       // TEST-HOOK (dropped from the published page by build.py)
       svSmWarmLog.push([performance.now(), k, 'made']);
       // TEST-HOOK
