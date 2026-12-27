@@ -1000,15 +1000,18 @@
   // (svWarmCarry's draw made for the chain shown: the outline's step in a task of its own, not in the animation frame
   // its fence settles in, where a pane's frame draws)
   const svWarmCarryMade = () => { const k = svWarmLinesKick; svWarmLinesKick = null; if (k) setTimeout(k, 0); };
-  // The speck's outline under each plane's rest map, once its programs have linked (the map cache of a plane at rest is
-  // tfRegion's mode 0 program, whose first draw the frame a glide lands in would otherwise make: svWarmCarry's before ready,
-  // svWarmLines' again)
+  // The speck's outline under each plane's rest map (the map cache of a plane at rest is tfRegion's mode 0 program, whose
+  // first draw the frame a glide lands in would otherwise make: svWarmCarry's before ready, svWarmLines' again) -> whether
+  // each was drawn; one whose program has not linked is asked for and left for the next try
   function svWarmRestLines(res, pane) {
     const stroke = shapeStroke(SV_WARM, pane.dpr, { plane: 0 });
+    let all = true;
     for (let k = 0; k <= nSteps(); k++) {
       const rest = stageMap(k);
       if (GLR.linked(['tfLine', 'lineC'], rest)) GLR.drawLines(res, Object.assign({ map: rest, view: pane.view, dpr: pane.dpr, cpu: () => cpuMap(rest) }, stroke));
+      else { all = false; if (GLR.prestartNames) GLR.prestartNames(['tfLine', 'lineC'], [0]); }
     }
+    return all;
   }
   function svWarmLines(n, t0, kicked = false) {
     const sig = chainSig[nSteps()];
