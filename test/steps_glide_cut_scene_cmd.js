@@ -18,9 +18,10 @@ const SPLIT_EXAMPLE = 10;
 const SPLIT_U = [0.3, 0.325, 0.5, 0.7];
 const EXAMPLE_MAX = 60;
 // (the fill across u = 1/3: FILL_MAX, a share of the pane's pixels by device and dpr, is the share measured, to four
-// decimals, with no margin: 6 runs, identical, on the software renderer (3 at one head, 3 at the next). A ratchet on #3898's defect, which only comes down; its fix removes the fill. Its
-// must-fail: the hand-over at u = 1/3 started from the next sub-step's value at t = 0.05 (GLChain's recPlan) reads
-// above it. FILL_US, the held u of info 'fill steps')
+// decimals, with no margin: 6 runs, identical, on the software renderer (3 at one head, 3 at the next). A ratchet on
+// #3898's defect, which only comes down; its fix removes the fill. Its must-fail: the hand-over at u = 1/3 started
+// from the next sub-step's value at t = 0.05 (GLChain's recPlan) reads above it. FILL_US, the held u of info
+// 'fill steps')
 const FILL_DU = 1e-4, FILL_LEVELS = 40;
 const FILL_MAX = { desk: { 1: 0.0023, 2: 0.0023 }, phone: { 1: 0.0051, 2: 0.0055 } };
 const FILL_US = [0.05, 0.1, 0.15, 0.2, 0.3, 0.31, 0.325, 0.33, 0.3325, 0.333];
