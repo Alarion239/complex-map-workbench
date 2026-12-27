@@ -5,9 +5,9 @@
 // steps_glide_peel's Γ, parked at u 0.5, Everywhere, opacity 0.85, the carried meshes' path, desk, settled fine (FINE):
 // - one step of the Opacity slider (#alphaRange's input, 0.85 to 0.84): the first fine frame comes within BAR ms of the
 //   input. The bar is from at least 6 runs: the largest + 75 ms, rounded down to 5 ms, on llvmpipe; it is judged
-//   only while the 1-min load average is under LOAD_MAX (ci/perf_busy.js's defaultLoadMax) at the input (after
-//   waiting up to QUIET_MS for it, quietWait) and at every sample up to the fine frame, and on llvmpipe or a renderer whose name cannot
-//   be read (DRAWN_BY); else it made no check, returned in noCheck with its time and why. Then the recheck is
+//   only where ci/perf_busy.js's guard reads the machine quiet from the input (after waiting up to QUIET_MS for it,
+//   guardWait) to the fine frame (sectionGuard: foreign CPU where /proc is, else the 1-min load), and on llvmpipe or a
+//   renderer whose name cannot be read (DRAWN_BY); else it made no check, returned in noCheck with its time and why. Then the recheck is
 //   ended (a bounded wait, END_MS), it asked exactly one frame, and in REST_MS (over ten of its SV_STRIP_RECHECK_MS polls)
 //   no frame is asked but by a program landing (GLR.onReady: the ring's own draw tags, 'draw' and 'draw moving', left out);
 // - one step, a slider held from it on (the input events of a range of the test's own, every 50 ms, which the app counts
@@ -18,14 +18,14 @@
 // - one step, and the thread to plane 1 (a frame at rest there draws no strips) from a poll that sees the step's coarse
 //   frame has armed the recheck, while the recheck waits: the recheck ends without asking a frame.
 // info: per scene the input's time, the fine frame's, the recheck's arms and asks, and the frames asked (the asker ring).
-// A command file for a CDP daemon (test/cdp_kit README); prints {pass, fails, noCheck, info}.
+// A command file for a CDP daemon (test/cdp_kit README); prints {pass, fails, noCheck, info, guard}.
 const fails = [], info = {}, noCheck = [];
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
 const need = (r, what) => { if (r && r.__exc !== undefined) throw new Error(what + ' failed: ' + r.__exc); return r; };
-const os = process.mainModule.require('os'), BUSY = process.mainModule.require(path.join(DIR, '..', '..', 'ci', 'perf_busy.js'));
-const LOAD_MAX = BUSY.defaultLoadMax(os.cpus().length), QUIET_MS = 60000, REST_MS = 1500, CAP_MS = 15000, HELD_MS = 500;
+const BUSY = process.mainModule.require(path.join(DIR, '..', '..', 'ci', 'perf_busy.js'));
+const QUIET_MS = 60000, REST_MS = 1500, CAP_MS = 15000, HELD_MS = 500;
 // (the input to the first fine frame, ms: the largest of 16 quiet runs + 75, rounded down to 5; 2,227-2,486 ms, llvmpipe (Vulkan
-// 1.4.318), 4 cores, the 1-min load 1.2-3.8, each under LOAD_MAX)
+// 1.4.318), 4 cores, the 1-min load 1.2-3.8, each under the load limit then, 4)
 const BAR = 2560;
 const FINE = '__cmwSteps().ready.ready && __cmwSvFixed() && !__cmwSteps().layerMoved && __cmwStripFrame().fine';
 const RECHECK = '(typeof __cmwStripRecheck === "function" ? __cmwStripRecheck() : { armed: null, arms: null, asks: null })';
@@ -58,20 +58,20 @@ await settle();
 
 // one step of the Opacity slider
 {
-  const load0 = (await BUSY.quietWait({ limit: LOAD_MAX, maxWaitMs: QUIET_MS, pollMs: 1000, sleep, log: () => {} })).after;
+  await BUSY.guardWait({ maxWaitMs: QUIET_MS, pollMs: 1000, sleep });
   const r0 = await ev(RECHECK);
   need(await ev(`(__cmwAskRing(true), ${SAMPLER}, ${slide(0.84)})`), 'the slider');
   await settled({ max: CAP_MS + 5000, until: `window.__rk.fine !== null || performance.now() - window.__rk.t0 > ${CAP_MS}`, only: true });
-  const W = await ev('window.__rk'), load1 = BUSY.sectionLoad(), r1 = await ev(RECHECK);
+  const W = await ev('window.__rk'), g = BUSY.sectionGuard({ timed: TIMED }), r1 = await ev(RECHECK);
   ok(`one Opacity step: the recheck has ended within ${END_MS} ms of the fine frame`, await ended(), await ev(RECHECK));
   await ev('(__cmwAskRing(true), 1)');
   await sleep(REST_MS);
   const rest = ((await ev('__cmwAskRing(false)')) || []).map((e) => e.tag).filter((t) => t !== 'draw' && t !== 'draw moving' && !/^GLR\.onReady/.test(t));
   const r2 = await ev(RECHECK);
-  const ms = W.fine !== null ? Math.round(W.fine) : null, loads = [+load0.toFixed(2), +load1.toFixed(2)];
-  info.step = { coarse: W.coarse, fine: W.fine, loads, recheck: [r0, r1, r2], rest };
+  const ms = W.fine !== null ? Math.round(W.fine) : null;
+  info.step = { coarse: W.coarse, fine: W.fine, guard: g.note, recheck: [r0, r1, r2], rest };
   const row = `one Opacity step on the parked frame: the first fine frame within ${BAR} ms of the input`;
-  const why = !TIMED ? `the bar is llvmpipe's, the pane draws with ${DRAWN_BY}` : load0 < LOAD_MAX && load1 < LOAD_MAX ? '' : `load ${loads.join(' / ')}, under ${LOAD_MAX}`;
+  const why = !TIMED ? `the bar is llvmpipe's, the pane draws with ${DRAWN_BY}` : g.quiet ? '' : g.why;
   ok('one Opacity step: a fine frame comes after the coarse one (within the cap)', W.coarse !== null && W.fine !== null, info.step);
   if (!why) ok(row, ms !== null && ms <= BAR, info.step);
   else noCheck.push(`${row}: ${ms} ms (${why})`);
@@ -126,4 +126,4 @@ await settle();
   ok('one Opacity step, then the thread to plane 1 once its coarse frame has armed the recheck: the recheck that frame kept ends without asking a frame',
     r0.armed === false && armed === true && r1.armed === false && r1.asks === r0.asks && info.leave.asks.length === 0, info.leave);
 }
-return { pass: fails.length === 0, fails, noCheck, info };
+return { pass: fails.length === 0, fails, noCheck, info, guard: BUSY.guardTally() };
