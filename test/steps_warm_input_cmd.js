@@ -123,8 +123,12 @@ for (const [name, input] of Object.entries(INPUTS)) {
 // jobs they queue when done wait. Then a press from z to the last plane, a glide all at once (its span; the gate's G none, so svReady counts
 // every layer job queued), and the hold let go: the gate releases, and the glide, all at once (its span from z to the
 // last plane), moves the thread within RELEASE_MS with no Cancel. Control: before the press the queue holds layer jobs and ready reads false, and the press waits behind
-// the gate.
+// the gate. The span is read in the first frame after the press that has one: the first frame that sees the thread moved
+// may come after the glide has landed (a long first glide frame), and the landing clears it (svArrive); the watch ends
+// once the thread has moved and the span was read or the thread is at rest again.
 {
+  // (the bound of a row whose fault is a wait for ever: far above the release, which reads under 1 s on llvmpipe, 425 ms
+  // on test design's host and 336, 422, 413 and 414 ms in four runs at 21f2a1130, the move 891-1101 ms)
   const RELEASE_MS = 60000;
   const nsAll = `svwinall${Date.now()}`;
   await load(nsAll, Object.assign({}, STATE, { sv: Object.assign({}, STATE.sv, { all: true }) }));
@@ -138,14 +142,20 @@ for (const [name, input] of Object.entries(INPUTS)) {
   const press = await ev(`(() => { const t = performance.now(), last = __cmwSteps().planes.length - 1, q = __cmwSteps({ go: last });
     const r = { last, gating: q.gating };
     __cmwSteps({ holdLayer: false });
-    window.__wiAll = { t, released: 0, moved: 0 };
-    const f = () => { const s = __cmwSteps(), now = performance.now();
-      if (!s.gating && !window.__wiAll.released) window.__wiAll.released = Math.round(now - t);
-      if (Math.abs(s.x) > 1e-3 && !window.__wiAll.moved) Object.assign(window.__wiAll, { moved: Math.round(now - t), span: s.span });
-      if (!window.__wiAll.moved && now - t < ${RELEASE_MS}) requestAnimationFrame(f); };
+    window.__wiAll = { t, released: 0, moved: 0, span: null, rest: false };
+    const W = window.__wiAll;
+    const f = () => {
+      const s = __cmwSteps(), now = performance.now();
+      if (!s.gating && !W.released) W.released = Math.round(now - t);
+      if (Math.abs(s.x) > 1e-3 && !W.moved) W.moved = Math.round(now - t);
+      if (s.span && !W.span) W.span = s.span;
+      if (W.moved && !s.moving) W.rest = true;
+      if (!(W.moved && (W.span || W.rest)) && now - t < ${RELEASE_MS}) requestAnimationFrame(f);
+    };
     requestAnimationFrame(f);
     return r; })()`);
-  const rel = await settled({ max: RELEASE_MS + 5000, only: true, until: `!!window.__wiAll.moved || performance.now() - window.__wiAll.t > ${RELEASE_MS}` });
+  const rel = await settled({ max: RELEASE_MS + 5000, only: true,
+    until: `(W => !!W.moved && (!!W.span || W.rest) || performance.now() - W.t > ${RELEASE_MS})(window.__wiAll)` });
   const after = await ev(`(q => Object.assign({ gating: q.gating, x: +q.x.toFixed(3), jobs: q.invJobs.map((j) => [j.b, j.u, j.layer ? 'layer' : '']),
     taken: __cmwInvTaken().filter((j) => j.t >= window.__wiAll.t).slice(-8).map((j) => j.kind) }, window.__wiAll))(__cmwSteps())`);
   if (after.gating) await ev('__cmwSteps({ play: 0 }), 1');
