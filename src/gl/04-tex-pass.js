@@ -187,8 +187,10 @@
     return 'fillPts';
   }
   // the map cache's program for a mesh (isMesh) or lines: tfRegion, but tfLine for lines where floats cannot be drawn
-  // into (transform feedback: tfRegion's fragment pass has no target there)
-  const tfName = (isMesh) => (isMesh || rtOK ? 'tfRegion' : 'tfLine');
+  // into (transform feedback: tfRegion's fragment pass has no target there) and where links are slow (slowLinks, #3926:
+  // there tfRegion in mode 0 is linked only for a scene whose frames draw its region fills, svPrestartMaps, so the lines
+  // keep a program of their own)
+  const tfName = (isMesh) => (isMesh || (rtOK && !slowLinks()) ? 'tfRegion' : 'tfLine');
   // the program the map cache evaluates with: tfName's
   function tfRegionName(isMesh) {
     // TEST-HOOK (dropped from the published page by build.py)
