@@ -16,14 +16,19 @@
 //   holds its main thread, counts) to the first animation frame whose thread has left plane 1. For T: the gate waits
 //   (control: __cmwSteps().gating just after the keydown), and from the keydown to the glide's first frame no Landscape
 //   frame makes a levels pass or draws refined grids; and the timing row (TIMING, #4203): the median over the rounds of
-//   T's wait less C's is under PAIR_BAR.
+//   T's wait less C's is under PAIR_BAR (a noCheck, with its reading, when a round's 1-minute load at its start or end is
+//   over ci/perf_busy.js's defaultLoadMax).
 // In the steps view (ci/suite_views.js). A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const { wordsOff, UNHELD, grab, compare } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
-// PAIR_BAR: TBD from the runs
-const ZOOM = 0.9, PRESS_MS = 250, HOLD_MS = 1200, ROUNDS = 3, RF_WAIT = 60000, PAIR_BAR = 1000;
+// PAIR_BAR (CONTRIBUTING's noisy-ms form, a gate wait: the largest + 2 SD, rounded down to 5 ms): the row's median of
+// T - C in 7 quiet runs, 424 233 213 228 231 229 215 ms (SD 75.6) -> 575; llvmpipe, Vulkan 1.4.318, 1-minute loads 1.6 to
+// 3.1, 27 Dec 2026, #4203. The base, the refined frame drawn before the press is taken: 3755 ms
+const ZOOM = 0.9, PRESS_MS = 250, HOLD_MS = 1200, ROUNDS = 3, RF_WAIT = 60000, PAIR_BAR = 575;
+// (the 1-minute load under which the timing row is judged: ci/perf_busy.js's)
+const LOAD_MAX = process.mainModule.require(path.join(DIR, '..', '..', 'ci', 'perf_busy.js')).defaultLoadMax(process.mainModule.require('os').cpus().length);
 const rAF2 = 'new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))';
 const QUIET = `!__cmwSteps().moving && __cmwSvX() === 1 && ${UNHELD} && !__cmwLandPoleState().pending && !__cmwLandPoleState().fading && !__cmwLandRf().pending`;
 const loadAvg = () => +fs.readFileSync('/proc/loadavg', 'utf8').split(' ')[0];
@@ -127,5 +132,7 @@ for (let i = 1; i <= ROUNDS; i++) {
 }
 const ds = info.pairs.map((p) => p.d).sort((a, b) => a - b), med = ds[(ds.length - 1) >> 1];
 info.median = med;
-ok(`timing: the median over ${ROUNDS} rounds of T's wait less C's is under ${PAIR_BAR} ms`, med < PAIR_BAR, { ds, med });
+const loads = info.pairs.flatMap((p) => [...p.T.load, ...p.C.load]);
+if (loads.every((l) => l < LOAD_MAX)) ok(`timing: the median over ${ROUNDS} rounds of T's wait less C's is under ${PAIR_BAR} ms`, med < PAIR_BAR, { ds, med, loads });
+else info.noCheck = { row: 'timing', reading: med, ds, loads, max: LOAD_MAX };
 return { pass: fails.length === 0, fails, info };
