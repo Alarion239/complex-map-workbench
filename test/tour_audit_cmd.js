@@ -65,8 +65,9 @@ const shown = async (sel, o = {}) => {
 };
 // after a close, a stop or a key: only what still animates (no condition of its own, so no check is let off)
 const calm = () => settled({ panes: false });
-// The page as it is, for a fault text: whether the tour is still running and where, how long the next frame takes (null: none within 2 s), the
-// visibility, the page's own clock, its last long tasks (start, ms), the animations running (named as the kit names them), and the machine's load (what else runs on it).
+// The page as it is, for a fault text: whether the tour is still running and where, how long the next frame takes (null: none
+// within 2 s), the visibility, the page's own clock, its last long tasks (start, ms), the animations running (named as the kit
+// names them), and the machine's load (what else runs on it).
 const pageState = async () => {
   const st = await ev(`(async () => {
     const t0 = performance.now();
@@ -86,10 +87,11 @@ const pageState = async () => {
   const load = os.loadavg().map((v) => Math.round(v * 100) / 100).join(' ');
   return { page: st && st.__exc !== undefined ? { exc: st.__exc } : st, load };
 };
-// Ends the tour when one runs, then waits for the page's animations to end. Tour.stop() ends the run in the same task and answers an already
-// settled promise (src/tour/04-panels.js), so the call has no wait of its own: STOP_MS is the kit's ev default, the longest a stalled page is let
-// take. A call that outruns it is a failing row of its own (not a kit fault the suite read on from), naming what the page was doing, where
-// the kit's fault says only that the promise did not settle. o.rows and o.ms take the rows and the cap (the pin's probe).
+// Ends the tour when one runs, then waits for the page's animations to end. Tour.stop() ends the run in the same task and answers
+// an already settled promise (src/tour/04-panels.js), so the call has no wait of its own: STOP_MS is the kit's ev default, the
+// longest a stalled page is let take. A call that outruns it is a failing row of its own (not a kit fault the suite read on from),
+// naming what the page was doing, where the kit's fault says only that the promise did not settle. o.rows and o.ms take the rows
+// and the cap (the pin's probe).
 const STOP_MS = 20000;
 const stopTour = async (o = {}) => {
   const rows = o.rows || check, ms = o.ms || STOP_MS, t0 = Date.now();

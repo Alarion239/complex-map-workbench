@@ -274,16 +274,19 @@ H.nav = async (url) => {
 // (a script that answers but takes longer than this after DOMContentLoaded, a slow CDN, also ends the wait early: a suite that reads what
 // such a script makes, MathJax's formulas, waits on it in its own `until`, as the export suites do: window.MathJax && MathJax.tex2svg)
 const LOAD_GRACE_MS = 5000;
-// A running finite animation, named for a fault text (page-side source, for an ev or a settled wait): what it is (a CSS animation's name, a
-// transition's property, else its id), its target element, its duration and iterations (the effect's timing) and its currentTime, so a wait
-// that ran out says which animation outlasted it. `animDescribe` (a command file's helper) is the one describer: tour_audit's page state names animations through it too.
+// A running finite animation, named for a fault text (page-side source, for an ev or a settled wait): what it is (a CSS
+// animation's name, a transition's property, else its id), its target element, its duration and iterations (the effect's timing)
+// and its currentTime, so a wait that ran out says which animation outlasted it. `animDescribe` (a command file's helper) is the
+// one describer: tour_audit's page state names animations through it too.
 const ANIM_DESCRIBE = String.raw`(a) => {
   const e = a.effect, tg = e && e.target, tm = e && e.getTiming();
-  const cls = tg && typeof tg.className === 'string' && tg.className.trim() ? '.' + tg.className.trim().split(/\s+/).join('.') : '';
+  const named = tg && typeof tg.className === 'string' && tg.className.trim();
+  const cls = named ? '.' + tg.className.trim().split(/\s+/).join('.') : '';
   const sel = !tg ? null : tg.tagName.toLowerCase() + (tg.id ? '#' + tg.id : '') + cls + (e.pseudoElement || '');
   return {
-    name: a.animationName || a.transitionProperty || a.id || a.constructor.name, kind: a.constructor.name, id: a.id || null, target: sel,
-    duration: tm && tm.duration, iterations: tm && tm.iterations, currentTime: a.currentTime == null ? null : Math.round(a.currentTime),
+    name: a.animationName || a.transitionProperty || a.id || a.constructor.name, kind: a.constructor.name, id: a.id || null,
+    target: sel, duration: tm && tm.duration, iterations: tm && tm.iterations,
+    currentTime: a.currentTime == null ? null : Math.round(a.currentTime),
   };
 }`;
 H.animDescribe = ANIM_DESCRIBE;

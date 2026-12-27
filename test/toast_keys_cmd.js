@@ -64,24 +64,28 @@ ok('it goes after the focus leaves', await gone(4000), null);
 // over a dialog its × is no target: the export dialog's More formats button lies under it
 await press('e', 'KeyE', 69, 4); await settled({ max: 20000, only: true, until: `!!document.querySelector('.modal-bg #xfMore')` });
 await show('Saved strip.png.', null, { ms: 60000 });
-// The message's liveness against the dialog's controls it lies over: the page's reading of both, with the rects. A reading is taken at rest: the
-// message's box, the dialog's edge and the liveness unchanged for LIVE_REST_MS (the dialog's edge eases for 150 ms after the message comes, and
-// the liveness is judged again where it ends, within TOAST_COVER_MS (200 ms) of the last move or YIELD_EASE_MS (170 ms) after the ease starts:
-// the two together, with a frame's slack, are 400 ms). The wait ends at the first rest, or at LIVE_MAX_MS with the last reading and rest: false.
+// The message's liveness against the dialog's controls it lies over: the page's reading of both, with the rects. A reading is
+// taken at rest: the message's box, the dialog's edge and the liveness unchanged for LIVE_REST_MS (the dialog's edge eases for 150
+// ms after the message comes, and the liveness is judged again where it ends, within TOAST_COVER_MS (200 ms) of the last move or
+// YIELD_EASE_MS (170 ms) after the ease starts: the two together, with a frame's slack, are 400 ms). The wait ends at the first
+// rest, or at LIVE_MAX_MS with the last reading and rest: false.
 const LIVE_REST_MS = 400, LIVE_MAX_MS = 5000;
 const LIVE_PROBE = `(() => {
-  const t = document.querySelector('#toastHost .toast'), m = document.querySelector('.modal-bg .modal'), host = document.getElementById('toastHost');
+  const t = document.querySelector('#toastHost .toast'), m = document.querySelector('.modal-bg .modal');
+  const host = document.getElementById('toastHost');
   const live = host.hasAttribute('data-clear-of-dialog');
   if (!t || !m) return { live, over: -1, message: !!t, dialog: !!m };
   const r = t.getBoundingClientRect(), edge = m.getBoundingClientRect().bottom;
   const rect = (b) => [b.left, b.top, b.right, b.bottom].map((v) => Math.round(v * 10) / 10);
-  const hit = [...document.querySelector('.modal-bg').querySelectorAll('button, a[href], input, select, textarea, [tabindex]')].filter((c) => {
+  const controls = document.querySelector('.modal-bg').querySelectorAll('button, a[href], input, select, textarea, [tabindex]');
+  const hit = [...controls].filter((c) => {
     const b = c.getBoundingClientRect();
     return b.width > 0 && b.top < edge && b.right > r.left && b.left < r.right && b.bottom > r.top && b.top < r.bottom;
   });
   return {
     live, over: hit.length, message: rect(r), edge: Math.round(edge * 10) / 10, dialog: rect(m.getBoundingClientRect()),
-    overlapped: hit.slice(0, 3).map((c) => (c.id || c.className || c.tagName) + ' ' + rect(c.getBoundingClientRect())), viewport: [innerWidth, innerHeight],
+    overlapped: hit.slice(0, 3).map((c) => (c.id || c.className || c.tagName) + ' ' + rect(c.getBoundingClientRect())),
+    viewport: [innerWidth, innerHeight],
   };
 })()`;
 const liveAtRest = () => ev(`await (async () => {
@@ -96,7 +100,8 @@ const liveAtRest = () => ev(`await (async () => {
     await new Promise((r) => setTimeout(r, 50));
   }
 })()`, LIVE_MAX_MS + 5000);
-// A reading with no message or no dialog answers over -1 (with the liveness off), which the equality alone would hold: the reading must have both.
+// A reading with no message or no dialog answers over -1 (with the liveness off), which the equality alone would hold: the reading
+// must have both.
 const liveRow = (name, r) => {
   ok(name + ' (the message and the dialog come to rest)', r.rest, r);
   ok(name + ' (a message and a dialog are there)', r.d.over >= 0, r);
