@@ -218,6 +218,7 @@ const TIMING = {
   'steps_arrive_cold_cmd.js': [t(/^timing: /)],
   'steps_glide_warm_cmd.js': [t(/waits at most/)],
   'steps_press_points_cmd.js': [t(/^timing: /)],
+  'steps_land_press_refine_cmd.js': [t(/^timing: /)],   // (#4203: a reported-only row until the gate's runs derive its bar)
   'steps_press_scope_warm_cmd.js': [t(/^timing: /)],
   'steps_sphere_copies_mask_cmd.js': [t(/^timing: first visit/)],
   'sound_cmd.js': [t(/^frames: Hear F keeps the hover sweep/), t(/^tracker cost:/)],
@@ -237,6 +238,7 @@ const TIMING = {
   'zp_cmd.js': [t(/^drag at 60 fps/)],
   'v15_params_cmd.js': [t(/^slider drag: (rAF work|input handler) p95/)],
   'p5_accept_cmd.js': [t(/: no slice over 6 ms$/), t(/^8\.8: the slices of the rebuild stay within 6 ms/)],
+  'steps_ready_mask_cmd.js': [t(/^[^:]+: timing: the warm-up's queue drains within/)],
 };
 
 const s = (re, why, measured) => ({ re, why, measured });
