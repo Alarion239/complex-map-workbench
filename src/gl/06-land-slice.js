@@ -15,9 +15,9 @@
   // waits, carryHeld, an export's) ends the slices and frees the target; a slice whose draws differ ends them too, and
   // the frame is drawn again at once, in one frame (sliceOne).
   // A frame is sliced when the app allows it (st.slice: the left pane on the screen, the steps view not moving, no hand-over
-  // fade) and its carried grids' refinement is being built (its levels in flight, o.rbFence) or was drawn at its scale by
-  // the frame before, of the same camera (sliceRefined; a zoom's first frame, which draws the refinement of the scale
-  // before, is drawn in one frame): the target (8 bytes a sample) is made in a sliced frame's first slice and freed in
+  // fade) and its carried grids' refinement is being built (its levels in flight, o.rbFence: the refined frame), or its
+  // slices are under way, or a picture is kept for its camera, block and carried state (sliceCam: it is checked; any other
+  // frame, a zoom's first, which draws the refinement of the scale before, is drawn in one frame as before): the target (8 bytes a sample) is made in a sliced frame's first slice and freed in
   // its last, and the kept layer (4 bytes a pixel) is freed by the first frame that is not sliced. A frame of more than
   // SLICE_PX device pixels (a phone's whole screen at dpr 2) is drawn in one frame. SLICE_PX = 0: none is sliced
   const SLICE_VERTS = 5e5, SLICE_PX = 1 << 20;
@@ -42,13 +42,10 @@
   function sliceWanted(st) {
     if (st.slice === undefined) return null;
     if (!st.slice || !SLICE_PX || !st.carry || st.motion || carryHeld || st.full || st.card || vpX || vpY || preActive || fw * fh > SLICE_PX || (api._lw && api._lw.noSlice)) return false;
-    const grids = [landC, ...landPP].filter(Boolean);
-    return grids.some((o) => o.rbFence) || (grids.some((o) => o.rfOn) && sliceSig(st) === sliceRefined);
+    return !!sl || [landC, ...landPP].some((o) => o && o.rbFence) || (!!sliceKept && sliceKept.cam === sliceCam(st));
   }
-  // (the camera, block and carried state of a frame: a frame of the last one that drew its own scale's refinement,
-  // sliceRefined, draws it again)
-  const sliceSig = (st) => JSON.stringify([st.cam, st.box, st.carry && st.carry.key]);
-  let sliceRefined = null;
+  // (a frame's camera, block and carried state: a frame of the kept picture's may draw the same)
+  const sliceCam = (st) => JSON.stringify([st.cam, st.box, st.carry && st.carry.key]);
   // drawLandscape's frame st on the screen: its slice begun (-> true: the frame draws into sl's target, or with a kept
   // picture is checked against it, sliceEnd after it), else false, and the slices under way and the kept picture ended
   // unless st is another pane's frame
@@ -68,6 +65,7 @@
     // (with a kept picture, a check: the frame's draws issue nothing, and are compared with the kept picture's, sliceKept.sig)
     if (!sl && sliceKept) sl = { gl, check: true, fbo: null, rbs: [], w: fw, h: fh, k: -1, sig: sliceKept.sig, done: 0, n: 0, bytes: 0 };
     if (!sl && !(sl = sliceMake())) return false;
+    if (sl.k < 0) sl.cam = sliceCam(st);
     sl.k++; sl.n = 0; sl.verts = 0; sl.cut = false; sl.prog = null; sl.pend = new Map(); sl.discard = false;
     UHELD = new WeakMap();
     sliceWrap(true);
@@ -191,7 +189,7 @@
       return;
     }
     const L = layerOf('slice');
-    sliceKept = { gl, w: fw, h: fh, sig: sl.sig };
+    sliceKept = { gl, w: fw, h: fh, sig: sl.sig, cam: sl.cam };
     sliceBytes(sl.bytes, fw * fh * 4);
     gl.disable(gl.SCISSOR_TEST);
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, sl.fbo);
@@ -205,10 +203,7 @@
   // GLR.drawLandscape: drawLandscape's frame, sliced where sliceBegin begins a slice
   function landSliced(st) {
     const on = !!st && sliceBegin(st);
-    try { return drawLandscape(st); } finally {
-      if (on) sliceEnd();
-      if (st && st.slice !== undefined) sliceRefined = [landC, ...landPP].some((o) => o && o.rfOn && o.rfCur) ? sliceSig(st) : null;
-    }
+    try { return drawLandscape(st); } finally { if (on) sliceEnd(); }
   }
   // GLR.sliceHeld: true, once, after a slice before a sliced frame's last, whose pane (ctx) keeps its picture: nothing is
   // to be copied to it or drawn on it (sl.ctx: the pane the slices are for)
