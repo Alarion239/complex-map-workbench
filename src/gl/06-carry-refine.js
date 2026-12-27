@@ -44,18 +44,26 @@
   }
   // The still wait's end, between frames: the last still frame's refinement call (carryRfAgain: its key and the call)
   // made again, now past the wait, makes the grids' levels passes with no screen frame, and the frame that reads them and
-  // draws the refined grids is asked for once the GPU has done them (gpuDone). None while the Play gate waits; a
-  // redraw at once when the carried state is another by now, or when no pass was made
+  // draws the refined grids is asked for once the GPU has done them (gpuDone). It runs after the next animation frame
+  // (a timeout started in its callback), so a frame the page has asked for by then is drawn first: one of another
+  // carried state (a scrub's next place) waits on its own, and one of this state is refined itself; either replaces
+  // carryRfAgain, and the call then does nothing. None while the Play gate waits; a redraw at once when no pass was made
   let carryRfAgain = null;
   function carryRfLevels() {
-    const a = carryRfAgain, p0 = carryRfStats.passes;
-    carryRfAgain = null;
-    if (carryHeld) return;
-    if (a && a.key === carryStillKey) a.again();
-    if (carryRfStats.passes === p0) { if (api.onReady) api.onReady({ main: true }); return; }
-    // (the passes' own redraw, rfPoll's 24 ms on, goes: that frame would find their levels still on the GPU under load)
-    clearTimeout(pollTimer); pollTimer = 0;
-    gpuDone().then(() => { if (!carryHeld && api.onReady) api.onReady({ main: true }); });
+    const a = carryRfAgain;
+    if (!a) return;
+    const run = () => {
+      if (carryRfAgain !== a) return;
+      carryRfAgain = null;
+      if (carryHeld || a.key !== carryStillKey) return;
+      const p0 = carryRfStats.passes;
+      a.again();
+      if (carryRfStats.passes === p0) { if (api.onReady) api.onReady({ main: true }); return; }
+      // (the passes' own redraw, rfPoll's 24 ms on, goes: that frame would find their levels still on the GPU under load)
+      clearTimeout(pollTimer); pollTimer = 0;
+      gpuDone().then(() => { if (!carryHeld && api.onReady) api.onReady({ main: true }); });
+    };
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => setTimeout(run, 0)); else run();
   }
   // grid o (N points a side; polar: a patch, null the box's) of the carried frame st, in the carried state held (its key
   // without the scale): with run, its refinement made or advanced, at most cap evaluations. o.rfCur: its refinement is
