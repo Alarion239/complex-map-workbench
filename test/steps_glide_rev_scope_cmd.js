@@ -13,13 +13,14 @@
 //   at most the page's longest other link + LINK_SLACK_MS. Where the key's queue time falls inside the link's span the
 //   run says so (overlap); else that is listed in noCheck. S4, a link that ends in the background ('parallel'), is
 //   judged where the renderer has KHR_parallel_shader_compile, and listed in noCheck where it has not;
-// - S2: the queue run out with Everywhere shown, the table has landed and a REV program is linked; switched to Inside
-//   regions, the page reads ready within S2_MS and the press links no inverse program. S2_MS is a warm driver cache's
-//   bar: the switch is judged on a page of its own (S2) opened after S1's page has drawn Inside's programs, so the
-//   driver's shader cache holds them. The same switch on S3's page (S2 first), before any page of the run has drawn
-//   them, is the first use of their pipelines when the cache is cold for them (the first run after a change to their
-//   shaders, as a trial's fresh worktree: 1,058 against 1,055), a different condition: its time is in info.s2first and
-//   noCheck, its other parts judged as S2's;
+// - S2: the queue run out with Everywhere shown, the table has landed and a REV program is linked, the page's first
+//   glide landed on plane 1 and the thread taken back to plane z before the switch (the Inside jobs wait for a first
+//   landing, svScopeHeld); switched to Inside regions, the page reads ready within S2_MS and the press links no inverse
+//   program. S2_MS is a warm driver cache's bar: the switch is judged on a page of its own (S2) opened after S1's page
+//   has drawn Inside's programs, so the driver's shader cache holds them. The same switch on S3's page (S2 first),
+//   before any page of the run has drawn them, is the first use of their pipelines when the cache is cold for them (the
+//   first run after a change to their shaders, as a trial's fresh worktree: 1,058 against 1,055), a different
+//   condition: its time is in info.s2first and noCheck, its other parts judged as S2's;
 // - S1 (Inside regions shown): the queue run out, the jobs linked one REV program (Inside's glide's, none for
 //   Everywhere's jobs); switched to Everywhere, the press links no inverse program.
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info, noCheck } (noCheck: the rows
@@ -29,9 +30,10 @@ const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return !
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT)
   || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 // (S2_MS: the switch to Inside's ready, the largest of 6 runs on llvmpipe, 980 ms, + 75, rounded down to 5; base reads
-// 2823-3063 ms. LINK_SLACK_MS: the REV link against the page's longest other link.
-// FIRST_REST_MS: the rest before the first glide, 2 x TABLE_ASK_MS, the latest the table is asked for after ready with the
-// jobs run at once (3-4 s))
+// 2823-3063 ms. With the first glide landed and the thread back on plane z before the switch, it read 549, 607 and 548
+// ms in three runs at 21f2a1130, within those readings. LINK_SLACK_MS: the REV link against the page's longest other
+// link. FIRST_REST_MS: the rest before the first glide, 2 x TABLE_ASK_MS, the latest the table is asked for after ready
+// with the jobs run at once (3-4 s))
 const WAIT_MS = 120000, S2_MS = 1055, LINK_SLACK_MS = 10, TABLE_ASK_MS = 4000, FIRST_REST_MS = 2 * TABLE_ASK_MS;
 const ns = `svgrs${Date.now()}`;
 const state = (scope) => ({ v3: true, v4: true, nextId: 50, focus: 0, rightMode: 'image',

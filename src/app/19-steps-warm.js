@@ -674,7 +674,9 @@
   // and, for a wait for the glides through steps G
   // (SV.gate.G, a step's press or a play's first), a job of a step outside G other than the regions' mask and the half job,
   // which svInvList and svInvCount count for any G (a seed job waits as its step's glide jobs do)
-  const svInvPutOff = (job) => !!SV.gate && !job.half && (!!job.scope || (!!job.layer && !svLayerCold(SV.gate.G, job.b, job.u)) || (job.u == null && !job.land && !job.seed) || (!!SV.gate.G && !job.mask && !SV.gate.G.includes(job.b)));
+  const svInvPutOff = (job) => !!SV.gate && !job.half && (!!job.scope
+    || (!!job.layer && !svLayerCold(SV.gate.G, job.b, job.u)) || (job.u == null && !job.land && !job.seed)
+    || (!!SV.gate.G && !job.mask && !SV.gate.G.includes(job.b)));
   // (gen: the queue's, svInvGen; a step of an earlier queue ends it, so two queues of one key never both go on)
   function svInvWarmNext(gen = svInvGen) {
     if (gen !== svInvGen) return;

@@ -120,15 +120,16 @@ for (const [name, input] of Object.entries(INPUTS)) {
 // ---- an All-at-once press behind the gate with layer jobs done before queued
 // The page again with All at once on (sv.all), the queue run out (each glide's layer job done once, svLayerDone); a pan
 // with the layer jobs held (__cmwSteps({ holdLayer })) queues the glides' jobs again for the new window, and the layer
-// jobs they queue when done wait. Then a press from z to the last plane, a glide all at once (its span; the gate's G none, so svReady counts
-// every layer job queued), and the hold let go: the gate releases, and the glide, all at once (its span from z to the
-// last plane), moves the thread within RELEASE_MS with no Cancel. Control: before the press the queue holds layer jobs and ready reads false, and the press waits behind
-// the gate. The span is read in the first frame after the press that has one: the first frame that sees the thread moved
-// may come after the glide has landed (a long first glide frame), and the landing clears it (svArrive); the watch ends
-// once the thread has moved and the span was read or the thread is at rest again.
+// jobs they queue when done wait. Then a press from z to the last plane, a glide all at once (its span; the gate's G
+// none, so svReady counts every layer job queued), and the hold let go: the gate releases, and the glide, all at once
+// (its span from z to the last plane), moves the thread within RELEASE_MS with no Cancel. Control: before the press the
+// queue holds layer jobs and ready reads false, and the press waits behind the gate. The span is read in the first
+// frame after the press that has one: the first frame that sees the thread moved may come after the glide has landed (a
+// long first glide frame), and the landing clears it (svArrive); the watch ends once the thread has moved and the span
+// was read or the thread is at rest again.
 {
-  // (the bound of a row whose fault is a wait for ever: far above the release, which reads under 1 s on llvmpipe, 425 ms
-  // on test design's host and 336, 422, 413 and 414 ms in four runs at 21f2a1130, the move 891-1101 ms)
+  // (the bound of a row whose fault is a wait for ever: far above the release, which reads under 1 s on llvmpipe, 425
+  // ms on test design's host and 336, 422, 413 and 414 ms in four runs at 21f2a1130, the move 891-1101 ms)
   const RELEASE_MS = 60000;
   const nsAll = `svwinall${Date.now()}`;
   await load(nsAll, Object.assign({}, STATE, { sv: Object.assign({}, STATE.sv, { all: true }) }));
@@ -137,9 +138,12 @@ for (const [name, input] of Object.entries(INPUTS)) {
   await ev('__cmwSteps({ holdLayer: true }), 1');
   const [x0, y0, x1, y1] = await panAt();
   await drag(x0, y0, x0 + (x1 - x0) / 2, y0 + (y1 - y0) / 2, STROKE_MOVES, MOVE_MS);
-  const q = await settled({ max: WAIT_MS, until: '(q => q.invJobs.some((j) => j.layer) && !q.ready.ready && !q.moving)(__cmwSteps())' });
-  const before = await ev(`(q => ({ jobs: q.invJobs.map((j) => [j.b, j.u, j.layer ? 'layer' : '']), ready: q.ready.ready, homAll: q.homAll }))(__cmwSteps())`);
-  const press = await ev(`(() => { const t = performance.now(), last = __cmwSteps().planes.length - 1, q = __cmwSteps({ go: last });
+  const q = await settled({ max: WAIT_MS,
+    until: '(q => q.invJobs.some((j) => j.layer) && !q.ready.ready && !q.moving)(__cmwSteps())' });
+  const before = await ev(`(q => ({ jobs: q.invJobs.map((j) => [j.b, j.u, j.layer ? 'layer' : '']),
+    ready: q.ready.ready, homAll: q.homAll }))(__cmwSteps())`);
+  const press = await ev(`(() => {
+    const t = performance.now(), last = __cmwSteps().planes.length - 1, q = __cmwSteps({ go: last });
     const r = { last, gating: q.gating };
     __cmwSteps({ holdLayer: false });
     window.__wiAll = { t, released: 0, moved: 0, span: null, rest: false };
@@ -156,13 +160,18 @@ for (const [name, input] of Object.entries(INPUTS)) {
     return r; })()`);
   const rel = await settled({ max: RELEASE_MS + 5000, only: true,
     until: `(W => !!W.moved && (!!W.span || W.rest) || performance.now() - W.t > ${RELEASE_MS})(window.__wiAll)` });
-  const after = await ev(`(q => Object.assign({ gating: q.gating, x: +q.x.toFixed(3), jobs: q.invJobs.map((j) => [j.b, j.u, j.layer ? 'layer' : '']),
-    taken: __cmwInvTaken().filter((j) => j.t >= window.__wiAll.t).slice(-8).map((j) => j.kind) }, window.__wiAll))(__cmwSteps())`);
+  const after = await ev(`(q => Object.assign({ gating: q.gating, x: +q.x.toFixed(3),
+    jobs: q.invJobs.map((j) => [j.b, j.u, j.layer ? 'layer' : '']),
+    taken: __cmwInvTaken().filter((j) => j.t >= window.__wiAll.t).slice(-8).map((j) => j.kind) },
+    window.__wiAll))(__cmwSteps())`);
   if (after.gating) await ev('__cmwSteps({ play: 0 }), 1');
-  const r = info['all at once behind the gate, layer jobs done before'] = { queued: q.ok, before, press, settled: rel.ok, after };
-  ok('all at once behind the gate: control: before the press layer jobs are queued and ready reads false, and the press, from z to the last plane with All at once on, waits behind the gate',
+  const r = info['all at once behind the gate, layer jobs done before'] = { queued: q.ok, before, press,
+    settled: rel.ok, after };
+  ok('all at once behind the gate: control: before the press layer jobs are queued and ready reads false, and the'
+    + ' press, from z to the last plane with All at once on, waits behind the gate',
     q.ok && before.homAll && press.last >= 2 && press.gating, r);
-  ok(`all at once behind the gate, layer jobs done before queued: the gate releases and the glide moves within ${RELEASE_MS} ms, with no Cancel`,
+  ok(`all at once behind the gate, layer jobs done before queued: the gate releases and the glide moves within`
+    + ` ${RELEASE_MS} ms, with no Cancel`,
     after.released > 0 && after.moved > 0 && !!after.span && after.span.x0 === 0 && after.span.x1 === press.last, r);
 }
 const exc = (await logs()).filter((x) => (x.t === 'EXC' || x.t === 'error' || x.t === 'log-error') && !/Failed to load resource/.test(x.m || ''));
