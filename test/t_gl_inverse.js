@@ -178,7 +178,7 @@ for (const t of TYPES) {
   // the compositing past the buffer (INV_HEAD / INV_MAIN): rejected and dropped candidates enter through ixTr; the stop
   // is off when K > B for the own alpha (uKall)
   const head = GLR._src.INV_HEAD(8, ''), main = GLR._src.INV_MAIN(false);
-  check('INV_HEAD: ixRest on rejection and on a full buffer', /pos >= min\(IX_B, ixK\(\) \+ 2\)\) \{[^]*?if \(pos >= IX_B \|\| !\(D - dK <= ixKeepBand\(dK\)\)\) \{ ixRest\(cv, ga\); return; \}\n {2}\}/.test(head) && /if \(nb == IX_B\) ixRest\(bC\[IX_B - 1\], bG\[IX_B - 1\]\);/.test(head));
+  check('INV_HEAD: ixRest on rejection and on a full buffer', /pos >= min\(IX_BN, ixK\(\) \+ 2\)\) \{[^]*?if \(pos >= IX_BN \|\| !\(D - dK <= ixKeepBand\(dK\)\)\) \{ ixRest\(cv, ga\); return; \}\n {2}\}/.test(head) && /if \(nb == IX_BN\) \{ float lc = 0\.0, lg = 0\.0; IX_LAST\(bC, lc\) IX_LAST\(bG, lg\) ixRest\(lc, lg\); \}/.test(head));
   // (ixTieOrder reorders the buffer by ixSwap: every per-entry array of the buffer, the lazy pass's bS among them, moves
   // with its entry: read from entry i, swapped with entry j, written to entry i, else an entry reads another's direction,
   // key, colour or shading after the reorder)
@@ -194,7 +194,7 @@ for (const t of TYPES) {
   check('INV_HEAD: the early stop\'s front (ixDK) takes stacked members of one set as their union, as InvPatterns.satKey',
     /T \*= 1\.0 - ixLayerA\(i, a, bC\[i\], a\); if \(T < IX_SAT_T && i >= ixK\(\) - 1\) dk = bD\[i\];/.test(head)
     && /T \*= 1 - layerA\(ent, i, a, ent\[i\]\.cv\);/.test(String(ctx.InvPatterns.satKey)));
-  check('INV_HEAD: no early stop when K > B and uKall', /if \(uKall > 0 && uKsat > IX_B\) return 1e38;/.test(head));
+  check('INV_HEAD: no early stop when K > B and uKall', /if \(uKall > 0 && uKsat > IX_BN\) return 1e38;/.test(head));
   check('INV_MAIN: the rest composites through ixTr, then the tail closure', /C \+= T \* \(1\.0 - ixTr\) \* mc; T \*= ixTr;/.test(main) && /if \(ixTailInf \|\| uLastOpaque == 1\) \{ C \+= T \* mc; T = 0\.0; \}/.test(main) && !/nCov > IX_B/.test(main));
   check('INV_MAIN: with uLastOpaque the farthest buffered layer composites at alpha 1, after the tail\'s run is folded in',
     /float ixCompA\(int i\) \{\n {2}bool farthest = uLastOpaque == 1 && i == nb - 1 && ixTr >= 1\.0 && !ixTailInf;\n {2}return ixLayerA\(i, farthest \? 1\.0 : uAlpha, bC\[i\] \/ U, uAlpha\);/.test(head)
@@ -302,7 +302,7 @@ for (const t of TYPES) {
 // ---- the tail rule and the next-member bound in the shader text (13.14) ----
 {
   const head = GLR._src.INV_HEAD(8, '');
-  check('INV_HEAD: ixDKTail returns the buffer\'s last key only with uIxTail, K > B for the own alpha, a full buffer and U final', /if \(uIxTail == 0 \|\| !\(uKall > 0 && uKsat > IX_B\) \|\| nb < IX_B \|\| !\(U >= 1\.0\)\) return 1e38;\s*return IX_FADE_DK\(bD\[IX_B - 1\]\);/.test(head));
+  check('INV_HEAD: ixDKTail returns the buffer\'s last key only with uIxTail, K > B for the own alpha, a full buffer and U final', /if \(uIxTail == 0 \|\| !\(uKall > 0 && uKsat > IX_BN\) \|\| nb < IX_BN \|\| !\(U >= 1\.0\)\) return 1e38;\s*float d = 0\.0; IX_LAST\(bD, d\)\s*return IX_FADE_DK\(d\);/.test(head));
   // (IX_FADE_DK: the key itself, or in a carried colour's pass with a glide's fading poles (uSingF) no smaller than the
   // start front's smallest key, ixSDm, so the walk stops only past it; #3267)
   check('INV_HEAD: IX_FADE_DK is the key itself, with fading poles in a carried pass at least the start front\'s smallest key', /#ifdef IX_CARRY[^]*#define IX_FADE_DK\(dk\) \(uSingF != 0 \? max\(dk, ixSDm\) : \(dk\)\)[^]*#else[^]*#define IX_FADE_DK\(dk\) dk\n[^]*#endif/.test(head));
