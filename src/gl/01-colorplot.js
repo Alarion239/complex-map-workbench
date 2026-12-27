@@ -8,13 +8,16 @@
   const NO_FIN = `
 bool noFin(vec2 w) { return !(abs(w.x) < 3e38 && abs(w.y) < 3e38); }
 `;
+  // F is evaluated at one place, in main's sample loop: the centre alone for the plain plot; for uNoValue, the corners
+  // too, and the pixel's points where the corners and the centre do not all agree. The loop's count is set from the uniform,
+  // so no compiler unrolls it: the program holds one copy of F, the chain's whole map, which unrolled loops would copy 21
+  // times (test/t_color_plot_one_f.js). nvOffset(s): sample s's offset from the pixel's centre p, in pixels: 0 the centre,
+  // 1 to 4 the corners, then the NV_N x NV_N points of the pixel, row i by column j at s = NV_CORNERS + 1 + i NV_N + j
   const COLORPLOT_FS = NO_FIN + `
 uniform vec2 uCenter; uniform vec2 uInvScale; uniform vec4 uVp; uniform int uNoValue;
 out vec4 o;
 const int NV_N = 4;
 vec3 noValueCol(vec2 w) { return abs(w.x) > 3e38 || abs(w.y) > 3e38 ? vec3(0.96078) : nanHatch(gl_FragCoord.xy, uDpr); }
-// the sample s's offset from the pixel's centre p, in pixels: 0 the centre, 1 to 4 the corners, then the NV_N x NV_N points
-// of the pixel, row i by column j at s = NV_CORNERS + 1 + i NV_N + j
 const int NV_CORNERS = 4;
 vec2 nvOffset(int s) {
   if (s <= NV_CORNERS) return 0.5 * vec2(s == 2 || s == 4 ? 1.0 : -1.0, s >= 3 ? 1.0 : -1.0);
@@ -23,9 +26,6 @@ vec2 nvOffset(int s) {
 }
 void main() {
   vec2 p = gl_FragCoord.xy - uVp.xy - 0.5 * uVp.zw, w = vec2(0.0), wn = vec2(0.0);
-  // (F is evaluated at one place in the program, in this loop: the centre alone for the plain plot; for uNoValue, the
-  // corners too, and the pixel's points where the corners and the centre do not all agree. A loop whose count the uniform
-  // sets is not unrolled, so the compiler builds one copy of F where unrolled loops would build 21)
   bool c = false, edge = false;
   float n = 0.0;
   int last = uNoValue == 1 ? NV_CORNERS : 0;
