@@ -1186,7 +1186,8 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
   // walk. The signature is what the draw binds (reptSig): the program, the value of every uniform set on it (recorded as
   // set, shadowUniforms), the texture bound to each of its samplers with its contents' version, the viewport, the rect
   // and the context's generation; a sampler bound to a texture whose version is not known makes the draw uncacheable,
-  // and it then draws whole. st.whole (an export) draws every tile in the one call, pass B over every tile (no query).
+  // and it then draws whole. st.whole (an export) draws every tile in the one call, pass B over every tile (no query)
+  // where a search can outlast pass A's budget, and none where it cannot.
   // A glide frame's REPT op (its map the copies' homotopy, not its step's own: InvOps.opRept's own false) is drawn once,
   // at its u: it is walked whole and composited in the same call, as an uncacheable draw is, and keeps no target (one
   // per frame would push the parked planes' walks out of REPT_ACC_KEEP, and a frame answering 'pending' would stand in
@@ -1350,6 +1351,9 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
       if (E.phase === 'A') {
         if (E.next < E.tilesA.length) walk(E.A, 1, E.tilesA, whole);
         if (E.next < E.tilesA.length) break;
+        // (a search of n levels solves at most (3^n - 1) / 2 nodes: where that is within the first pass's budget, every
+        // pixel's search ends in pass A, so a whole draw's A is final and pass B, which would walk no pixel, is not drawn)
+        if (whole && op0 && op0.kind === 'REPT' && (Inverse.REPT_DEG ** op0.p.n - 1) / 2 <= fast) { E.phase = 'done'; E.src = E.A; break; }
         if (!E.B) {
           E.tilesB = tilesB(); E.B = reptTarget(w, h);
           gl.bindFramebuffer(gl.FRAMEBUFFER, E.B.fbo); gl.disable(gl.SCISSOR_TEST); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
