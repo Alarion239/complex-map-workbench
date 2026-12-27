@@ -173,12 +173,13 @@ ${key ? '  vec2 sa = vPk;\n' + PRE_KEY : ''}  o = vec4(0.0);
 `;
   // The map cache's pass as a fragment pass (tfRegion where floats can be drawn into; runPts, 04-tex-pass.js): pixel i
   // of the W x H RG32F target, row by row, is the point TF_REGION_VS's point pass writes there (TF_EMIT: template point
-  // i % uP of instance i / uP), its triangle's corners (aAB, aC) from the mesh's texture (two RGBA32F texels an instance,
-  // uRtW wide, as the target: meshTexOf) and its template point from the template's (uTpl), mapped by the same arithmetic: the same
-  // places as the point pass (bit for bit on llvmpipe). With a negative uP it is the lines' cache (uP is then minus its template size), TF_LINE_VS's point instead:
-  // uMesh holds the segments (P0.xy, P1.xy, one RGBA32F texel an instance: segTexOf) and uTpl the lines' template, whose
-  // point's x is t along the segment. A pixel past the points is never read, as a point pass's texel past its count;
-  // one whose instance the texture does not hold writes 0
+  // i % uP of instance i / uP), its triangle's corners (aAB, aC) from the mesh's texture (two RGBA32F texels an
+  // instance, uRtW wide, as the target: meshTexOf) and its template point from the template's (uTpl), mapped by the same
+  // arithmetic: the same places as the point pass (bit for bit on llvmpipe). With a negative uP it is the lines' cache
+  // (uP is then minus its template size), TF_LINE_VS's point instead: uMesh holds the segments (P0.xy, P1.xy, one
+  // RGBA32F texel an instance: segTexOf) and uTpl the lines' template, whose point's x is t along the segment. A pixel
+  // past the points is never read, as a point pass's texel past its count; one whose instance the texture does not hold
+  // writes 0
   const TF_REGION_FS = `
 uniform highp sampler2D uMesh; uniform highp sampler2D uTpl; uniform int uP; uniform int uRtW;
 vec4 aAB; vec2 aC;
