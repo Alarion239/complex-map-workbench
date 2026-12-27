@@ -52,7 +52,8 @@
 // - no WebGL call is made inside a pass slice, over the run (__cmwSmPassGl), at any load;
 // - the timing rows (the slices') are judged where ci/perf_busy.js's guard reads the machine quiet from the run's start
 //   (waiting up to QUIET_MS for it, guardWait) to its end (sectionGuard: foreign CPU where /proc is, else the 1-min
-//   load); else they are listed in noCheck (ci/browser_no_check.js). Under 2 busy cores KEYED's slices reach 24.7 ms of CPU time, and the others 7.9
+//   load); else they are listed in noCheck (ci/browser_no_check.js). Under 2 busy cores KEYED's slices reach 24.7 ms of CPU
+//   time, and the others 7.9
 //   (their runs' largest + 2 SD 9.53 ms, 0.47 ms under SLICE_CAP): the cap and 1 % rows keep the guard with the
 //   ceiling and count rows, which need it;
 // - at every case: no drawn leaf a boundary crosses lies farther than half a CSS px from its chord, with the

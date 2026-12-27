@@ -25,9 +25,10 @@
 //   guardKind(root)          -> 'foreign' where /proc/stat is readable (Linux), else 'load' (mac-gpu, Windows)
 //   guardWait(opts)          -> waits for a quiet machine and starts the judged section. The load guard: quietWait under
 //                               the 1-minute load limit (opts.limit, defaultLoadMax by default). The foreign-CPU guard:
-//                               reads foreign cores since the last section's reading (or the module's load) when that
-//                               spans a poll, else over a poll (pollMs), then over each poll until under FOREIGN_MAX, at
-//                               most maxWaitMs.
+//                               reads foreign cores since the last section's reading when that spans a poll, else over a
+//                               poll (pollMs), then over each poll until under FOREIGN_MAX, at most maxWaitMs. Requiring
+//                               the module starts no meter: the first guardWait polls, and each sectionGuard starts the
+//                               meter the next guardWait reads.
 //                               Resolves { guard, before, after, waitedMs, quiet }. opts as quietWait's, and proc
 //                               ({ root, roots, hz }, the foreign meter's; null takes the load guard anywhere)
 //   sectionGuard(opts)       -> reads the section up to now: { guard, quiet, foreign (cores, null under the load guard),
@@ -44,6 +45,10 @@
 //                               root ('/proc'), roots ([process.pid]), hz (getconf CLK_TCK), clock() (ms)
 //   FOREIGN_MAX              -> the foreign cores at and over which a section is busy (its calibration: ci/README.md,
 //                               Perf on a loaded machine)
+//
+// The 1-minute-load guard (quietWait, sectionLoad) still judges steps_glide_all_skip, steps_rest_reach,
+// steps_glide_far_marks, steps_pre_retry, steps_rest_front and steps_sphere_copies_mask (on the integration head, not on
+// this branch); they return no `guard` reading, so notJudged never sees them (follow-up: #4210).
 //
 // Foreign cores. On the 4-core llvmpipe runner the suite's own llvmpipe threads lift the 1-minute load to 2.4-3.1 on a
 // quiet machine, so the load cannot tell quiet from disturbed (#4068). Foreign cores are the CPU spent outside the
@@ -196,16 +201,18 @@ function foreignMeter({ root = PROC, roots = [process.pid], hz = clockTicks(), c
 // the tally
 let guard = null;
 const tally = { guard: null, limit: null, read: 0, judged: 0, readings: [] };
-// the foreign meter since the last section's reading (or since this module was loaded): { key (its proc options), t,
-// meter }. guardWait reads it, so a machine quiet since then starts the section at once, as quietWait does: a poll of
-// its own would put a second's sleep before every section, and a scene that holds its page for its wait moves on in it
+// the foreign meter since the last section's reading: { key (its proc options), t, meter }, null before the first
+// section's reading. guardWait reads it, so a machine quiet since then starts the section at once, as quietWait does: a
+// poll of its own would put a second's sleep before every section, and a scene that holds its page for its wait moves on
+// in it. The first guardWait has none and polls
 let pre = null;
-const preMeter = (proc, clock) => { pre = { key: JSON.stringify(proc || {}), t: clock(), meter: foreignMeter(Object.assign({ clock }, proc)) }; };
-if (guardKind() === 'foreign') preMeter(undefined, Date.now);
+const preMeter = (proc, clock) => {
+  pre = { key: JSON.stringify(proc || {}), t: clock(), meter: foreignMeter(Object.assign({ clock }, proc)) };
+};
 
 async function guardWait(o = {}) {
-  const { maxWaitMs = MAX_WAIT_MS, pollMs = POLL_MS, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), clock = Date.now,
-    load = () => os.loadavg()[0], sampleMs = SAMPLE_MS, every = everyMs, proc } = o;
+  const { maxWaitMs = MAX_WAIT_MS, pollMs = POLL_MS, sleep = (ms) => new Promise((r) => setTimeout(r, ms)),
+    clock = Date.now, load = () => os.loadavg()[0], sampleMs = SAMPLE_MS, every = everyMs, proc } = o;
   if (proc === null || guardKind(proc && proc.root) === 'load') {
     const limit = o.limit === undefined ? defaultLoadMax(os.cpus().length) : o.limit;
     const r = await quietWait(Object.assign({ log: () => {} }, o, { limit }));
@@ -259,5 +266,5 @@ function attemptTally(perPass, metric) {
 
 const shardExit = (fails, busy) => (fails ? 1 : busy ? 3 : 0);
 
-module.exports = { defaultLoadMax, topProcesses, quietWait, watchLoad, sectionLoad, attemptTally, shardExit, guardKind, guardWait,
-  sectionGuard, guardTally, foreignMeter, FOREIGN_MAX };
+module.exports = { defaultLoadMax, topProcesses, quietWait, watchLoad, sectionLoad, attemptTally, shardExit, guardKind,
+  guardWait, sectionGuard, guardTally, foreignMeter, FOREIGN_MAX };

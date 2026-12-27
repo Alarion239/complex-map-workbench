@@ -46,7 +46,7 @@ const RATIO = { 1: { 1.05: SPREAD, 1.5: 0.54 }, 2: { 1.05: 0.53, 1.5: 0.38 } };
 const BUSY = process.mainModule.require(path.join(DIR, '..', '..', 'ci', 'perf_busy.js')), QUIET_MS = 60000;
 // (CMW_STSKIP_BUSY: every section read as busy, for the hand run that checks the guard: above)
 const FORCED_BUSY = !!process.env.CMW_STSKIP_BUSY;
-const quietLoad = async () => (await BUSY.guardWait({ maxWaitMs: QUIET_MS, pollMs: 1000, sleep })).after;
+const guardReading = async () => (await BUSY.guardWait({ maxWaitMs: QUIET_MS, pollMs: 1000, sleep })).after;
 // (the renderer the bounds hold for: llvmpipe, or one it cannot read)
 const timedOn = (renderer) => !renderer || /llvmpipe/.test(renderer);
 // (whether a ratio row is judged: on that renderer, in a section the guard read quiet)
@@ -117,7 +117,7 @@ for (const dpr of [1, 2]) {
     await settled({ max: 180000, until: '!__cmwSteps().gating && Math.abs(__cmwSvX() - 1.04) < 1e-6' });
     for (const x of HELD_X) {
       const at = `${name}, x ${x}, dpr ${dpr}`;
-      const bound = name === SCENES[0][0] && RATIO[dpr][x], wait = bound ? await quietLoad() : null;
+      const bound = name === SCENES[0][0] && RATIO[dpr][x], wait = bound ? await guardReading() : null;
       const off = await frame(x, { off: true }, `off${x}`), on = await frame(x, {}, `on${x}`);
       ok(`${at}: both frames held and read`, off.ok && on.ok, { off, on });
       ok(`${at}: each frame was drawn anew, the one with the exclusion on with it engaged`, on.on > 0 && off.on === 0 && off.off > 0, { off, on });
@@ -126,7 +126,8 @@ for (const dpr of [1, 2]) {
       const r = (info.ratio = info.ratio || {})[at] = +(on.ms / off.ms).toFixed(3);
       (info.ms = info.ms || {})[at] = { off: +off.ms.toFixed(1), on: +on.ms.toFixed(1) };
       if (bound) {
-        const g = BUSY.sectionGuard({ timed: timedOn(info.renderer) && bound !== SPREAD, busy: FORCED_BUSY }), loads = g.quiet ? g.note : g.why;
+        const g = BUSY.sectionGuard({ timed: timedOn(info.renderer) && bound !== SPREAD, busy: FORCED_BUSY });
+        const loads = g.quiet ? g.note : g.why;
         Object.assign(info.ms[at], { wait: +wait.toFixed(2), guard: g.note, judged: judged(info.renderer, g.quiet) });
         if (bound === SPREAD) noCheck.push(`${at}: the frame with the exclusion on over the one with it off, ${r}: its runs' spread is over half the way to 1 (RATIO); ci/skip_ab.js's pair row judges the place`);
         else if (info.ms[at].judged) ok(`${at}: the frame with the exclusion on takes at most ${bound} of the one with it off`, r <= bound, { off: off.ms, on: on.ms, r, loads });
