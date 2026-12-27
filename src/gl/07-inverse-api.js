@@ -1812,6 +1812,9 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     // false without KHR_parallel_shader_compile (SwiftShader, lavapipe): every link is synchronous, at
     // the draw that asks for it
     get parallelCompile() { return !!pcExt; },
+    // lines res' map cache under map (drawLines' template size M), evaluated into a scratch entry and drawn nowhere: what
+    // a line draw first makes, without its own pass -> whether it was made (true too where there is none to make)
+    warmLineCache(res, map, M = 8) { if (!res || !res.n || !rtOK || isIdent(map)) return true; const e = cached(res, false, M, map, null); return !!e && e !== PENDING; },
     // whether programs `names` of the current chain (static ones by name) are linked for map; never starts one (with no
     // chain there is no chain program to wait for: true, and the card draws as it would)
     // (tfLine is the lines' map cache, so the program tfName gives it)

@@ -1001,15 +1001,17 @@
   // its fence settles in, where a pane's frame draws)
   const svWarmCarryMade = () => { const k = svWarmLinesKick; svWarmLinesKick = null; if (k) setTimeout(k, 0); };
   // The speck's outline under each plane's rest map (the map cache of a plane at rest is tfRegion's mode 0 program, whose
-  // first draw the frame a glide lands in would otherwise make: svWarmCarry's before ready, svWarmLines' again) -> whether
+  // first draw the frame a glide lands in would otherwise make: svWarmCarry's before ready, cacheOnly: the cache's pass alone,
+  // without the lines' own draw; svWarmLines' after ready, the whole outline) -> whether
   // each was drawn; one whose program has not linked is asked for and left for the next try
-  function svWarmRestLines(res, pane) {
+  function svWarmRestLines(res, pane, cacheOnly) {
     const stroke = shapeStroke(SV_WARM, pane.dpr, { plane: 0 });
     let all = true;
     for (let k = 0; k <= nSteps(); k++) {
       const rest = stageMap(k);
-      if (GLR.linked(['tfLine', 'lineC'], rest)) GLR.drawLines(res, Object.assign({ map: rest, view: pane.view, dpr: pane.dpr, cpu: () => cpuMap(rest) }, stroke));
-      else { all = false; if (GLR.prestartNames) GLR.prestartNames(['tfLine', 'lineC'], [0]); }
+      if (!GLR.linked(['tfLine', 'lineC'], rest)) { all = false; if (GLR.prestartNames) GLR.prestartNames(['tfLine', 'lineC'], [0]); }
+      else if (cacheOnly) all = GLR.warmLineCache(res, rest) && all;
+      else GLR.drawLines(res, Object.assign({ map: rest, view: pane.view, dpr: pane.dpr, cpu: () => cpuMap(rest) }, stroke));
     }
     return all;
   }
