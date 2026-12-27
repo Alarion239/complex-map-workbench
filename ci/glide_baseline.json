@@ -5,7 +5,7 @@
    "clock": 50,
    "reps": 2,
    "places": 4,
-   "made": "8b3a34d36806a2ccb5c0d24e58f3e60fa2a656e1",
+   "made": "d3b429e7f28d6a18821673d45067082a734a6ed6",
    "scenes": {
     "poly": {
      "frames": 144,
@@ -27,9 +27,7 @@
       "drawColorPlot": 0.1389,
       "drawInverse.colour": 0.4722,
       "drawLines": 0.9722,
-      "inverseHalfCold": 0.0139,
       "inverseStopK": 6.9722,
-      "inverseWarmup": 0.0139,
       "layerDraw": 0.9167,
       "layerDrop": 0.1111,
       "layerKeep": 0.1111,
@@ -198,12 +196,12 @@
       "blit": 0.9722,
       "drawLandscape": 0.9722,
       "fitDist": 0.9722,
-      "inverseStopK": 0.0694,
+      "inverseStopK": 0.0139,
       "landGeom": 0.9722,
-      "onReady": 0.1597,
-      "packShapes": 0.0347,
+      "onReady": 0.0417,
+      "packShapes": 0.0069,
       "reptPendingTake": 1.9444,
-      "warmBarStep": 0.4444
+      "warmBarStep": 0.3681
      },
      "passDraws": {
       "drawLandscape": 27.8542
@@ -248,7 +246,7 @@
      "verts": 214851.1667,
      "mpx": 2.1993,
      "full": 3.4444,
-     "uni": 18.1111,
+     "uni": 18.0694,
      "gp": 0,
      "err": 0,
      "fbs": 0,
@@ -283,7 +281,7 @@
      "verts": 20.5,
      "mpx": 3.6316,
      "full": 5.8889,
-     "uni": 82.9861,
+     "uni": 83.0139,
      "gp": 0,
      "err": 0,
      "fbs": 0,
@@ -585,6 +583,13 @@
      ],
      "why": "#2824, ruling 8107697898: uGlide vec2 for uRim float, one u2f a moving frame in the fade's range.",
      "made": "8b3a34d36806a2ccb5c0d24e58f3e60fa2a656e1"
+    },
+    {
+     "keys": [
+      "cbsinall uni"
+     ],
+     "why": "#2824: a frame on a plane the glide passes now sets uGlide too, 4 more u2f calls over 144 frames (0.03 a frame).",
+     "made": "d3b429e7f28d6a18821673d45067082a734a6ed6"
     }
    ],
    "setup": [
