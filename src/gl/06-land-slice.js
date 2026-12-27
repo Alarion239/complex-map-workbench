@@ -4,7 +4,7 @@
   // pane at rest draws the same frame again (drawLandscape), into an offscreen target with the drawing buffer's samples
   // (sl.fbo) in place of the drawing buffer, and issues only its next draws into it: SLICE_VERTS vertices at most, one
   // draw at least. Its draws into other targets (its passes) run as they do in any frame. Until the last slice the page
-  // keeps its picture: blit copies nothing, and the app draws nothing over it (render3D). The next slice is asked for once
+  // keeps its picture: the app draws nothing on it (render3D, sliceHeld). The next slice is asked for once
   // the GPU has done this one (gpuDone), so a press or a drag waits for one slice at most. The last slice's target is
   // resolved into a layer of the frame's size and drawn into the drawing buffer texel for texel (layerDraw), which blit
   // copies to the page.
@@ -169,11 +169,20 @@
     if (!on) return drawLandscape(st);
     try { return drawLandscape(st); } finally { sliceEnd(); }
   }
-  // GLR.blit: the frame copied to ctx -> true; false, with nothing copied, after a slice before the last
-  function sliceBlit(ctx) {
-    if (sliceHold) { sliceHold = false; return false; }
-    blit(ctx);
+  // GLR.sliceHeld: true, once, after a slice before a sliced frame's last, whose pane (ctx) keeps its picture: nothing is
+  // to be copied to it or drawn on it (sl.ctx: the pane the slices are for)
+  function sliceHeld(ctx) {
+    if (!sliceHold) return false;
+    sliceHold = false;
+    if (sl) sl.ctx = ctx;
     return true;
+  }
+  // GLR.blit: the frame copied to ctx (nothing after a slice before the last); a frame of the slices' pane drawn
+  // otherwise, a glide's from its kept layers, ends them
+  function sliceBlit(ctx) {
+    if (sliceHeld(ctx)) return;
+    if (sl && sl.ctx === ctx) { sliceFree(); sliceStats.ended++; }
+    blit(ctx);
   }
   // the slices ended with nothing drawn (the Landscape leaves the pane: landRelease)
   function sliceDrop() {

@@ -10,7 +10,7 @@
 //     order, and nothing between (no slice's part of the frame, and no empty pane, is ever on the page);
 //   - A/B (0 px): the sliced refined picture against the same frame drawn in one frame (GLR._lw.noSlice), every pixel;
 // - press: the zoom again, and ▶ (key K) once the slices are under way: the slices end (sliceStats.ended), their target is
-//   freed by the glide's first frame, and no slice is drawn after the keydown.
+//   freed by the glide's first frame (read in the animation frame after it), and no slice is drawn from the keydown to it.
 // In the steps view (ci/suite_views.js). A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
@@ -82,10 +82,9 @@ const WATCH = `(() => { const cv = document.getElementById('canvasL'), x = cv.ge
 {
   await open('P');
   const s0 = await stats();
-  await ev(`(() => { const R = window.__lsl = { t0: 0, after: 0 }; const f = GLR.drawLandscape;
-    GLR.drawLandscape = function (st) { try { return f.apply(this, arguments); } finally { if (R.t0 && GLR.sliceStats && GLR.sliceStats.bytes > 0) R.after++; } };
-    window.addEventListener('keydown', (e) => { if (R.t0 || e.key.toLowerCase() !== 'k') return; R.t0 = performance.now();
-      const tick = () => { if (Math.abs(__cmwSteps().x - 1) > 1e-6) { R.bytes = GLR.sliceStats ? GLR.sliceStats.bytes : null; R.t1 = performance.now(); return; } requestAnimationFrame(tick); };
+  await ev(`(() => { const R = window.__lsl = { t0: 0 }, n = () => (GLR.sliceStats ? GLR.sliceStats.slices : null);
+    window.addEventListener('keydown', (e) => { if (R.t0 || e.key.toLowerCase() !== 'k') return; R.t0 = performance.now(); R.n0 = n();
+      const tick = () => { if (Math.abs(__cmwSteps().x - 1) > 1e-6) { R.n1 = n(); requestAnimationFrame(() => { R.bytes = GLR.sliceStats ? GLR.sliceStats.bytes : null; R.t1 = performance.now(); }); return; } requestAnimationFrame(tick); };
       requestAnimationFrame(tick); }, { capture: true }); return 1; })()`);
   await zoom();
   const under = await settled({ max: RF_WAIT, panes: false, until: '!!GLR.sliceStats && GLR.sliceStats.bytes > 0' });
@@ -95,6 +94,6 @@ const WATCH = `(() => { const cv = document.getElementById('canvasL'), x = cv.ge
   info.press = { under, r, s0, s1 };
   ok('press: the slices were under way at the press (control)', !!under.ok, info.press);
   ok('press: the slices end, and their target is freed by the glide\'s first frame', !!s1 && s1.ended > (s0 ? s0.ended : 0) && r.bytes === 0, info.press);
-  ok('press: no slice is drawn after the keydown', r.after === 0, info.press);
+  ok('press: no slice is drawn from the keydown to the glide\'s first frame', r.n0 != null && r.n1 === r.n0, info.press);
 }
 return { pass: fails.length === 0, fails, info };
