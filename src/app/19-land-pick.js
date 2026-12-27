@@ -1,7 +1,7 @@
   // ---------------- the pick on the Landscape's sheets ----------------
   // A carried Landscape at rest on a plane k past its source plane s (svLandRest: plane s's points carried to k) has a
   // sheet over each point w of plane k for each point of s carried to w: s's preimages of w in its box, each at its own
-  // height (render3D.pick.fibre). With the Pick tool, a press on one sheet picks its point z of plane s
+  // height (render3D.pick.fibre). With the Preimages tool (pick), a press on one sheet picks its point z of plane s
   // (pickLandSheet), and its twins, every point of s with the same image w, light on their own sheets. They are the
   // floor picker's lit twins (pickLight(s, k, z), floorPick), so a pick here is the pick of z on plane s that the floor
   // picker and the Stack make. The gestures are the Stack's (19-stack-pick.js) on the Landscape's camera, which a drag
@@ -29,14 +29,14 @@
   // a hint of phrases joined by " · ", each kept on one line (its spaces no-break, but after a comma, where a phrase
   // too long for a phone's readout, as ru «удерживайте и ведите, чтобы прочитать», may break), so a hint wraps between them
   function landPickPhrases(s) { return s.split(' · ').map((p) => p.replace(/([^,]) /g, '$1\u00a0')).join(' · '); }
-  // whether the Pick tool picks on the Landscape's sheets: the steps view's Landscape at rest on a plane past its source
+  // whether the Preimages tool (pick) picks on the Landscape's sheets: the steps view's Landscape at rest on a plane past its source
   // plane, whose last frame drew its sheets
   function landPickOn() {
     if (SV.surf !== 'land' || !lLand() || svMoving()) return false;
     const pk = render3D.pick;
     return !!(pk && pk.fibre);
   }
-  // A press on the Landscape (its orbit drag d, at (x, y) of pane; touch: a finger's): with the Pick tool, a click
+  // A press on the Landscape (its orbit drag d, at (x, y) of pane; touch: a finger's): with the Preimages tool (pick), a click
   // lights the twins of the point under it and a hold follows the pointer (d.landPick); a move before the hold leaves d
   // to turn the camera
   function landPickArm(d, pane, x, y, touch) {
@@ -86,7 +86,7 @@
     requestRender('L');
     return true;
   }
-  // Enter with the Pick tool on the focused Landscape: lights the twins of the sheet's point under the pane's centre; true
+  // Enter with the Preimages tool (pick) on the focused Landscape: lights the twins of the sheet's point under the pane's centre; true
   // when it acted
   function landPickKey() {
     if (tool !== 'pick' || !landPickOn()) return false;

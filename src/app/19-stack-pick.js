@@ -2,7 +2,7 @@
   // The Stack's levels are planes, each seen through its affine map (stackLevel), so the point of a level under the
   // pointer is that map's inverse at the pointer: a point of the flat plane's css px, and so a point z of the floor (the
   // plane shown) or a point w of the glass (the target's plane T = svT(), in the floor's own coordinates, as Look down's
-  // glass marks are). The pick follows the floor picker (19-floor-pick.js). With the Pick tool, in this order:
+  // glass marks are). The pick follows the floor picker (19-floor-pick.js). With the Preimages tool (pick), in this order:
   // - a press on the target's square on the glass (its radius handle at c + r, ldSquare) sets the target's radius to
   //   the distance from c of the glass's point under the pointer;
   // - a press on a glass's mark, the target's ring, drags the target, its centre under the pointer as it moves;
@@ -19,7 +19,7 @@
   // under it, the target's ring or its square, is drawn lit. Each drag is one edit, one undo step (pickUp). With the Disc
   // tool, a press on the floor and a drag out draws a disc on T about F(z₀). Any tool reads the hovered point in the left
   // readout: z on the floor, w on the glass with its count of preimages. From the keyboard, with the plane focused and
-  // the Pick tool, Shift+Enter pins the selected target's centre (or the view's centre) on the glass, and Enter lights the
+  // the Preimages tool (pick), Shift+Enter pins the selected target's centre (or the view's centre) on the glass, and Enter lights the
   // floor's twins (pickKey).
   // The camera turns apart from the pick: a drag with any other tool, the right or middle button or Shift with the Pick
   // tool, or two fingers (14-interaction.js). Esc puts out the picks one at a time: the pin, then the floor's lit twins,
@@ -34,7 +34,7 @@
   let stackHov = null;                 // the glass's point hovered or pinned: {sig, w, zs: [{z, mult}], more, pinned}
   let stackReadW = null;               // the glass's point the left readout reads (the idle readout leaves it, idleReadouts)
   let stackReadZ = null;               // the floor's lit point the left readout keeps when no point is hovered (a tap's)
-  let stackMarkHov = null;             // the mark the hover is over, with the Pick tool: 'ring' (the glass's), 'floor', or null
+  let stackMarkHov = null;             // the mark the hover is over, with the Preimages tool (pick): 'ring' (the glass's), 'floor', or null
 
   // the point under (x, y) (pane css px) on the level with map m: the flat plane's css px, or null where m is singular
   function stackUnmap(m, x, y) {
@@ -105,7 +105,7 @@
     stackHov = t ? Object.assign({ sig: pickSig(), pinned }, t) : null;
     requestRender('OL');
   }
-  // the glass's hovered or pinned point while it is the chain's and the Pick tool's, else null
+  // the glass's hovered or pinned point while it is the chain's and the Preimages tool (pick)'s, else null
   function stackHovNow() {
     if (stackHov && (stackHov.sig !== pickSig() || tool !== 'pick' || !stackOn())) stackHov = null;
     return stackHov;
@@ -142,7 +142,7 @@
     lr.innerHTML = `<span class="rp"><span class="rk"><span class="rw">${words}</span> <i>w</i>${sub(svT())}</span> <span class="rv">${fmtCxHtml(w)}</span></span>`;
     copyValue.L = CX.fmt(w, 6).replace(/\s/g, '');
   }
-  // The pointer moved over the Stack with no press held: the hovered point in the readouts, and with the Pick tool the
+  // The pointer moved over the Stack with no press held: the hovered point in the readouts, and with the Preimages tool (pick) the
   // glass's strands
   function stackHover(pane, x, y) {
     const hit = stackPick(pane, x, y), lv = stackPickLevel(pane, hit, x, y, 'hover');
@@ -164,7 +164,7 @@
     }
     requestRender('OL');
   }
-  // A press with the Pick tool (or the Disc tool) at (x, y) of the Stack (touch: a finger's): true when it picked (and set
+  // A press with the Preimages tool (pick) (or the Disc tool) at (x, y) of the Stack (touch: a finger's): true when it picked (and set
   // drag); false leaves the press to the camera
   function stackPickDown(pane, x, y, touch) {
     if ((tool !== 'pick' && tool !== 'disc') || !pickAvail()) return false;
@@ -252,7 +252,7 @@
       live.textContent = t.more ? $t('{n} preimages of {w} found on {plane}, and there may be more', { n, w: wt, plane }) : $tn('{n} preimage of {w} on {plane}', '{n} preimages of {w} on {plane}', n, { n, w: wt, plane });
     }
   }
-  // Shift+Enter with the Pick tool on the focused Stack: pins the selected target's centre on the glass, or the view's
+  // Shift+Enter with the Preimages tool (pick) on the focused Stack: pins the selected target's centre on the glass, or the view's
   // centre; true when it acted
   function stackPinKey() {
     if (tool !== 'pick' || !pickAvail() || !stackOn()) return false;

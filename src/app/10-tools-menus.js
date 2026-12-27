@@ -46,7 +46,7 @@
     ['cgrid', $t('Line grid'), '', $t('Drag a rectangle to fill with grid lines.')],
     ['pgrid', $t('Polar grid'), '', $t('Drag from the centre to set the radius.')],
     // (the steps view's floor picker, 19-floor-pick.js: shown where a later plane holds the target)
-    ['pick', $t('Pick'), 'X', $t('Press a point to light its twins, the points with the same image; drag out to draw a disc on the target plane; drag a lit patch to move it. Two fingers or the right button pan. With the plane focused, Enter lights the twins of the selected point, Enter again adds the disc.')],
+    ['pick', $tx('tool', 'Preimages'), 'X', $t('Press a point to light its twins, the points with the same image; drag out to draw a disc on the target plane; drag a lit patch to move it. Two fingers or the right button pan. With the plane focused, Enter lights the twins of the selected point, Enter again adds the disc.')],
   ].concat(Construct.toolRows());   // (the Construct group, construct.js)
   Object.assign(ICON, Construct.ICON);
   function buildTools() {
@@ -60,18 +60,21 @@
       // the description is the tooltip's second line (item 3: no hint line under the tools)
       ((group === 'construct' && cmGrid) || host).append(h('button', { class: 'tool' + (tool === id ? ' on' : ''), 'data-tool': id, 'data-tip': tip, 'data-desc': desc, 'aria-label': label, 'aria-description': desc, 'aria-pressed': String(tool === id), onclick: () => setTool(id), html: `${ICON[id]}<span>${tile || label}</span>` }));
       if (rail && group === 'construct' && id === 'circle3') rail.append(h('span', { class: 'rail-sep', 'aria-hidden': 'true' }));
-      // (the tablet rail keeps to the drawing tools: Pick, which shows only on some planes of the steps view, is in the
+      // (the tablet rail keeps to the drawing tools: Preimages (pick), which shows only on some planes of the steps view, is in the
       // drawer and on its key; the rail fits its height on a resize of the panel, not when a tool appears)
       if (rail && id !== 'pick') rail.append(h('button', { class: 'tool rail-tool' + (tool === id ? ' on' : ''), 'data-tool': id, 'data-tip': tip, 'data-desc': desc, 'aria-label': label, 'aria-description': desc, onclick: () => setTool(id), html: ICON[id] }));
     }
-    // a phone's tool tile (58 px) shows the name on one line: in Russian a short form where the full name,
-    // which the desktop grid hyphenates, is wider than the tile (phone.js reads data-phl)
+    // a phone's tool tile (58 px) shows the name on one line: in Russian and Italian a short form where the full
+    // name, which the desktop grid hyphenates, is wider than the tile; in English the Preimages tile alone has a
+    // break point in its name (phone.js reads data-phl)
     if (I18N.lang !== 'en') {
       const PHL = { circle: $tx('phone tile', 'Circle'), rect: $tx('phone tile', 'Rectangle'), polygon: $tx('phone tile', 'Polygon'), halfplane: $tx('phone tile', 'Half-plane'),
         meet: $tx('phone tile', 'Intersect'), bisector: $tx('phone tile', 'Bisector'), perp: $tx('phone tile', 'Perpendicular'),
         hyper: $tx('phone tile', 'Hyperbolic'),   // (the seventh Construct tool)
-        pick: $tx('phone tile', 'Pick') };
+        pick: $tx('phone tile', 'Preimages') };
       for (const b of [...host.querySelectorAll('.tool[data-tool]'), ...(cmGrid ? cmGrid.querySelectorAll('.tool[data-tool]') : [])]) { const v = PHL[b.dataset.tool]; if (v) { b.dataset.phl = v; const sp = b.querySelector(':scope > span'); if (sp) sp.dataset.phl = v; } }
+    } else {
+      for (const b of host.querySelectorAll('button.tool[data-tool="pick"]')) /** @type {HTMLElement} */ (b).dataset.phl = 'Pre\u00adimages';
     }
     // Snap: the last button of the collapsed rail, so it stays reachable with the drawer collapsed
     if (rail) rail.append(h('button', { class: 'icon-btn rail-snap', id: 'railSnap', 'aria-pressed': String(!!(S && S.snap)), 'data-tip': $t('Snap to the grid and to figures (both panes). Hold Alt to place freely.'), 'aria-label': $t('Snap to grid and figures'), html: ICONS.snap, onclick: () => { setOpt('snap', !S.snap); syncSnapUnit(); save(); sndToggleCue(S.snap); } }));
