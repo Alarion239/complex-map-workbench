@@ -62,11 +62,10 @@ const DASH_GAP = 4, FLICK_TOL = 1;
 const PROFILE_STEP = 4, PROFILE_SKIP = 30, PROFILE_W = 6, PROFILE_IN = 2, JUMP_K = 3, JUMP_MIN = 4;   // seamProfiles'
 // SEAM_SHARE_MIN: the least share of a REPT frame's profiles that cross a seam, the smallest over its three frames.
 // Readings at u 0.45, 0.55, 0.7, 0.85: ×3 0.9623, 0.9904, 1, 1, the same in 6 runs (llvmpipe, Vulkan 1.4.318,
-// 2026-12-26, #4118; a deterministic frame, SD 0); ×5 1, 1, 1, 0.9912, the same in 4 runs (2026-12-26, #4140), so
-// "more is good", min(L − 2SD, L / 2) = 0.48. The must-fail (by
-// hand: the step's rays drawn in the frame's plane uncarried) reads 0.1364, 0.4259, 0.129, 0.38; the halfway check puts
-// the bar at least halfway from each u's reading to the mutant's, the largest of them (0.9904 + 0.4259) / 2 = 0.708,
-// rounded up: 0.71
+// 2026-12-26, #4118; a deterministic frame, SD 0); ×5 1, 1, 1, 0.9912, the same in 6 runs (2026-12-26 and -27,
+// #4140; SD 0), so "more is good", min(L − 2SD, L / 2) = 0.48. The must-fail (by hand: the step's rays drawn in the
+// frame's plane uncarried) reads 0.1364, 0.4259, 0.129, 0.38; the halfway check puts the bar at least halfway from
+// each u's reading to the mutant's, the largest of them (0.9904 + 0.4259) / 2 = 0.708, rounded up: 0.71
 const SEAM_SHARE_MIN = 0.71;
 const { PARKED_DRAWN, loadGallery, parkInside } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'parked_kit.js'), 'utf8'))({ ev, settled, exampleNames });
 const ready = () => settled({ max: SETTLE, until: 'typeof __cmwExample === "function" && typeof __cmwSteps === "function" && typeof __cmwCutsHidden === "function" && !!window.GLR' });
