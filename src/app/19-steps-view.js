@@ -1016,8 +1016,8 @@
     return Object.assign({}, k, { sing: Inverse.keyClasses(acc.concat(poles), per).slice(0, 4), per });
   }
   // (an: the chain up to plane T analytic, as the F tile and the Inspector read it, so the colour's footprint across a
-  // pixel gives the one down it; move: the frame's pattern motion, svPatMove, which a warm draw outside a frame reads as the
-  // last frame left it, harmlessly: a uniform alone)
+  // pixel gives the one down it; move: the frame's pattern motion, svPatMove, which is 0 outside the moving frame that set it:
+  // a warm draw's, the Landscape's and the globe's read 0)
   const svCarryStyle = (T) => ({ s: 0, T, style: S.dc, sectors: S.sectors || 12, grid: dcGridStep(), plane: TH.planeRGB, ink: TH.inkRGB, dark: TH.dark, move: svPatMove,
     an: Funcs.composeProps(activeSteps().filter((k) => k <= T).map((k) => built[k - 1].props)).analytic, cauchy: svCauchyCarry() });
   // the Cauchy style's residue data (plan, edges at the shared camera's scale, part shown) with the chain's length, for the carried colour on a plane past z; null for
