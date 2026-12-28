@@ -121,8 +121,8 @@ const SC = {
   // and RAT4 ops between affine maps, over the disc of rat12 at 270 px a unit; their glides Everywhere as rat3 and rat4)
   rat3: { shapes: [{ id: 's1', kind: 'disc', c: [0.5, 0.3], r: 0.6 }], steps: [{ type: 'poly', params: { co: '1, 0, -2, 1' }, on: true }], srcView: { cx: 0, cy: 0, s: 270 } },
   rat4: { shapes: [{ id: 's1', kind: 'disc', c: [0.5, 0.3], r: 0.6 }], steps: [{ type: 'poly', params: { co: '1, -3, -3, 11, -6' }, on: true }], srcView: { cx: 0, cy: 0, s: 270 } },
-  // (#1491's scenes: z^-2 and z^2 alone, no shape, the default view; their glides Everywhere as zm2 and zp2, on the plane
-  // and on the sphere)
+  // (#1491's scenes: z^-2 and z^2 alone, no shape, the default view; their glides Everywhere as zm2 and zp2, on the
+  // plane and on the sphere)
   zm2: { shapes: [], steps: [{ type: 'pown', params: { n: -2 }, on: true }] },
   zp2: { shapes: [], steps: [{ type: 'pown', params: { n: 2 }, on: true }] },
 };
@@ -134,7 +134,8 @@ const RUNS = {
   gamma: ['gamma', 'plane', 'all'], gammad: ['gammad', 'plane', 'in'], zeta: ['zeta', 'plane', 'all'], zeta4: ['zeta4', 'plane', 'all'], dh: ['dh', 'plane', 'all'],
   rat12: ['rat12', 'plane', 'all'], rat16: ['rat16', 'plane', 'all'], king: ['king', 'plane', 'all'], rat3: ['rat3', 'plane', 'all'], rat4: ['rat4', 'plane', 'all'],
   cbexpin: ['cbexp', 'plane', 'in'], sqexpin: ['sqexp', 'plane', 'in'], cbsinin: ['cbsin', 'plane', 'in'], cbsinall: ['cbsin', 'plane', 'all'], spanland: ['span', 'land', 'all'], spanlogland: ['spanlog', 'land', 'all'],
-  zm2: ['zm2', 'plane', 'all'], zp2: ['zp2', 'plane', 'all'], zm2sph: ['zm2', 'sphere', 'all'], zp2sph: ['zp2', 'sphere', 'all'],
+  zm2: ['zm2', 'plane', 'all'], zp2: ['zp2', 'plane', 'all'],
+  zm2sph: ['zm2', 'sphere', 'all'], zp2sph: ['zp2', 'sphere', 'all'],
 };
 const stateOf = (run) => { const k = RUNS[run][0]; return PERF_SCENE[k] ? sceneState(PERF_SCENE[k]) : Object.assign({}, BASE, SC[k]); };
 
