@@ -20,9 +20,9 @@
 //   Grid at s 6e7), at least 98 % of those pixels lie within 1 level of luma of the median (the pane's grid lines are the rest);
 // - a bar at 0 (#3863): arbPhase's colour at the product's root, s 6e7: at most ARB_STEPS_MAX off-grid pixel pairs with a channel more than
 //   ARB_STEP levels apart and no step over ARB_MAX_STEP, judged on llvmpipe (other renderers go to noCheck with their name);
-// - the prefilter's cost: arbPhase's colour program holds PAL_FETCHES palette sampler calls over its inlined text (a software
-//   box filter's taps would be more), and a timed pair of glide frames (prefiltered against point-sampled) is reported, not
-//   gated (TIMING in ci/browser_suites.js);
+// - the prefilter's cost: arbPhase's colour program holds PAL_FETCHES palette sampler calls over its inlined text
+//   (a software box filter's taps would be more), and a timed pair of glide frames (prefiltered against point-sampled)
+//   is reported, not gated (TIMING in ci/browser_suites.js);
 // - a w that is NaN or infinite keeps dcolorAt's colour (the no-value hatch, the infinity's grey) under the fade: e^(e^(e^z)) has at
 //   least GREY_MIN pixels of each grey and none under 60 levels (a regression guard: greys are fixed points of the fade).
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names. Prints {pass, fails, info, noCheck, guard}.
