@@ -706,9 +706,9 @@
   // GLR.warmInverse(true)), built in the queue's turn once no program svReady counts still links, after the jobs of svReady's
   // own programs and ahead of the rest (the scope not shown's, the layer jobs, the frames at rest no glide lands on); queued
   // once, and the queue started when it was idle (one job in flight)
-  // (whether a program svReady's inverse part counts still links, its half, layer and draw units aside: the half job waits, the jobs behind it
-  // going on meanwhile; while a press waits behind the gate, the part the gate counts, its glides' alone (SV.gate.G), as the
-  // jobs it puts off, svInvPutOff, wait for it)
+  // (whether a program svReady's inverse part counts still links, its half, layer and draw units aside: the half job
+  // waits, the jobs behind it going on meanwhile; while a press waits behind the gate, the part the gate counts, its
+  // glides' alone (SV.gate.G), as the jobs it puts off, svInvPutOff, wait for it)
   const svInvLinking = () => {
     const inv = svReady(null, true, SV.gate && SV.gate.G ? SV.gate.G : null).parts.inverse;
     return !!inv && inv.done + (inv.half || 0) + (inv.layer || 0) + (inv.draw || 0) < inv.total;
