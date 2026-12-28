@@ -18,19 +18,20 @@
 //   misplaced pixels at most today's (the exclusion off and the members unreduced, stSkipTest({ off, noReduce }): no
 //   exclusion engaged, the walk as before #3954);
 // - the pair: the kept walk's band pass at PAIR_U (its GPU-synced ms, a 1-px read before and after), with the exclusion
-//   against today's, PAIRS alternating pairs: the median of with minus without below 0; judged while the 1-min load average
-//   is under ci/perf_busy.js's limit at the pairs' start and end (a quiet wait first), else in noCheck. The kept walk's ms
+//   against today's, PAIRS alternating pairs: the median of with minus without below 0; judged where ci/perf_busy.js's guard
+//   reads the machine quiet from the pairs' start (a quiet wait first, guardWait) to their end (sectionGuard: foreign CPU
+//   where /proc is, else the 1-min load), else in noCheck. The kept walk's ms
 //   by u, with the exclusion and today's, in info (by_u).
 // The page as shipped, #3952's far candidates (IX_FAR_ROUGH, IX_FAR_BEND) and this exclusion together, is judged here
 // alone: every frame keeps #3952's lever on (steps_glide_far_marks draws its frames with the exclusion off, to judge the
 // lever by itself), so the identity rows, the truth rows and the pair are that combination's.
-// A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names. Prints {pass, fails, noCheck, info}.
+// A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names. Prints {pass, fails, noCheck, info, guard}.
 const fails = [], info = {}, noCheck = [];
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
 const { grab, UNHELD } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
-const os = process.mainModule.require('os'), BUSY = process.mainModule.require(path.join(DIR, '..', '..', 'ci', 'perf_busy.js'));
-const LOAD_MAX = BUSY.defaultLoadMax(os.cpus().length), QUIET_MS = 60000;
-const quietLoad = async () => +(await BUSY.quietWait({ limit: LOAD_MAX, maxWaitMs: QUIET_MS, pollMs: 1000, sleep, log: () => {} })).after.toFixed(2);
+// (the guard under which the pair is judged, and the wait for a quiet machine: ci/perf_busy.js's)
+const BUSY = process.mainModule.require(path.join(DIR, '..', '..', 'ci', 'perf_busy.js')), QUIET_MS = 60000;
+const quietWait = async () => +(await BUSY.guardWait({ maxWaitMs: QUIET_MS, pollMs: 1000, sleep })).after.toFixed(2);
 const IDLE = "(() => { const s = __cmwSteps(); return !s.moving && (!s.ready || s.ready.ready) && GLR.pendingLinks === 0 && !s.invJobs.length && !s.prestartPending; })()";
 const RENDERER = "(() => { const g = window.GLR && GLR.gl, e = g && g.getExtension('WEBGL_debug_renderer_info'); return e ? String(g.getParameter(e.UNMASKED_RENDERER_WEBGL) || '') : ''; })()";
 const DISC = { c: [0.5, 0.3], r: 0.4 };
@@ -166,7 +167,7 @@ for (const u of U_TRUTH) {
 await ev(`__cmwSet('shapes', ${JSON.stringify(shapes())}), 1`);
 // ---- the pair ----
 {
-  const pairs = [], l0 = await quietLoad();
+  const pairs = [], wait = await quietWait();
   for (let i = 0; i < PAIRS; i++) {
     const m = {};
     for (const today of i % 2 ? [true, false] : [false, true]) {
@@ -175,11 +176,11 @@ await ev(`__cmwSet('shapes', ${JSON.stringify(shapes())}), 1`);
     }
     pairs.push(+(m.false - m.true).toFixed(1));
   }
-  const l1 = +os.loadavg()[0].toFixed(2), r = info.pair = { u: PAIR_U, pairs, med: (() => { const t = pairs.slice().sort((a, b) => a - b); return t[t.length >> 1]; })(), load: [l0, l1], loadMax: LOAD_MAX };
+  const g = BUSY.sectionGuard({ timed: judged }), r = info.pair = { u: PAIR_U, pairs, med: (() => { const t = pairs.slice().sort((a, b) => a - b); return t[t.length >> 1]; })(), guard: { wait, section: g.note } };
   if (!judged) noCheck.push(`pair: ${pairs.join(', ')} ms, not judged (${renderer})`);
-  else if (l0 > LOAD_MAX || l1 > LOAD_MAX) noCheck.push(`pair: ${pairs.join(', ')} ms, load ${l0} to ${l1} not under ${LOAD_MAX}, not judged`);
+  else if (!g.quiet) noCheck.push(`pair: ${pairs.join(', ')} ms, ${g.why}, not judged`);
   else ok(`pair: the kept walk at u ${PAIR_U} is faster with the exclusion than today's, the median of ${PAIRS} pairs below 0`, r.med < 0, r);
 }
 info.by_u = byU;
 await ev('GLR.stSkipTest({}), 1');
-return { pass: fails.length === 0, fails, noCheck, info };
+return { pass: fails.length === 0, fails, noCheck, info, guard: BUSY.guardTally() };

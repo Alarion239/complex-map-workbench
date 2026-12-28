@@ -21,9 +21,9 @@
 // - guards, frames at rest to the byte against the same frame under __cmwSteps({ restStaged: false }) (drawPreimage's
 //   layer on every plane): Everywhere on the first scene, and z² then exp Inside (a chain plane 0 reaches whole);
 // - cost, ∛z then exp at dpr 1, on llvmpipe or a renderer that gives no name (recorded elsewhere, info.cost), judged
-//   where the 1-min load is under LOAD_MAX (ci/perf_busy.js's defaultLoadMax) at the rounds' start (after waiting up to
-//   QUIET_MS for it, quietWait) and at every sample to their end (sectionLoad); else the two cost rows are noCheck with
-//   their readings. COST_ROUNDS rounds, each timing the two sides in COST_SLICES slices a side of COST_N / COST_SLICES
+//   where ci/perf_busy.js's guard reads the machine quiet from the rounds' start (after waiting up to QUIET_MS for it,
+//   guardWait) to their end (sectionGuard: foreign CPU where /proc is, else the 1-min load); else the two cost rows are
+//   noCheck with their readings. COST_ROUNDS rounds, each timing the two sides in COST_SLICES slices a side of COST_N / COST_SLICES
 //   redraws, in the order on, off, off, on (ABBA: restStaged true, false, false, true), a switch and settled() between
 //   slices, so that a drift of the machine's speed over a round falls on both sides alike; a round's ratio is the least
 //   redraw at rest of its on slices over the least of its off slices. Rows: the rounds' median at most COST_MED, and the
@@ -64,7 +64,7 @@
 // switch in one frame): the two fade rows. Red with the fade left running over a later frame at rest: the mid-fade rows
 // (the pane left on the frame before the new view).
 // Each page is opened in the steps view (carry_kit's openSteps: test.html?view=steps).
-// A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, noCheck, info }.
+// A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, noCheck, info, guard }.
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT)
   || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const fails = [], info = {}, noCheck = [];
@@ -319,10 +319,9 @@ const costJudge = (rs) => {
   ok(`cost judge: one round of ${COST_ROUNDS} over ${COST_TAIL} is red, with the median within ${COST_MED}`, tail.medOk && !tail.tailOk, tail);
   ok(`cost judge: ${COST_ROUNDS} rounds within both bounds, the median and the largest on them, are green`, fine.medOk && fine.tailOk && fine.med === COST_MED && fine.max === COST_TAIL, fine);
 }
-// (the 1-min load under which the cost rows are judged, and the wait for it: ci/perf_busy.js's)
-const os = process.mainModule.require('os'), BUSY = process.mainModule.require(path.join(DIR, '..', '..', 'ci', 'perf_busy.js'));
-const LOAD_MAX = BUSY.defaultLoadMax(os.cpus().length), QUIET_MS = 60000;
-const quietLoad = async () => +(await BUSY.quietWait({ limit: LOAD_MAX, maxWaitMs: QUIET_MS, pollMs: 1000, sleep, log: () => {} })).after.toFixed(2);
+// (the guard under which the cost rows are judged, and the wait for a quiet machine: ci/perf_busy.js's)
+const BUSY = process.mainModule.require(path.join(DIR, '..', '..', 'ci', 'perf_busy.js')), QUIET_MS = 60000;
+const quietWait = async () => +(await BUSY.guardWait({ maxWaitMs: QUIET_MS, pollMs: 1000, sleep })).after.toFixed(2);
 // (restStaged on or off, and the rest frame drawn with that side's layer, its switch's fade over)
 const side = async (on) => {
   await ev(`__cmwSteps({ restStaged: ${on} }); 1`);
@@ -366,7 +365,7 @@ for (const dpr of [1, 3]) {
     if (dpr === 1 && sc === SCENES[0]) {
       // cost: the rest frame's redraw against drawPreimage's
       await ev(TIMER);
-      const rounds = info.cost = [], load0 = await quietLoad();
+      const rounds = info.cost = [], wait = await quietWait();
       for (let k = 0; k < COST_ROUNDS; k++) {
         // (each slice: its side as the page drew it (restLayer.path after the slice) and its redraws' ms)
         const slices = [];
@@ -379,13 +378,13 @@ for (const dpr of [1, 3]) {
         rounds.push({ r: +(least('on') / least('off')).toFixed(3), sides: slices.map((x) => x.side), ms: slices.map((x) => x.ms) });
       }
       await side(true);
-      const load1 = +BUSY.sectionLoad().toFixed(2), j = info.costJudge = Object.assign(costJudge(rounds.map((x) => x.r)), { load: [load0, load1, LOAD_MAX] });
+      const llvmpipe = !info.renderer || /llvmpipe/i.test(info.renderer), g = BUSY.sectionGuard({ timed: llvmpipe });
+      const j = info.costJudge = Object.assign(costJudge(rounds.map((x) => x.r)), { guard: { wait, section: g.note } });
       const abba = Array.from({ length: 2 * COST_SLICES }, (_, i) => (ABBA(i) ? 'on' : 'off')).join();
       ok(`${at}: each cost round's slices drew the layers ${abba}`, rounds.length === COST_ROUNDS && rounds.every((x) => x.sides.join() === abba), rounds.map((x) => x.sides.join()));
       const medRow = `${at}: the rounds' median least redraw at rest takes at most ${COST_MED} of drawPreimage's`;
       const tailRow = `${at}: each round's least redraw at rest takes at most ${COST_TAIL} of drawPreimage's`;
-      const why = info.renderer && !/llvmpipe/i.test(info.renderer) ? `the bars are llvmpipe's, the pane draws with ${info.renderer}`
-        : load0 < LOAD_MAX && load1 < LOAD_MAX ? '' : `load ${load0} to ${load1} not under ${LOAD_MAX}, not judged`;
+      const why = !llvmpipe ? `the bars are llvmpipe's, the pane draws with ${info.renderer}` : g.quiet ? '' : `${g.why}, not judged`;
       j.judged = !why;
       if (why) { noCheck.push(`${medRow}: ${j.med} (${why})`); noCheck.push(`${tailRow}: ${j.max} (${why})`); }
       else {
@@ -455,4 +454,4 @@ await ev(`__cmwSteps({ go: 1, now: true }); 1`);
 await settled({ max: WAIT, until: `__cmwSteps().restLayer.a === 1 && !__cmwSteps().moving && ${DRAWN}` });
 const jump = info['∛z then exp, a jump to plane 1 once warm'] = { warm: warm.ok, layer: await ev('Object.assign({}, __cmwSteps().restLayer)') };
 ok('∛z then exp, a jump to plane 1 once the jobs are done: its first frame at rest draws the inverse pass\'s layer', warm.ok && jump.layer.first === 'staged' && jump.layer.n === 0, jump);
-return { pass: fails.length === 0, fails, noCheck, info };
+return { pass: fails.length === 0, fails, noCheck, info, guard: BUSY.guardTally() };

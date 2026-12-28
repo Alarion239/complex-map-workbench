@@ -11,16 +11,16 @@
 //  - timing: with each call of the map made 0.5 ms slower (__cmwPreSlow, a machine loaded after the search measured its cost), the
 //    first search stops at its own hard deadline and its retry at the retry's: the longest main-thread task of a retry is at most
 //    retryHardMs + 75 ms, over 6 runs each with one point and with three. The first search's task, which slicing the search
-//    (#4091) is to shorten, is in info. Judged on llvmpipe (or a renderer whose name cannot be read) while the 1-min load average
-//    is under ci/perf_busy.js's limit at the runs' start and end (after a quiet wait); else the row is in noCheck.
-// A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, noCheck, info }.
+//    (#4091) is to shorten, is in info. Judged on llvmpipe (or a renderer whose name cannot be read) where ci/perf_busy.js's guard
+//    reads the machine quiet from the runs' start (after a quiet wait, guardWait) to their end (sectionGuard: foreign CPU
+//    where /proc is, else the 1-min load); else the row is in noCheck.
+// A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, noCheck, info, guard }.
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT) || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const fails = [], info = {}, noCheck = [];
 const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }); return pass; };
-// (the 1-min load average under which the timing row is judged, and the wait for it: ci/perf_busy.js's)
-const os = process.mainModule.require('os'), BUSY = process.mainModule.require(path.join(DIR, '..', '..', 'ci', 'perf_busy.js'));
-const LOAD_MAX = BUSY.defaultLoadMax(os.cpus().length), QUIET_MS = 60000, loadNow = () => +os.loadavg()[0].toFixed(2);
-const quietLoad = async () => +(await BUSY.quietWait({ limit: LOAD_MAX, maxWaitMs: QUIET_MS, pollMs: 1000, sleep, log: () => {} })).after.toFixed(2);
+// (the guard under which the timing row is judged, and the wait for a quiet machine: ci/perf_busy.js's)
+const BUSY = process.mainModule.require(path.join(DIR, '..', '..', 'ci', 'perf_busy.js')), QUIET_MS = 60000;
+const quietWait = async () => +(await BUSY.guardWait({ maxWaitMs: QUIET_MS, pollMs: 1000, sleep })).after.toFixed(2);
 // (a search that would follow comes within the retry delay of the last one ending, so a count is read once that delay and a margin of
 // ten re-arms of the retry timer (__cmwPre().rearmMs each while the page is busy) have passed; the margin is over twice the 640 ms a
 // stopped first search was measured to take)
@@ -102,7 +102,7 @@ info.drawnBy = drawnBy;
 const taskOf = (e, lt) => { const t = lt.find((x) => x.s <= e.at + 1 && e.at <= x.s + x.d); return +(t ? t.d : e.ms).toFixed(1); };
 for (const n of [1, 3]) {
   if (n > 1) await open('e^{1/z}', [point('sb', [1.0, 0.5], 1), point('sc', [0.4, -0.7], 2), point('sd', [-1.2, 0.3], 3)]);
-  const loadStart = await quietLoad();
+  const wait = await quietWait();
   await ev(`__cmwPreSlow(${SLOW_MS})`);
   const firstMs = [], retryTask = [];
   for (let i = 0; i < RUNS; i++) {
@@ -116,11 +116,11 @@ for (const n of [1, 3]) {
     retryTask.push(t ? taskOf(t, lt) : null);
   }
   await ev(`__cmwPreSlow(0)`);
-  const loads = [loadStart, loadNow()], bar = hardMs + BAR_OVER_MS, worst = Math.max(...retryTask.map((x) => (x == null ? Infinity : x)));
-  info[`timing ${n} point(s)`] = { retryTask, firstSearchTask: firstMs, note: 'the first search blocks up to its own hard stop (3 ms + 40 per point): #4091 slices it', loads, bar };
+  const g = BUSY.sectionGuard({ timed }), bar = hardMs + BAR_OVER_MS, worst = Math.max(...retryTask.map((x) => (x == null ? Infinity : x)));
+  info[`timing ${n} point(s)`] = { retryTask, firstSearchTask: firstMs, note: 'the first search blocks up to its own hard stop (3 ms + 40 per point): #4091 slices it', guard: { wait, section: g.note }, bar };
   const row = `${n} point(s), each call 0.5 ms slower: the longest main-thread task of a retry is at most ${bar} ms (${RUNS} runs)`;
   if (!timed) noCheck.push(`${row}: drawn by ${drawnBy}, not judged`);
-  else if (!loads.every((l) => l < LOAD_MAX)) noCheck.push(`${row}: load ${loads.join(' to ')}, not under ${LOAD_MAX}, not judged`);
+  else if (!g.quiet) noCheck.push(`${row}: ${g.why}, not judged`);
   else ok(row, worst <= bar, info[`timing ${n} point(s)`]);
 }
-return { pass: fails.length === 0, fails, noCheck, info };
+return { pass: fails.length === 0, fails, noCheck, info, guard: BUSY.guardTally() };

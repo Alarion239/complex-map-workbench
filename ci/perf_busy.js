@@ -13,7 +13,7 @@
 //   sectionLoad()            -> the largest 1-minute load read since the last quietWait returned: its `after`, a
 //                               sample every sampleMs while the section ran, and one now. A section judged quiet at its
 //                               start and its end alone misses a busy spell between them (a lint run: #3970), so a
-//                               suite reads this at the end of its timed section where it read the load
+//                               section is read at its end (sectionGuard's load reading is this)
 //   watchLoad(opts)          -> the watch itself: { peak, sample(), stop() }; opts: from (the first reading), load(),
 //                               sampleMs, every(fn, ms) -> stop()
 //   attemptTally(perPass, m) -> { n, fails } for metric m over the rows of each pass (compare_perf.py's rows): the
@@ -45,10 +45,6 @@
 //                               root ('/proc'), roots ([process.pid]), hz (getconf CLK_TCK), clock() (ms)
 //   FOREIGN_MAX              -> the foreign cores at and over which a section is busy (its calibration: ci/README.md,
 //                               Perf on a loaded machine)
-//
-// The 1-minute-load guard (quietWait, sectionLoad) still judges steps_glide_all_skip, steps_rest_reach,
-// steps_glide_far_marks, steps_pre_retry, steps_rest_front and steps_sphere_copies_mask (on the integration head, not on
-// this branch); they return no `guard` reading, so notJudged never sees them (follow-up: #4210).
 //
 // Foreign cores. On the 4-core llvmpipe runner the suite's own llvmpipe threads lift the 1-minute load to 2.4-3.1 on a
 // quiet machine, so the load cannot tell quiet from disturbed (#4068). Foreign cores are the CPU spent outside the

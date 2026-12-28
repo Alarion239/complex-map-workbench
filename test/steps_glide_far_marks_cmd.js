@@ -21,16 +21,16 @@
 // - the first frame of the sin glide under Play (from plane 1, the page quiet first; the longest frame, its walk the
 //   members' farthest; the Play stopped after it, its x in info), with the lever against without it in six alternating
 //   pairs after a warm Play: the median of with minus without below 0, and
-//   the median with at most BAR_PLAY_MS (the largest of ten runs' medians plus twice their SD, rounded down to 5 ms); judged while
-//   the 1-min load average is under ci/perf_busy.js's limit at the pairs' start and end (a quiet wait first), else in noCheck.
-// A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names. Prints {pass, fails, noCheck, info}.
+//   the median with at most BAR_PLAY_MS (the largest of ten runs' medians plus twice their SD, rounded down to 5 ms); judged where
+//   ci/perf_busy.js's guard reads the machine quiet from the pairs' start (a quiet wait first, guardWait) to their end
+//   (sectionGuard: foreign CPU where /proc is, else the 1-min load), else in noCheck.
+// A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names. Prints {pass, fails, noCheck, info, guard}.
 const fails = [], info = {}, noCheck = [];
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
 const { grab, UNHELD } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
-// (the 1-min load average under which the Play rows are judged, and the wait for it: ci/perf_busy.js's)
-const os = process.mainModule.require('os'), BUSY = process.mainModule.require(path.join(DIR, '..', '..', 'ci', 'perf_busy.js'));
-const LOAD_MAX = BUSY.defaultLoadMax(os.cpus().length), QUIET_MS = 60000;
-const quietLoad = async () => +(await BUSY.quietWait({ limit: LOAD_MAX, maxWaitMs: QUIET_MS, pollMs: 1000, sleep, log: () => {} })).after.toFixed(2);
+// (the guard under which the Play rows are judged, and the wait for a quiet machine: ci/perf_busy.js's)
+const BUSY = process.mainModule.require(path.join(DIR, '..', '..', 'ci', 'perf_busy.js')), QUIET_MS = 60000;
+const quietWait = async () => +(await BUSY.guardWait({ maxWaitMs: QUIET_MS, pollMs: 1000, sleep })).after.toFixed(2);
 // (at rest with the steps view's idle work done: ready, no inverse job queued and no prestart pending)
 const IDLE = "(() => { const s = __cmwSteps(); return !s.moving && (!s.ready || s.ready.ready) && GLR.pendingLinks === 0 && !s.invJobs.length && !s.prestartPending; })()";
 // (expression sig the same before and after two animation frames, at most max ms: the page drew nothing new in between)
@@ -174,19 +174,19 @@ for (const dpr of [1, 2]) {
   };
   const xs = [];
   await play(false);
-  const pairs = [], on = [], l0 = await quietLoad();
+  const pairs = [], on = [], wait = await quietWait();
   for (let i = 0; i < PAIRS; i++) {
     const m = {};
     for (const off of i % 2 ? [true, false] : [false, true]) m[off] = await play(off);
     pairs.push(m.false != null && m.true != null ? +(m.false - m.true).toFixed(1) : null); on.push(m.false);
   }
-  const l1 = +os.loadavg()[0].toFixed(2), r = info.play = { pairs, on, pairMed: med(pairs.filter((p) => p != null)), ms: med(on.filter((p) => p != null)), load: [l0, l1], loadMax: LOAD_MAX, xs };
+  const g = BUSY.sectionGuard({ timed: judged }), r = info.play = { pairs, on, pairMed: med(pairs.filter((p) => p != null)), ms: med(on.filter((p) => p != null)), guard: { wait, section: g.note }, xs };
   ok('Play: the first frame of the sin glide read in each Play', pairs.every((p) => p != null), r);
   if (!judged) noCheck.push(`Play: the first frame's pairs ${pairs.join(', ')} ms, not judged (${renderer})`);
-  else if (l0 > LOAD_MAX || l1 > LOAD_MAX) noCheck.push(`Play: the first frame's pairs ${pairs.join(', ')} ms, load ${l0} to ${l1} not under ${LOAD_MAX}, not judged`);
+  else if (!g.quiet) noCheck.push(`Play: the first frame's pairs ${pairs.join(', ')} ms, ${g.why}, not judged`);
   else {
     ok(`Play: the first frame of the sin glide is faster with the lever, the median of ${PAIRS} pairs below 0`, r.pairMed < 0, r);
     ok(`Play: the first frame with the lever, its median at most ${BAR_PLAY_MS} ms`, r.ms <= BAR_PLAY_MS, r);
   }
 }
-return { pass: fails.length === 0, fails, noCheck, info };
+return { pass: fails.length === 0, fails, noCheck, info, guard: BUSY.guardTally() };
