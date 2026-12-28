@@ -2,78 +2,135 @@
  "meta": {
   "suite": "cmw-image-quality",
   "version": 1,
-  "date": "2026-10-19T19:57:13.508Z",
-  "browser": "Chrome/155.0.8059.80",
+  "date": "2026-12-28T06:35:46.738Z",
+  "browser": "Chrome/159.0.8154.113",
   "viewport": {
    "width": 1440,
    "height": 900,
    "dpr": 1
   },
   "base_url": "http://localhost:8793",
-  "app_sha1": "04aa240d19580a606c70ec271a002c37d21aa66f",
+  "app_sha1": "6e7b2a2c44962c20d08fff2b915a48a2eb4bfbba",
+  "app_sha1_source": "served",
   "band_px": 2.5,
   "parity_min_cell_px": 3,
   "parity_min_edge_px": 1.5,
   "golden_thr": 8,
   "stable_ms": 1500,
-  "wall_s": 75.7,
-  "reevaluated": "2026-10-19T20:09:10.868Z",
-  "accepted": "2026-10-19T20:09:10.924Z",
-  "partial_updates": [
-   {
-    "date": "2026-10-20T02:58:25.232Z",
-    "runs": [
-     "zi_H.mask",
-     "zi_H.pattern",
-     "zi_H.polar",
-     "zi_H.mask85",
-     "zi_H.mask20",
-     "zi_H_out4.mask",
-     "zi_H_out4.pattern",
-     "zi_H_out4.polar",
-     "zi_H_out16.mask",
-     "zi_H_out16.pattern",
-     "expH.mask",
-     "expH.pattern",
-     "expH.mask85",
-     "expH.mask20",
-     "expH_out16.mask",
-     "expH_out16.pattern",
-     "e1z_disc.mask",
-     "e1z_disc.pattern",
-     "e1z_disc.mask85",
-     "e1z_disc.mask20",
-     "e1z_disc_out16.mask",
-     "e1z_disc_out16.pattern",
-     "e1z_custom.mask",
-     "e1z_custom.pattern",
-     "e1z_custom.mask85",
-     "exp_far_disc.mask",
-     "exp_far_disc.pattern",
-     "ez2_disc.mask",
-     "ez2_disc.pattern",
-     "healed_cut.mask",
-     "healed_cut.pattern"
-    ],
-    "app_sha1": "8ace468295cff6eb973b8e744e72317cff34eff1"
-   },
-   {
-    "date": "2026-10-21T13:19:10.715Z",
-    "runs": [
-     "disc_cube.mask",
-     "disc_cube.pattern",
-     "joukowski.mask",
-     "joukowski.pattern",
-     "annulus_log.mask",
-     "annulus_log.pattern",
-     "poly_mobius.mask",
-     "poly_mobius.pattern"
-    ],
-    "app_sha1": "f94a7b7c020b1b213fc7fbf629a458d4d56b76d3"
-   }
-  ]
+  "wall_s": 136,
+  "accepted": "2026-12-28T06:38:03.509Z"
  },
  "runs": {
+  "sphere_disc_sq.look": {
+   "id": "sphere_disc_sq.look",
+   "scene": "sphere_disc_sq",
+   "variant": "look",
+   "group": "sphere",
+   "golden": true,
+   "note": "the exact image of the disc |z - (0.3+0.2i)| < 0.5 under z^2 on the last plane's globe, Inside regions (pinned camera)",
+   "truth": "none: golden diff only (a globe)",
+   "ok": true,
+   "problems": [],
+   "metrics": {
+    "golden_diff": 0
+   },
+   "capture": {
+    "geo": {
+     "w": 866,
+     "h": 738,
+     "rect": [
+      269,
+      85,
+      866,
+      738
+     ],
+     "dpr": 1,
+     "o": [
+      702,
+      454
+     ],
+     "x1": [
+      822,
+      454
+     ],
+     "y1": [
+      702,
+      334
+     ]
+    },
+    "colors": {
+     "--plane": "#FCFDFD",
+     "--c1": "#3B6FD4",
+     "--c1-alt": "#8CABE5",
+     "--c1-edge": "#093B9B",
+     "--grid-minor": "#E2EEF2",
+     "--grid-medium": "#D3E6ED",
+     "--grid-major": "#B5D4E0",
+     "--axis": "#2E3D47",
+     "--halo": "#FCFDFD",
+     "--cut": "#CC3311",
+     "--ink": "#121A20"
+    }
+   },
+   "settle_ms": 1203,
+   "settled": true,
+   "render_sha1": "10d4219d78e05627dad5e409256489a63e70d656"
+  },
+  "sphere_phase.look": {
+   "id": "sphere_phase.look",
+   "scene": "sphere_phase",
+   "variant": "look",
+   "group": "sphere",
+   "golden": true,
+   "note": "Phase on the globe of z, F(z) = z, Everywhere (pinned camera): the sphere's shading and the phase colours",
+   "truth": "none: golden diff only (a globe)",
+   "ok": true,
+   "problems": [],
+   "metrics": {
+    "golden_diff": 0
+   },
+   "capture": {
+    "geo": {
+     "w": 866,
+     "h": 738,
+     "rect": [
+      269,
+      85,
+      866,
+      738
+     ],
+     "dpr": 1,
+     "o": [
+      702,
+      454
+     ],
+     "x1": [
+      822,
+      454
+     ],
+     "y1": [
+      702,
+      334
+     ]
+    },
+    "colors": {
+     "--plane": "#FCFDFD",
+     "--c1": "#3B6FD4",
+     "--c1-alt": "#8CABE5",
+     "--c1-edge": "#093B9B",
+     "--grid-minor": "#E2EEF2",
+     "--grid-medium": "#D3E6ED",
+     "--grid-major": "#B5D4E0",
+     "--axis": "#2E3D47",
+     "--halo": "#FCFDFD",
+     "--cut": "#CC3311",
+     "--ink": "#121A20"
+    }
+   },
+   "settle_ms": 855,
+   "settled": true,
+   "render_sha1": "88fbee67401a1e241e1e97a1577563992e6383e3"
+  },
   "logH.mask": {
    "id": "logH.mask",
    "scene": "logH",
@@ -91,46 +148,46 @@
     "bnd_err_px": 0,
     "bnd_p95_px": 0,
     "annot": 0,
-    "n_in": 123000,
-    "n_out": 84460,
-    "n_band": 4100,
+    "n_in": 253200,
+    "n_out": 346040,
+    "n_band": 3701,
     "n_hole": 0,
     "n_spill": 0,
     "n_unknown": 0,
-    "bnd_len_px": 820
+    "bnd_len_px": 740.2
    },
    "view": {
     "cx": -0.18,
     "cy": 1.570796327,
     "s": 97,
-    "w": 410,
-    "h": 516,
+    "w": 848,
+    "h": 720,
     "dpr": 1
    },
    "cell": 1,
    "sdf": "analytic",
    "capture": {
     "geo": {
-     "w": 410,
-     "h": 516,
+     "w": 848,
+     "h": 720,
      "rect": [
-      725,
-      77,
-      410,
-      516
+      287,
+      85,
+      848,
+      720
      ],
      "dpr": 1,
      "o": [
-      947.46,
-      487.36724369910496
+      728.46,
+      597.367243699105
      ],
      "x1": [
-      1044.46,
-      487.36724369910496
+      825.46,
+      597.367243699105
      ],
      "y1": [
-      947.46,
-      390.36724369910496
+      728.46,
+      500.36724369910496
      ]
     },
     "colors": {
@@ -147,107 +204,21 @@
      "--ink": "#121A20"
     }
    },
-   "settle_ms": 630,
+   "settle_ms": 989,
    "settled": true,
-   "render_sha1": "af3fd7d01279a96aabc51d409e9a989ae2fba1a7",
+   "render_sha1": "871046a51e2e7164b12f7d69282b9d9c4790cd47",
    "gpu": [
     {
      "id": "s1",
-     "tris": 5280,
-     "segs": 977,
-     "fixR": 1485
-    }
-   ],
-   "view_verified": true
-  },
-  "logH.pattern": {
-   "id": "logH.pattern",
-   "scene": "logH",
-   "variant": "pattern",
-   "group": "unbounded",
-   "golden": false,
-   "note": "log of the upper half-plane, default zoom",
-   "truth": "0 < Im w < pi",
-   "ok": true,
-   "problems": [],
-   "metrics": {
-    "iou": 1,
-    "hole": 0,
-    "spill": 0,
-    "bnd_err_px": 0,
-    "bnd_p95_px": 0,
-    "annot": 0,
-    "n_in": 123000,
-    "n_out": 84460,
-    "n_band": 4100,
-    "n_hole": 0,
-    "n_spill": 0,
-    "n_unknown": 0,
-    "bnd_len_px": 820,
-    "parity_acc": 1,
-    "parity_n": 112116,
-    "parity_excl": 0.088488,
-    "parity_excl_multi": 0,
-    "parity_excl_small": 0,
-    "parity_excl_edge": 0.088488
-   },
-   "view": {
-    "cx": -0.18,
-    "cy": 1.570796327,
-    "s": 97,
-    "w": 410,
-    "h": 516,
-    "dpr": 1
-   },
-   "cell": 1,
-   "sdf": "analytic",
-   "capture": {
-    "geo": {
-     "w": 410,
-     "h": 516,
-     "rect": [
-      725,
-      77,
-      410,
-      516
-     ],
-     "dpr": 1,
-     "o": [
-      947.46,
-      487.36724369910496
-     ],
-     "x1": [
-      1044.46,
-      487.36724369910496
-     ],
-     "y1": [
-      947.46,
-      390.36724369910496
-     ]
-    },
-    "colors": {
-     "--plane": "#FCFDFD",
-     "--c1": "#3B6FD4",
-     "--c1-alt": "#8CABE5",
-     "--c1-edge": "#093B9B",
-     "--grid-minor": "#E2EEF2",
-     "--grid-medium": "#D3E6ED",
-     "--grid-major": "#B5D4E0",
-     "--axis": "#2E3D47",
-     "--halo": "#FCFDFD",
-     "--cut": "#CC3311",
-     "--ink": "#121A20"
-    }
-   },
-   "settle_ms": 615,
-   "settled": true,
-   "render_sha1": "4f5d3b27580d8c04a404384ae4fad42802461a91",
-   "gpu": [
-    {
-     "id": "s1",
-     "tris": 5280,
-     "segs": 977,
-     "fixR": 1485
+     "tris": 5720,
+     "segs": 1778,
+     "hold": false,
+     "live": false,
+     "pool": 0,
+     "base": 60,
+     "buildMs": {
+      "60": 2.6999998092651367
+     }
     }
    ],
    "view_verified": true
@@ -263,52 +234,52 @@
    "ok": true,
    "problems": [],
    "metrics": {
-    "iou": 0.728049,
-    "hole": 0.271951,
+    "iou": 1,
+    "hole": 0,
     "spill": 0,
-    "bnd_err_px": 9.790244,
-    "bnd_p95_px": 36.591811,
-    "annot": 0.000771,
-    "n_in": 29520,
-    "n_out": 177940,
-    "n_band": 4100,
-    "n_hole": 8028,
+    "bnd_err_px": 0,
+    "bnd_p95_px": 0,
+    "annot": 0,
+    "n_in": 60768,
+    "n_out": 536938,
+    "n_band": 4363,
+    "n_hole": 0,
     "n_spill": 0,
     "n_unknown": 0,
-    "bnd_len_px": 820
+    "bnd_len_px": 872.6
    },
    "view": {
     "cx": -0.18,
     "cy": 1.570796327,
     "s": 24.25,
-    "w": 410,
-    "h": 516,
+    "w": 848,
+    "h": 720,
     "dpr": 1
    },
    "cell": 1,
    "sdf": "analytic",
    "capture": {
     "geo": {
-     "w": 410,
-     "h": 516,
+     "w": 848,
+     "h": 720,
      "rect": [
-      725,
-      77,
-      410,
-      516
+      287,
+      85,
+      848,
+      720
      ],
      "dpr": 1,
      "o": [
-      934.365,
-      373.09181092477627
+      715.365,
+      483.09181092477627
      ],
      "x1": [
-      958.615,
-      373.09181092477627
+      739.615,
+      483.09181092477627
      ],
      "y1": [
-      934.365,
-      348.84181092477627
+      715.365,
+      458.84181092477627
      ]
     },
     "colors": {
@@ -325,107 +296,21 @@
      "--ink": "#121A20"
     }
    },
-   "settle_ms": 617,
+   "settle_ms": 858,
    "settled": true,
-   "render_sha1": "6bd309e4f731d2dfdaf838152684461e7dd29aa5",
+   "render_sha1": "32d672d32aad49834262ee2ebf4df8a235968157",
    "gpu": [
     {
      "id": "s1",
-     "tris": 5280,
-     "segs": 977,
-     "fixR": 1485
-    }
-   ],
-   "view_verified": true
-  },
-  "logH_out4.pattern": {
-   "id": "logH_out4.pattern",
-   "scene": "logH_out4",
-   "variant": "pattern",
-   "group": "unbounded",
-   "golden": false,
-   "note": "log of the upper half-plane, zoomed out 4x",
-   "truth": "0 < Im w < pi",
-   "ok": true,
-   "problems": [],
-   "metrics": {
-    "iou": 0.721985,
-    "hole": 0.278015,
-    "spill": 0,
-    "bnd_err_px": 10.008537,
-    "bnd_p95_px": 36.591811,
-    "annot": 0.000771,
-    "n_in": 29520,
-    "n_out": 177940,
-    "n_band": 4100,
-    "n_hole": 8207,
-    "n_spill": 0,
-    "n_unknown": 0,
-    "bnd_len_px": 820,
-    "parity_acc": 0.982606,
-    "parity_n": 10406,
-    "parity_excl": 0.511753,
-    "parity_excl_multi": 0,
-    "parity_excl_small": 0.379299,
-    "parity_excl_edge": 0.132454
-   },
-   "view": {
-    "cx": -0.18,
-    "cy": 1.570796327,
-    "s": 24.25,
-    "w": 410,
-    "h": 516,
-    "dpr": 1
-   },
-   "cell": 1,
-   "sdf": "analytic",
-   "capture": {
-    "geo": {
-     "w": 410,
-     "h": 516,
-     "rect": [
-      725,
-      77,
-      410,
-      516
-     ],
-     "dpr": 1,
-     "o": [
-      934.365,
-      373.09181092477627
-     ],
-     "x1": [
-      958.615,
-      373.09181092477627
-     ],
-     "y1": [
-      934.365,
-      348.84181092477627
-     ]
-    },
-    "colors": {
-     "--plane": "#FCFDFD",
-     "--c1": "#3B6FD4",
-     "--c1-alt": "#8CABE5",
-     "--c1-edge": "#093B9B",
-     "--grid-minor": "#E2EEF2",
-     "--grid-medium": "#D3E6ED",
-     "--grid-major": "#B5D4E0",
-     "--axis": "#2E3D47",
-     "--halo": "#FCFDFD",
-     "--cut": "#CC3311",
-     "--ink": "#121A20"
-    }
-   },
-   "settle_ms": 615,
-   "settled": true,
-   "render_sha1": "87260ebfd8dba6bb1ab475b632c4a3422670c00d",
-   "gpu": [
-    {
-     "id": "s1",
-     "tris": 5280,
-     "segs": 977,
-     "fixR": 1485
+     "tris": 4550,
+     "segs": 1790,
+     "hold": false,
+     "live": false,
+     "pool": 0,
+     "base": 60,
+     "buildMs": {
+      "60": 1.4000000953674316
+     }
     }
    ],
    "view_verified": true
@@ -441,52 +326,52 @@
    "ok": true,
    "problems": [],
    "metrics": {
-    "iou": 0.182404,
-    "hole": 0.817596,
+    "iou": 1,
+    "hole": 0,
     "spill": 0,
-    "bnd_err_px": 5.723171,
-    "bnd_p95_px": 9.022953,
-    "annot": 0.00027,
-    "n_in": 5740,
-    "n_out": 201720,
-    "n_band": 4100,
-    "n_hole": 4693,
+    "bnd_err_px": 0,
+    "bnd_p95_px": 0,
+    "annot": 0,
+    "n_in": 11816,
+    "n_out": 587046,
+    "n_band": 4976,
+    "n_hole": 0,
     "n_spill": 0,
     "n_unknown": 0,
-    "bnd_len_px": 820
+    "bnd_len_px": 995.2
    },
    "view": {
     "cx": -0.18,
     "cy": 1.570796327,
     "s": 6.0625,
-    "w": 410,
-    "h": 516,
+    "w": 848,
+    "h": 720,
     "dpr": 1
    },
    "cell": 1,
    "sdf": "analytic",
    "capture": {
     "geo": {
-     "w": 410,
-     "h": 516,
+     "w": 848,
+     "h": 720,
      "rect": [
-      725,
-      77,
-      410,
-      516
+      287,
+      85,
+      848,
+      720
      ],
      "dpr": 1,
      "o": [
-      931.09125,
-      344.52295273119404
+      712.09125,
+      454.52295273119404
      ],
      "x1": [
-      937.15375,
-      344.52295273119404
+      718.15375,
+      454.52295273119404
      ],
      "y1": [
-      931.09125,
-      338.46045273119404
+      712.09125,
+      448.46045273119404
      ]
     },
     "colors": {
@@ -503,107 +388,21 @@
      "--ink": "#121A20"
     }
    },
-   "settle_ms": 616,
+   "settle_ms": 856,
    "settled": true,
-   "render_sha1": "09b27d0c17dd2649e11ac97609482bdc4b734288",
+   "render_sha1": "bf98b96fcbc9c346a0fd16579d9a751b1467d9d0",
    "gpu": [
     {
      "id": "s1",
-     "tris": 5280,
-     "segs": 977,
-     "fixR": 1485
-    }
-   ],
-   "view_verified": true
-  },
-  "logH_out16.pattern": {
-   "id": "logH_out16.pattern",
-   "scene": "logH_out16",
-   "variant": "pattern",
-   "group": "unbounded",
-   "golden": false,
-   "note": "log of the upper half-plane, zoomed out 16x",
-   "truth": "0 < Im w < pi",
-   "ok": true,
-   "problems": [],
-   "metrics": {
-    "iou": 0.179617,
-    "hole": 0.820383,
-    "spill": 0,
-    "bnd_err_px": 5.742683,
-    "bnd_p95_px": 9.022953,
-    "annot": 0.00027,
-    "n_in": 5740,
-    "n_out": 201720,
-    "n_band": 4100,
-    "n_hole": 4709,
-    "n_spill": 0,
-    "n_unknown": 0,
-    "bnd_len_px": 820,
-    "parity_acc": 0.935691,
-    "parity_n": 311,
-    "parity_excl": 0.698351,
-    "parity_excl_multi": 0,
-    "parity_excl_small": 0.505335,
-    "parity_excl_edge": 0.193016
-   },
-   "view": {
-    "cx": -0.18,
-    "cy": 1.570796327,
-    "s": 6.0625,
-    "w": 410,
-    "h": 516,
-    "dpr": 1
-   },
-   "cell": 1,
-   "sdf": "analytic",
-   "capture": {
-    "geo": {
-     "w": 410,
-     "h": 516,
-     "rect": [
-      725,
-      77,
-      410,
-      516
-     ],
-     "dpr": 1,
-     "o": [
-      931.09125,
-      344.52295273119404
-     ],
-     "x1": [
-      937.15375,
-      344.52295273119404
-     ],
-     "y1": [
-      931.09125,
-      338.46045273119404
-     ]
-    },
-    "colors": {
-     "--plane": "#FCFDFD",
-     "--c1": "#3B6FD4",
-     "--c1-alt": "#8CABE5",
-     "--c1-edge": "#093B9B",
-     "--grid-minor": "#E2EEF2",
-     "--grid-medium": "#D3E6ED",
-     "--grid-major": "#B5D4E0",
-     "--axis": "#2E3D47",
-     "--halo": "#FCFDFD",
-     "--cut": "#CC3311",
-     "--ink": "#121A20"
-    }
-   },
-   "settle_ms": 608,
-   "settled": true,
-   "render_sha1": "1abf1e5fab5f3ce11fc93927e3ea2c88ed669957",
-   "gpu": [
-    {
-     "id": "s1",
-     "tris": 5280,
-     "segs": 977,
-     "fixR": 1485
+     "tris": 4160,
+     "segs": 1805,
+     "hold": false,
+     "live": false,
+     "pool": 0,
+     "base": 60,
+     "buildMs": {
+      "60": 1.2999999523162842
+     }
     }
    ],
    "view_verified": true
@@ -625,46 +424,46 @@
     "bnd_err_px": 0,
     "bnd_p95_px": 0,
     "annot": 0,
-    "n_in": 145512,
-    "n_out": 62952,
-    "n_band": 3096,
+    "n_in": 358716,
+    "n_out": 244156,
+    "n_band": 1432,
     "n_hole": 0,
     "n_spill": 0,
     "n_unknown": 0,
-    "bnd_len_px": 619.2
+    "bnd_len_px": 286.4
    },
    "view": {
     "cx": 2,
     "cy": 0,
     "s": 40,
-    "w": 410,
-    "h": 516,
+    "w": 848,
+    "h": 720,
     "dpr": 1
    },
    "cell": 1,
    "sdf": "analytic",
    "capture": {
     "geo": {
-     "w": 410,
-     "h": 516,
+     "w": 848,
+     "h": 720,
      "rect": [
-      725,
-      77,
-      410,
-      516
+      287,
+      85,
+      848,
+      720
      ],
      "dpr": 1,
      "o": [
-      850,
-      335
+      631,
+      445
      ],
      "x1": [
-      890,
-      335
+      671,
+      445
      ],
      "y1": [
-      850,
-      295
+      631,
+      405
      ]
     },
     "colors": {
@@ -681,107 +480,21 @@
      "--ink": "#121A20"
     }
    },
-   "settle_ms": 609,
+   "settle_ms": 1097,
    "settled": true,
-   "render_sha1": "4a15f7664b0a6d4b5ff5a746ab9e01b495708bc5",
+   "render_sha1": "24952ff5e9fa14b337b125344524071fc048becd",
    "gpu": [
     {
      "id": "s1",
-     "tris": 3000,
-     "segs": 5492,
-     "fixR": 39774
-    }
-   ],
-   "view_verified": true
-  },
-  "exp_strip.pattern": {
-   "id": "exp_strip.pattern",
-   "scene": "exp_strip",
-   "variant": "pattern",
-   "group": "unbounded",
-   "golden": false,
-   "note": "exp of the strip |Im z| < pi/2",
-   "truth": "Re w > 0",
-   "ok": true,
-   "problems": [],
-   "metrics": {
-    "iou": 1,
-    "hole": 0,
-    "spill": 0,
-    "bnd_err_px": 0,
-    "bnd_p95_px": 0,
-    "annot": 0,
-    "n_in": 145512,
-    "n_out": 62952,
-    "n_band": 3096,
-    "n_hole": 0,
-    "n_spill": 0,
-    "n_unknown": 0,
-    "bnd_len_px": 619.2,
-    "parity_acc": 1,
-    "parity_n": 140316,
-    "parity_excl": 0.035708,
-    "parity_excl_multi": 0,
-    "parity_excl_small": 0,
-    "parity_excl_edge": 0.035708
-   },
-   "view": {
-    "cx": 2,
-    "cy": 0,
-    "s": 40,
-    "w": 410,
-    "h": 516,
-    "dpr": 1
-   },
-   "cell": 1,
-   "sdf": "analytic",
-   "capture": {
-    "geo": {
-     "w": 410,
-     "h": 516,
-     "rect": [
-      725,
-      77,
-      410,
-      516
-     ],
-     "dpr": 1,
-     "o": [
-      850,
-      335
-     ],
-     "x1": [
-      890,
-      335
-     ],
-     "y1": [
-      850,
-      295
-     ]
-    },
-    "colors": {
-     "--plane": "#FCFDFD",
-     "--c1": "#3B6FD4",
-     "--c1-alt": "#8CABE5",
-     "--c1-edge": "#093B9B",
-     "--grid-minor": "#E2EEF2",
-     "--grid-medium": "#D3E6ED",
-     "--grid-major": "#B5D4E0",
-     "--axis": "#2E3D47",
-     "--halo": "#FCFDFD",
-     "--cut": "#CC3311",
-     "--ink": "#121A20"
-    }
-   },
-   "settle_ms": 608,
-   "settled": true,
-   "render_sha1": "4d6217678d01fa5d12a5e297dc6626e28c42fc7a",
-   "gpu": [
-    {
-     "id": "s1",
-     "tris": 3000,
-     "segs": 5492,
-     "fixR": 39774
+     "tris": 2080,
+     "segs": 5926,
+     "hold": false,
+     "live": false,
+     "pool": 0,
+     "base": null,
+     "buildMs": {
+      "60": 1.4000000953674316
+     }
     }
    ],
    "view_verified": true
@@ -803,46 +516,46 @@
     "bnd_err_px": 0,
     "bnd_p95_px": 0,
     "annot": 0,
-    "n_in": 110396,
-    "n_out": 95184,
-    "n_band": 5980,
+    "n_in": 107420,
+    "n_out": 490984,
+    "n_band": 5620,
     "n_hole": 0,
     "n_spill": 0,
     "n_unknown": 0,
-    "bnd_len_px": 1196
+    "bnd_len_px": 1124
    },
    "view": {
     "cx": 0,
     "cy": 0,
     "s": 190,
-    "w": 410,
-    "h": 516,
+    "w": 848,
+    "h": 720,
     "dpr": 1
    },
    "cell": 1,
    "sdf": "analytic",
    "capture": {
     "geo": {
-     "w": 410,
-     "h": 516,
+     "w": 848,
+     "h": 720,
      "rect": [
-      725,
-      77,
-      410,
-      516
+      287,
+      85,
+      848,
+      720
      ],
      "dpr": 1,
      "o": [
-      930,
-      335
+      711,
+      445
      ],
      "x1": [
-      1120,
-      335
+      901,
+      445
      ],
      "y1": [
-      930,
-      145
+      711,
+      255
      ]
     },
     "colors": {
@@ -859,107 +572,21 @@
      "--ink": "#121A20"
     }
    },
-   "settle_ms": 616,
+   "settle_ms": 945,
    "settled": true,
-   "render_sha1": "5f46837058568855cda2487294d5109d0e930cfc",
+   "render_sha1": "c192e55ad8027311aca6b06ba914755720d93414",
    "gpu": [
     {
      "id": "s1",
-     "tris": 5280,
-     "segs": 977,
-     "fixR": 9781
-    }
-   ],
-   "view_verified": true
-  },
-  "cayley_H.pattern": {
-   "id": "cayley_H.pattern",
-   "scene": "cayley_H",
-   "variant": "pattern",
-   "group": "unbounded",
-   "golden": false,
-   "note": "Cayley map (z - i)/(z + i) of the upper half-plane",
-   "truth": "|w| < 1",
-   "ok": true,
-   "problems": [],
-   "metrics": {
-    "iou": 0.999991,
-    "hole": 0.000009,
-    "spill": 0,
-    "bnd_err_px": 0.000836,
-    "bnd_p95_px": 0,
-    "annot": 0,
-    "n_in": 110396,
-    "n_out": 95184,
-    "n_band": 5980,
-    "n_hole": 1,
-    "n_spill": 0,
-    "n_unknown": 0,
-    "bnd_len_px": 1196,
-    "parity_acc": 1,
-    "parity_n": 99488,
-    "parity_excl": 0.0988,
-    "parity_excl_multi": 0,
-    "parity_excl_small": 0.013959,
-    "parity_excl_edge": 0.084841
-   },
-   "view": {
-    "cx": 0,
-    "cy": 0,
-    "s": 190,
-    "w": 410,
-    "h": 516,
-    "dpr": 1
-   },
-   "cell": 1,
-   "sdf": "analytic",
-   "capture": {
-    "geo": {
-     "w": 410,
-     "h": 516,
-     "rect": [
-      725,
-      77,
-      410,
-      516
-     ],
-     "dpr": 1,
-     "o": [
-      930,
-      335
-     ],
-     "x1": [
-      1120,
-      335
-     ],
-     "y1": [
-      930,
-      145
-     ]
-    },
-    "colors": {
-     "--plane": "#FCFDFD",
-     "--c1": "#3B6FD4",
-     "--c1-alt": "#8CABE5",
-     "--c1-edge": "#093B9B",
-     "--grid-minor": "#E2EEF2",
-     "--grid-medium": "#D3E6ED",
-     "--grid-major": "#B5D4E0",
-     "--axis": "#2E3D47",
-     "--halo": "#FCFDFD",
-     "--cut": "#CC3311",
-     "--ink": "#121A20"
-    }
-   },
-   "settle_ms": 614,
-   "settled": true,
-   "render_sha1": "fd8f79fd042a334944f01ec377c113b441fec57b",
-   "gpu": [
-    {
-     "id": "s1",
-     "tris": 5280,
-     "segs": 977,
-     "fixR": 9781
+     "tris": 3900,
+     "segs": 1299,
+     "hold": false,
+     "live": false,
+     "pool": 0,
+     "base": 60,
+     "buildMs": {
+      "60": 1.2000000476837158
+     }
     }
    ],
    "view_verified": true
@@ -975,52 +602,52 @@
    "ok": true,
    "problems": [],
    "metrics": {
-    "iou": 0.772444,
-    "hole": 0.227466,
+    "iou": 1,
+    "hole": 0,
     "spill": 0,
-    "bnd_err_px": 45.825581,
-    "bnd_p95_px": 191.498736,
-    "annot": 0.000196,
-    "n_in": 103954,
-    "n_out": 105026,
-    "n_band": 2580,
-    "n_hole": 23646,
+    "bnd_err_px": 0,
+    "bnd_p95_px": 0,
+    "annot": 0,
+    "n_in": 300452,
+    "n_out": 303136,
+    "n_band": 3372,
+    "n_hole": 0,
     "n_spill": 0,
     "n_unknown": 0,
-    "bnd_len_px": 516
+    "bnd_len_px": 674.4
    },
    "view": {
     "cx": 1,
     "cy": 0,
     "s": 12160,
-    "w": 410,
-    "h": 516,
+    "w": 848,
+    "h": 720,
     "dpr": 1
    },
    "cell": 1,
    "sdf": "analytic",
    "capture": {
     "geo": {
-     "w": 410,
-     "h": 516,
+     "w": 848,
+     "h": 720,
      "rect": [
-      725,
-      77,
-      410,
-      516
+      287,
+      85,
+      848,
+      720
      ],
      "dpr": 1,
      "o": [
-      -11230,
-      335
+      -11449,
+      445
      ],
      "x1": [
-      930,
-      335
+      711,
+      445
      ],
      "y1": [
-      -11230,
-      -11825
+      -11449,
+      -11715
      ]
     },
     "colors": {
@@ -1037,107 +664,21 @@
      "--ink": "#121A20"
     }
    },
-   "settle_ms": 612,
+   "settle_ms": 856,
    "settled": true,
-   "render_sha1": "1676aa4a9d7d79dd54cd8250988f33a9b60754fc",
+   "render_sha1": "8f356a81800af1bd8258ac6867d083445d8e9a44",
    "gpu": [
     {
      "id": "s1",
-     "tris": 5280,
-     "segs": 977,
-     "fixR": 9781
-    }
-   ],
-   "view_verified": true
-  },
-  "cayley_H_zoom1.pattern": {
-   "id": "cayley_H_zoom1.pattern",
-   "scene": "cayley_H_zoom1",
-   "variant": "pattern",
-   "group": "unbounded",
-   "golden": false,
-   "note": "Cayley of the upper half-plane, 64x zoom on w = 1 (the image of infinity)",
-   "truth": "|w| < 1",
-   "ok": true,
-   "problems": [],
-   "metrics": {
-    "iou": 0.711565,
-    "hole": 0.288368,
-    "spill": 0,
-    "bnd_err_px": 58.094961,
-    "bnd_p95_px": 193.118932,
-    "annot": 0.000115,
-    "n_in": 103954,
-    "n_out": 105026,
-    "n_band": 2580,
-    "n_hole": 29977,
-    "n_spill": 0,
-    "n_unknown": 0,
-    "bnd_len_px": 516,
-    "parity_acc": 0.584507,
-    "parity_n": 142,
-    "parity_excl": 0.99808,
-    "parity_excl_multi": 0,
-    "parity_excl_small": 0.911579,
-    "parity_excl_edge": 0.086501
-   },
-   "view": {
-    "cx": 1,
-    "cy": 0,
-    "s": 12160,
-    "w": 410,
-    "h": 516,
-    "dpr": 1
-   },
-   "cell": 1,
-   "sdf": "analytic",
-   "capture": {
-    "geo": {
-     "w": 410,
-     "h": 516,
-     "rect": [
-      725,
-      77,
-      410,
-      516
-     ],
-     "dpr": 1,
-     "o": [
-      -11230,
-      335
-     ],
-     "x1": [
-      930,
-      335
-     ],
-     "y1": [
-      -11230,
-      -11825
-     ]
-    },
-    "colors": {
-     "--plane": "#FCFDFD",
-     "--c1": "#3B6FD4",
-     "--c1-alt": "#8CABE5",
-     "--c1-edge": "#093B9B",
-     "--grid-minor": "#E2EEF2",
-     "--grid-medium": "#D3E6ED",
-     "--grid-major": "#B5D4E0",
-     "--axis": "#2E3D47",
-     "--halo": "#FCFDFD",
-     "--cut": "#CC3311",
-     "--ink": "#121A20"
-    }
-   },
-   "settle_ms": 613,
-   "settled": true,
-   "render_sha1": "b1f659037066341bfd14a768fc6e10332e5eedb4",
-   "gpu": [
-    {
-     "id": "s1",
-     "tris": 5280,
-     "segs": 977,
-     "fixR": 9781
+     "tris": 3900,
+     "segs": 1373,
+     "hold": false,
+     "live": false,
+     "pool": 0,
+     "base": 60,
+     "buildMs": {
+      "60": 1.4000000953674316
+     }
     }
    ],
    "view_verified": true
@@ -1158,47 +699,47 @@
     "spill": 0,
     "bnd_err_px": 0,
     "bnd_p95_px": 0,
-    "annot": 0.000015,
-    "n_in": 98928,
-    "n_out": 106972,
-    "n_band": 5660,
+    "annot": 0,
+    "n_in": 96128,
+    "n_out": 502612,
+    "n_band": 5297,
     "n_hole": 0,
     "n_spill": 0,
     "n_unknown": 0,
-    "bnd_len_px": 1132
+    "bnd_len_px": 1059.4
    },
    "view": {
     "cx": 0,
     "cy": 0,
     "s": 180,
-    "w": 410,
-    "h": 516,
+    "w": 848,
+    "h": 720,
     "dpr": 1
    },
    "cell": 1,
    "sdf": "analytic",
    "capture": {
     "geo": {
-     "w": 410,
-     "h": 516,
+     "w": 848,
+     "h": 720,
      "rect": [
-      725,
-      77,
-      410,
-      516
+      287,
+      85,
+      848,
+      720
      ],
      "dpr": 1,
      "o": [
-      930,
-      335
+      711,
+      445
      ],
      "x1": [
-      1110,
-      335
+      891,
+      445
      ],
      "y1": [
-      930,
-      155
+      711,
+      265
      ]
     },
     "colors": {
@@ -1215,107 +756,21 @@
      "--ink": "#121A20"
     }
    },
-   "settle_ms": 614,
+   "settle_ms": 855,
    "settled": true,
-   "render_sha1": "c338b034ddd2a493f22afb5a6b5502b790423207",
+   "render_sha1": "4424d8f5bdd1f81fa74ce0820c64212b71f5eaed",
    "gpu": [
     {
      "id": "s1",
-     "tris": 7380,
-     "segs": 401,
-     "fixR": 16718
-    }
-   ],
-   "view_verified": true
-  },
-  "recip_ext.pattern": {
-   "id": "recip_ext.pattern",
-   "scene": "recip_ext",
-   "variant": "pattern",
-   "group": "unbounded",
-   "golden": false,
-   "note": "1/z of the exterior |z| > 1",
-   "truth": "0 < |w| < 1",
-   "ok": true,
-   "problems": [],
-   "metrics": {
-    "iou": 0.99999,
-    "hole": 0.00001,
-    "spill": 0,
-    "bnd_err_px": 0.000883,
-    "bnd_p95_px": 0,
-    "annot": 0.00001,
-    "n_in": 98928,
-    "n_out": 106972,
-    "n_band": 5660,
-    "n_hole": 1,
-    "n_spill": 0,
-    "n_unknown": 0,
-    "bnd_len_px": 1132,
-    "parity_acc": 1,
-    "parity_n": 84948,
-    "parity_excl": 0.141289,
-    "parity_excl_multi": 0,
-    "parity_excl_small": 0.016952,
-    "parity_excl_edge": 0.124337
-   },
-   "view": {
-    "cx": 0,
-    "cy": 0,
-    "s": 180,
-    "w": 410,
-    "h": 516,
-    "dpr": 1
-   },
-   "cell": 1,
-   "sdf": "analytic",
-   "capture": {
-    "geo": {
-     "w": 410,
-     "h": 516,
-     "rect": [
-      725,
-      77,
-      410,
-      516
-     ],
-     "dpr": 1,
-     "o": [
-      930,
-      335
-     ],
-     "x1": [
-      1110,
-      335
-     ],
-     "y1": [
-      930,
-      155
-     ]
-    },
-    "colors": {
-     "--plane": "#FCFDFD",
-     "--c1": "#3B6FD4",
-     "--c1-alt": "#8CABE5",
-     "--c1-edge": "#093B9B",
-     "--grid-minor": "#E2EEF2",
-     "--grid-medium": "#D3E6ED",
-     "--grid-major": "#B5D4E0",
-     "--axis": "#2E3D47",
-     "--halo": "#FCFDFD",
-     "--cut": "#CC3311",
-     "--ink": "#121A20"
-    }
-   },
-   "settle_ms": 608,
-   "settled": true,
-   "render_sha1": "9d2692f2977be47597437b37f8e19ae0be21585a",
-   "gpu": [
-    {
-     "id": "s1",
-     "tris": 7380,
-     "segs": 401,
-     "fixR": 16718
+     "tris": 6428,
+     "segs": 712,
+     "hold": false,
+     "live": false,
+     "pool": 0,
+     "base": 60,
+     "buildMs": {
+      "60": 1.5999999046325684
+     }
     }
    ],
    "view_verified": true
@@ -1331,52 +786,52 @@
    "ok": true,
    "problems": [],
    "metrics": {
-    "iou": 0.805281,
-    "hole": 0.194532,
+    "iou": 1,
+    "hole": 0,
     "spill": 0,
-    "bnd_err_px": 100.370732,
-    "bnd_p95_px": 241.992768,
-    "annot": 0.000964,
-    "n_in": 211544,
+    "bnd_err_px": 0,
+    "bnd_p95_px": 0,
+    "annot": 0,
+    "n_in": 604304,
     "n_out": 0,
-    "n_band": 16,
-    "n_hole": 41152,
+    "n_band": 0,
+    "n_hole": 0,
     "n_spill": 0,
     "n_unknown": 0,
-    "bnd_len_px": 3.2
+    "bnd_len_px": 0
    },
    "view": {
     "cx": 0,
     "cy": 0,
     "s": 23040,
-    "w": 410,
-    "h": 516,
+    "w": 848,
+    "h": 720,
     "dpr": 1
    },
    "cell": 1,
    "sdf": "analytic",
    "capture": {
     "geo": {
-     "w": 410,
-     "h": 516,
+     "w": 848,
+     "h": 720,
      "rect": [
-      725,
-      77,
-      410,
-      516
+      287,
+      85,
+      848,
+      720
      ],
      "dpr": 1,
      "o": [
-      930,
-      335
+      711,
+      445
      ],
      "x1": [
-      23970,
-      335
+      23751,
+      445
      ],
      "y1": [
-      930,
-      -22705
+      711,
+      -22595
      ]
     },
     "colors": {
@@ -1393,107 +848,21 @@
      "--ink": "#121A20"
     }
    },
-   "settle_ms": 613,
+   "settle_ms": 858,
    "settled": true,
-   "render_sha1": "766f27ae6d1e41ef9a307e58e231219531c4a5fb",
+   "render_sha1": "96032c92e00dd0d8f7e97b18f97aaee5f1460f2f",
    "gpu": [
     {
      "id": "s1",
-     "tris": 7380,
-     "segs": 401,
-     "fixR": 16718
-    }
-   ],
-   "view_verified": true
-  },
-  "recip_ext_zoom0.pattern": {
-   "id": "recip_ext_zoom0.pattern",
-   "scene": "recip_ext_zoom0",
-   "variant": "pattern",
-   "group": "unbounded",
-   "golden": false,
-   "note": "1/z of |z| > 1, 128x zoom on w = 0 (the image of infinity)",
-   "truth": "0 < |w| < 1",
-   "ok": true,
-   "problems": [],
-   "metrics": {
-    "iou": 0.753214,
-    "hole": 0.246625,
-    "spill": 0,
-    "bnd_err_px": 127.24878,
-    "bnd_p95_px": 245.748856,
-    "annot": 0.000652,
-    "n_in": 211544,
-    "n_out": 0,
-    "n_band": 16,
-    "n_hole": 52172,
-    "n_spill": 0,
-    "n_unknown": 0,
-    "bnd_len_px": 3.2,
-    "parity_acc": 0.856618,
-    "parity_n": 544,
-    "parity_excl": 0.996584,
-    "parity_excl_multi": 0,
-    "parity_excl_small": 0.870492,
-    "parity_excl_edge": 0.126091
-   },
-   "view": {
-    "cx": 0,
-    "cy": 0,
-    "s": 23040,
-    "w": 410,
-    "h": 516,
-    "dpr": 1
-   },
-   "cell": 1,
-   "sdf": "analytic",
-   "capture": {
-    "geo": {
-     "w": 410,
-     "h": 516,
-     "rect": [
-      725,
-      77,
-      410,
-      516
-     ],
-     "dpr": 1,
-     "o": [
-      930,
-      335
-     ],
-     "x1": [
-      23970,
-      335
-     ],
-     "y1": [
-      930,
-      -22705
-     ]
-    },
-    "colors": {
-     "--plane": "#FCFDFD",
-     "--c1": "#3B6FD4",
-     "--c1-alt": "#8CABE5",
-     "--c1-edge": "#093B9B",
-     "--grid-minor": "#E2EEF2",
-     "--grid-medium": "#D3E6ED",
-     "--grid-major": "#B5D4E0",
-     "--axis": "#2E3D47",
-     "--halo": "#FCFDFD",
-     "--cut": "#CC3311",
-     "--ink": "#121A20"
-    }
-   },
-   "settle_ms": 613,
-   "settled": true,
-   "render_sha1": "8bee037f4fe0f4ba1421e962788812d1843b41a3",
-   "gpu": [
-    {
-     "id": "s1",
-     "tris": 7380,
-     "segs": 401,
-     "fixR": 16718
+     "tris": 496,
+     "segs": 4096,
+     "hold": false,
+     "live": false,
+     "pool": 0,
+     "base": 60,
+     "buildMs": {
+      "60": 1.1000001430511475
+     }
     }
    ],
    "view_verified": true
@@ -1515,46 +884,46 @@
     "bnd_err_px": 0,
     "bnd_p95_px": 0,
     "annot": 0,
-    "n_in": 153750,
-    "n_out": 55350,
-    "n_band": 2460,
+    "n_in": 402588,
+    "n_out": 200028,
+    "n_band": 1688,
     "n_hole": 0,
     "n_spill": 0,
     "n_unknown": 0,
-    "bnd_len_px": 492
+    "bnd_len_px": 337.6
    },
    "view": {
     "cx": 0,
     "cy": 2,
     "s": 60,
-    "w": 410,
-    "h": 516,
+    "w": 848,
+    "h": 720,
     "dpr": 1
    },
    "cell": 0.5,
    "sdf": "analytic",
    "capture": {
     "geo": {
-     "w": 410,
-     "h": 516,
+     "w": 848,
+     "h": 720,
      "rect": [
-      725,
-      77,
-      410,
-      516
+      287,
+      85,
+      848,
+      720
      ],
      "dpr": 1,
      "o": [
-      930,
-      455
+      711,
+      565
      ],
      "x1": [
-      990,
-      455
+      771,
+      565
      ],
      "y1": [
-      930,
-      395
+      711,
+      505
      ]
     },
     "colors": {
@@ -1571,107 +940,21 @@
      "--ink": "#121A20"
     }
    },
-   "settle_ms": 615,
+   "settle_ms": 995,
    "settled": true,
-   "render_sha1": "7350435dae29251b9a6ee97257f2f0d637ff5baf",
+   "render_sha1": "551c0f22c599515cae292b25a1c5da9859a550e3",
    "gpu": [
     {
      "id": "s1",
-     "tris": 3275,
-     "segs": 1144,
-     "fixR": null
-    }
-   ],
-   "view_verified": true
-  },
-  "sq_Q1.pattern": {
-   "id": "sq_Q1.pattern",
-   "scene": "sq_Q1",
-   "variant": "pattern",
-   "group": "unbounded",
-   "golden": false,
-   "note": "z^2 of the first quadrant",
-   "truth": "Im w > 0",
-   "ok": true,
-   "problems": [],
-   "metrics": {
-    "iou": 1,
-    "hole": 0,
-    "spill": 0,
-    "bnd_err_px": 0,
-    "bnd_p95_px": 0,
-    "annot": 0,
-    "n_in": 153750,
-    "n_out": 55350,
-    "n_band": 2460,
-    "n_hole": 0,
-    "n_spill": 0,
-    "n_unknown": 0,
-    "bnd_len_px": 492,
-    "parity_acc": 1,
-    "parity_n": 145872,
-    "parity_excl": 0.051239,
-    "parity_excl_multi": 0,
-    "parity_excl_small": 0,
-    "parity_excl_edge": 0.051239
-   },
-   "view": {
-    "cx": 0,
-    "cy": 2,
-    "s": 60,
-    "w": 410,
-    "h": 516,
-    "dpr": 1
-   },
-   "cell": 0.5,
-   "sdf": "analytic",
-   "capture": {
-    "geo": {
-     "w": 410,
-     "h": 516,
-     "rect": [
-      725,
-      77,
-      410,
-      516
-     ],
-     "dpr": 1,
-     "o": [
-      930,
-      455
-     ],
-     "x1": [
-      990,
-      455
-     ],
-     "y1": [
-      930,
-      395
-     ]
-    },
-    "colors": {
-     "--plane": "#FCFDFD",
-     "--c1": "#3B6FD4",
-     "--c1-alt": "#8CABE5",
-     "--c1-edge": "#093B9B",
-     "--grid-minor": "#E2EEF2",
-     "--grid-medium": "#D3E6ED",
-     "--grid-major": "#B5D4E0",
-     "--axis": "#2E3D47",
-     "--halo": "#FCFDFD",
-     "--cut": "#CC3311",
-     "--ink": "#121A20"
-    }
-   },
-   "settle_ms": 615,
-   "settled": true,
-   "render_sha1": "4d14cfed4ca8271e003c1e67c08dc3dfaaf649b4",
-   "gpu": [
-    {
-     "id": "s1",
-     "tris": 3275,
-     "segs": 1144,
-     "fixR": null
+     "tris": 2771,
+     "segs": 1280,
+     "hold": false,
+     "live": false,
+     "pool": 0,
+     "base": 60,
+     "buildMs": {
+      "60": 1.3000001907348633
+     }
     }
    ],
    "view_verified": true
@@ -1693,46 +976,46 @@
     "bnd_err_px": 0,
     "bnd_p95_px": 0,
     "annot": 0,
-    "n_in": 166152,
-    "n_out": 42312,
-    "n_band": 3096,
+    "n_in": 387356,
+    "n_out": 215516,
+    "n_band": 1432,
     "n_hole": 0,
     "n_spill": 0,
     "n_unknown": 0,
-    "bnd_len_px": 619.2
+    "bnd_len_px": 286.4
    },
    "view": {
     "cx": 1,
     "cy": 0,
     "s": 120,
-    "w": 410,
-    "h": 516,
+    "w": 848,
+    "h": 720,
     "dpr": 1
    },
    "cell": 0.5,
    "sdf": "analytic",
    "capture": {
     "geo": {
-     "w": 410,
-     "h": 516,
+     "w": 848,
+     "h": 720,
      "rect": [
-      725,
-      77,
-      410,
-      516
+      287,
+      85,
+      848,
+      720
      ],
      "dpr": 1,
      "o": [
-      810,
-      335
+      591,
+      445
      ],
      "x1": [
-      930,
-      335
+      711,
+      445
      ],
      "y1": [
-      810,
-      215
+      591,
+      325
      ]
     },
     "colors": {
@@ -1749,107 +1032,21 @@
      "--ink": "#121A20"
     }
    },
-   "settle_ms": 614,
+   "settle_ms": 1287,
    "settled": true,
-   "render_sha1": "4a9515fafb9c73f12b55b7192e795486d8dedce6",
+   "render_sha1": "fa3d82ab5763e025b689d4b0d224e9f5cf1e56b2",
    "gpu": [
     {
      "id": "s1",
-     "tris": 8040,
+     "tris": 7800,
      "segs": null,
-     "fixR": 3709
-    }
-   ],
-   "view_verified": true
-  },
-  "sqrt_slit.pattern": {
-   "id": "sqrt_slit.pattern",
-   "scene": "sqrt_slit",
-   "variant": "pattern",
-   "group": "unbounded",
-   "golden": false,
-   "note": "principal sqrt of the slit plane (formula |z| > 0, cut 180 deg)",
-   "truth": "Re w > 0",
-   "ok": true,
-   "problems": [],
-   "metrics": {
-    "iou": 1,
-    "hole": 0,
-    "spill": 0,
-    "bnd_err_px": 0,
-    "bnd_p95_px": 0,
-    "annot": 0,
-    "n_in": 166152,
-    "n_out": 42312,
-    "n_band": 3096,
-    "n_hole": 0,
-    "n_spill": 0,
-    "n_unknown": 0,
-    "bnd_len_px": 619.2,
-    "parity_acc": 0.999991,
-    "parity_n": 110394,
-    "parity_excl": 0.335584,
-    "parity_excl_multi": 0,
-    "parity_excl_small": 0,
-    "parity_excl_edge": 0.335584
-   },
-   "view": {
-    "cx": 1,
-    "cy": 0,
-    "s": 120,
-    "w": 410,
-    "h": 516,
-    "dpr": 1
-   },
-   "cell": 0.5,
-   "sdf": "analytic",
-   "capture": {
-    "geo": {
-     "w": 410,
-     "h": 516,
-     "rect": [
-      725,
-      77,
-      410,
-      516
-     ],
-     "dpr": 1,
-     "o": [
-      810,
-      335
-     ],
-     "x1": [
-      930,
-      335
-     ],
-     "y1": [
-      810,
-      215
-     ]
-    },
-    "colors": {
-     "--plane": "#FCFDFD",
-     "--c1": "#3B6FD4",
-     "--c1-alt": "#8CABE5",
-     "--c1-edge": "#093B9B",
-     "--grid-minor": "#E2EEF2",
-     "--grid-medium": "#D3E6ED",
-     "--grid-major": "#B5D4E0",
-     "--axis": "#2E3D47",
-     "--halo": "#FCFDFD",
-     "--cut": "#CC3311",
-     "--ink": "#121A20"
-    }
-   },
-   "settle_ms": 608,
-   "settled": true,
-   "render_sha1": "88ae66e4d0a576c45055d69afbcf20aa47c009e4",
-   "gpu": [
-    {
-     "id": "s1",
-     "tris": 8040,
-     "segs": null,
-     "fixR": 3709
+     "hold": false,
+     "live": false,
+     "pool": 0,
+     "base": null,
+     "buildMs": {
+      "60": 1.5999999046325684
+     }
     }
    ],
    "view_verified": true
@@ -1865,52 +1062,52 @@
    "ok": true,
    "problems": [],
    "metrics": {
-    "iou": 0.605882,
-    "hole": 0.394103,
+    "iou": 1,
+    "hole": 0,
     "spill": 0,
-    "bnd_err_px": 82.761628,
-    "bnd_p95_px": 208,
-    "annot": 0.000019,
-    "n_in": 108360,
-    "n_out": 100620,
-    "n_band": 2580,
-    "n_hole": 42705,
+    "bnd_err_px": 0,
+    "bnd_p95_px": 0,
+    "annot": 0,
+    "n_in": 307164,
+    "n_out": 296424,
+    "n_band": 0,
+    "n_hole": 0,
     "n_spill": 0,
     "n_unknown": 0,
-    "bnd_len_px": 516
+    "bnd_len_px": 0
    },
    "view": {
     "cx": 1,
     "cy": 0,
     "s": 7.5,
-    "w": 410,
-    "h": 516,
+    "w": 848,
+    "h": 720,
     "dpr": 1
    },
    "cell": 0.5,
    "sdf": "analytic",
    "capture": {
     "geo": {
-     "w": 410,
-     "h": 516,
+     "w": 848,
+     "h": 720,
      "rect": [
-      725,
-      77,
-      410,
-      516
+      287,
+      85,
+      848,
+      720
      ],
      "dpr": 1,
      "o": [
-      922.5,
-      335
+      703.5,
+      445
      ],
      "x1": [
-      930,
-      335
+      711,
+      445
      ],
      "y1": [
-      922.5,
-      327.5
+      703.5,
+      437.5
      ]
     },
     "colors": {
@@ -1927,107 +1124,21 @@
      "--ink": "#121A20"
     }
    },
-   "settle_ms": 614,
+   "settle_ms": 865,
    "settled": true,
-   "render_sha1": "87e750496bb334558437a1c2ac06ffac6e983d20",
+   "render_sha1": "a48ee57b94b517074d58393c44eb257e3c85b2b6",
    "gpu": [
     {
      "id": "s1",
-     "tris": 8040,
+     "tris": 7800,
      "segs": null,
-     "fixR": 3709
-    }
-   ],
-   "view_verified": true
-  },
-  "sqrt_slit_out16.pattern": {
-   "id": "sqrt_slit_out16.pattern",
-   "scene": "sqrt_slit_out16",
-   "variant": "pattern",
-   "group": "unbounded",
-   "golden": false,
-   "note": "principal sqrt of the slit plane, zoomed out 16x",
-   "truth": "Re w > 0",
-   "ok": true,
-   "problems": [],
-   "metrics": {
-    "iou": 0.605539,
-    "hole": 0.394454,
-    "spill": 0,
-    "bnd_err_px": 82.835271,
-    "bnd_p95_px": 208,
-    "annot": 0.00001,
-    "n_in": 108360,
-    "n_out": 100620,
-    "n_band": 2580,
-    "n_hole": 42743,
-    "n_spill": 0,
-    "n_unknown": 0,
-    "bnd_len_px": 516,
-    "parity_acc": 1,
-    "parity_n": 0,
-    "parity_excl": 1,
-    "parity_excl_multi": 0,
-    "parity_excl_small": 0.999817,
-    "parity_excl_edge": 0.000183
-   },
-   "view": {
-    "cx": 1,
-    "cy": 0,
-    "s": 7.5,
-    "w": 410,
-    "h": 516,
-    "dpr": 1
-   },
-   "cell": 0.5,
-   "sdf": "analytic",
-   "capture": {
-    "geo": {
-     "w": 410,
-     "h": 516,
-     "rect": [
-      725,
-      77,
-      410,
-      516
-     ],
-     "dpr": 1,
-     "o": [
-      922.5,
-      335
-     ],
-     "x1": [
-      930,
-      335
-     ],
-     "y1": [
-      922.5,
-      327.5
-     ]
-    },
-    "colors": {
-     "--plane": "#FCFDFD",
-     "--c1": "#3B6FD4",
-     "--c1-alt": "#8CABE5",
-     "--c1-edge": "#093B9B",
-     "--grid-minor": "#E2EEF2",
-     "--grid-medium": "#D3E6ED",
-     "--grid-major": "#B5D4E0",
-     "--axis": "#2E3D47",
-     "--halo": "#FCFDFD",
-     "--cut": "#CC3311",
-     "--ink": "#121A20"
-    }
-   },
-   "settle_ms": 615,
-   "settled": true,
-   "render_sha1": "7d48d323dcf2ab27c63d466f530dfb8fdb36470c",
-   "gpu": [
-    {
-     "id": "s1",
-     "tris": 8040,
-     "segs": null,
-     "fixR": 3709
+     "hold": false,
+     "live": false,
+     "pool": 0,
+     "base": null,
+     "buildMs": {
+      "60": 1.7000000476837158
+     }
     }
    ],
    "view_verified": true
@@ -2049,46 +1160,46 @@
     "bnd_err_px": 0,
     "bnd_p95_px": 0,
     "annot": 0,
-    "n_in": 145550,
-    "n_out": 63550,
-    "n_band": 2460,
+    "n_in": 385708,
+    "n_out": 216908,
+    "n_band": 1688,
     "n_hole": 0,
     "n_spill": 0,
     "n_unknown": 0,
-    "bnd_len_px": 492
+    "bnd_len_px": 337.6
    },
    "view": {
     "cx": 0,
     "cy": 2,
     "s": 50,
-    "w": 410,
-    "h": 516,
+    "w": 848,
+    "h": 720,
     "dpr": 1
    },
    "cell": 0.5,
    "sdf": "analytic",
    "capture": {
     "geo": {
-     "w": 410,
-     "h": 516,
+     "w": 848,
+     "h": 720,
      "rect": [
-      725,
-      77,
-      410,
-      516
+      287,
+      85,
+      848,
+      720
      ],
      "dpr": 1,
      "o": [
-      930,
-      435
+      711,
+      545
      ],
      "x1": [
-      980,
-      435
+      761,
+      545
      ],
      "y1": [
-      930,
-      385
+      711,
+      495
      ]
     },
     "colors": {
@@ -2105,107 +1216,21 @@
      "--ink": "#121A20"
     }
    },
-   "settle_ms": 614,
+   "settle_ms": 1115,
    "settled": true,
-   "render_sha1": "25489ac780de5aa9bd5c7354ea2fcfdba01793e5",
+   "render_sha1": "abc0e548eaad23079818b8a3f4f8c11a792cb313",
    "gpu": [
     {
      "id": "s1",
-     "tris": 3798,
-     "segs": 3612,
-     "fixR": 10612
-    }
-   ],
-   "view_verified": true
-  },
-  "sin_halfstrip.pattern": {
-   "id": "sin_halfstrip.pattern",
-   "scene": "sin_halfstrip",
-   "variant": "pattern",
-   "group": "unbounded",
-   "golden": false,
-   "note": "sin of the half-strip |Re z| < pi/2, Im z > 0",
-   "truth": "Im w > 0",
-   "ok": true,
-   "problems": [],
-   "metrics": {
-    "iou": 1,
-    "hole": 0,
-    "spill": 0,
-    "bnd_err_px": 0,
-    "bnd_p95_px": 0,
-    "annot": 0,
-    "n_in": 145550,
-    "n_out": 63550,
-    "n_band": 2460,
-    "n_hole": 0,
-    "n_spill": 0,
-    "n_unknown": 0,
-    "bnd_len_px": 492,
-    "parity_acc": 1,
-    "parity_n": 135386,
-    "parity_excl": 0.069832,
-    "parity_excl_multi": 0,
-    "parity_excl_small": 0,
-    "parity_excl_edge": 0.069832
-   },
-   "view": {
-    "cx": 0,
-    "cy": 2,
-    "s": 50,
-    "w": 410,
-    "h": 516,
-    "dpr": 1
-   },
-   "cell": 0.5,
-   "sdf": "analytic",
-   "capture": {
-    "geo": {
-     "w": 410,
-     "h": 516,
-     "rect": [
-      725,
-      77,
-      410,
-      516
-     ],
-     "dpr": 1,
-     "o": [
-      930,
-      435
-     ],
-     "x1": [
-      980,
-      435
-     ],
-     "y1": [
-      930,
-      385
-     ]
-    },
-    "colors": {
-     "--plane": "#FCFDFD",
-     "--c1": "#3B6FD4",
-     "--c1-alt": "#8CABE5",
-     "--c1-edge": "#093B9B",
-     "--grid-minor": "#E2EEF2",
-     "--grid-medium": "#D3E6ED",
-     "--grid-major": "#B5D4E0",
-     "--axis": "#2E3D47",
-     "--halo": "#FCFDFD",
-     "--cut": "#CC3311",
-     "--ink": "#121A20"
-    }
-   },
-   "settle_ms": 615,
-   "settled": true,
-   "render_sha1": "b90710a4864ea87fd80db28c84a6ee4092aabcde",
-   "gpu": [
-    {
-     "id": "s1",
-     "tris": 3798,
-     "segs": 3612,
-     "fixR": 10612
+     "tris": 1392,
+     "segs": 3025,
+     "hold": false,
+     "live": false,
+     "pool": 0,
+     "base": null,
+     "buildMs": {
+      "60": 1.5
+     }
     }
    ],
    "view_verified": true
@@ -2221,53 +1246,53 @@
    "ok": true,
    "problems": [],
    "metrics": {
-    "iou": 0.999966,
-    "hole": 0.000034,
+    "iou": 1,
+    "hole": 0,
     "spill": 0,
-    "bnd_err_px": 0.002194,
+    "bnd_err_px": 0,
     "bnd_p95_px": 0,
     "annot": 0,
-    "n_in": 87084,
-    "n_out": 117640,
-    "n_band": 6836,
-    "n_hole": 3,
+    "n_in": 84431,
+    "n_out": 512433,
+    "n_band": 6398,
+    "n_hole": 0,
     "n_spill": 0,
     "n_unknown": 0,
-    "bnd_len_px": 1367.2,
+    "bnd_len_px": 1279.6,
     "golden_diff": 0
    },
    "view": {
     "cx": 0.15,
     "cy": 1,
     "s": 74.5,
-    "w": 410,
-    "h": 516,
+    "w": 848,
+    "h": 720,
     "dpr": 1
    },
    "cell": 0.2,
    "sdf": "edt",
    "capture": {
     "geo": {
-     "w": 410,
-     "h": 516,
+     "w": 848,
+     "h": 720,
      "rect": [
-      725,
-      77,
-      410,
-      516
+      287,
+      85,
+      848,
+      720
      ],
      "dpr": 1,
      "o": [
-      918.825,
-      409.5
+      699.825,
+      519.5
      ],
      "x1": [
-      993.325,
-      409.5
+      774.325,
+      519.5
      ],
      "y1": [
-      918.825,
-      335
+      699.825,
+      445
      ]
     },
     "colors": {
@@ -2284,119 +1309,20 @@
      "--ink": "#121A20"
     }
    },
-   "settle_ms": 735,
+   "settle_ms": 901,
    "settled": true,
-   "render_sha1": "5247016acabd7f122ce980d044285386db7f87d5",
+   "render_sha1": "0afb2632d08276cc538974e7785b87eb2c70799d",
    "gpu": [
     {
      "id": "s1",
      "tris": 5836,
-     "segs": 641,
+     "segs": 236,
      "hold": false,
      "live": false,
      "pool": 0,
      "base": 60,
      "buildMs": {
-      "60": 3.200000047683716
-     }
-    }
-   ],
-   "view_verified": true
-  },
-  "disc_cube.pattern": {
-   "id": "disc_cube.pattern",
-   "scene": "disc_cube",
-   "variant": "pattern",
-   "group": "bounded",
-   "golden": true,
-   "note": "disc |z - (0.6+0.3i)| < 0.8 (contains 0) under z^3: overlapping sheets",
-   "truth": "some cube root of w in the disc",
-   "ok": true,
-   "problems": [],
-   "metrics": {
-    "iou": 0.999977,
-    "hole": 0.000023,
-    "spill": 0,
-    "bnd_err_px": 0.001463,
-    "bnd_p95_px": 0,
-    "annot": 0,
-    "n_in": 87084,
-    "n_out": 117640,
-    "n_band": 6836,
-    "n_hole": 2,
-    "n_spill": 0,
-    "n_unknown": 0,
-    "bnd_len_px": 1367.2,
-    "parity_acc": 1,
-    "parity_n": 77570,
-    "parity_excl": 0.10923,
-    "parity_excl_multi": 0.009187,
-    "parity_excl_small": 0,
-    "parity_excl_edge": 0.100044,
-    "golden_diff": 0
-   },
-   "view": {
-    "cx": 0.15,
-    "cy": 1,
-    "s": 74.5,
-    "w": 410,
-    "h": 516,
-    "dpr": 1
-   },
-   "cell": 0.2,
-   "sdf": "edt",
-   "capture": {
-    "geo": {
-     "w": 410,
-     "h": 516,
-     "rect": [
-      725,
-      77,
-      410,
-      516
-     ],
-     "dpr": 1,
-     "o": [
-      918.825,
-      409.5
-     ],
-     "x1": [
-      993.325,
-      409.5
-     ],
-     "y1": [
-      918.825,
-      335
-     ]
-    },
-    "colors": {
-     "--plane": "#FCFDFD",
-     "--c1": "#3B6FD4",
-     "--c1-alt": "#8CABE5",
-     "--c1-edge": "#093B9B",
-     "--grid-minor": "#E2EEF2",
-     "--grid-medium": "#D3E6ED",
-     "--grid-major": "#B5D4E0",
-     "--axis": "#2E3D47",
-     "--halo": "#FCFDFD",
-     "--cut": "#CC3311",
-     "--ink": "#121A20"
-    }
-   },
-   "settle_ms": 617,
-   "settled": true,
-   "render_sha1": "3ecbbe2969c463c7c643043d8203d56f5ec21e89",
-   "gpu": [
-    {
-     "id": "s1",
-     "tris": 5836,
-     "segs": 641,
-     "hold": false,
-     "live": false,
-     "pool": 0,
-     "base": 60,
-     "buildMs": {
-      "60": 2.300000011920929
+      "60": 2.1000001430511475
      }
     }
    ],
@@ -2413,53 +1339,53 @@
    "ok": true,
    "problems": [],
    "metrics": {
-    "iou": 0.999981,
-    "hole": 0.000019,
+    "iou": 1,
+    "hole": 0,
     "spill": 0,
-    "bnd_err_px": 0.007275,
+    "bnd_err_px": 0,
     "bnd_p95_px": 0,
-    "annot": 0.000005,
-    "n_in": 205362,
-    "n_out": 3449,
-    "n_band": 2749,
-    "n_hole": 4,
+    "annot": 0,
+    "n_in": 599083,
+    "n_out": 2942,
+    "n_band": 2206,
+    "n_hole": 0,
     "n_spill": 0,
     "n_unknown": 0,
-    "bnd_len_px": 549.8,
+    "bnd_len_px": 441.2,
     "golden_diff": 0
    },
    "view": {
     "cx": 0,
     "cy": 0,
     "s": 117,
-    "w": 410,
-    "h": 516,
+    "w": 848,
+    "h": 720,
     "dpr": 1
    },
    "cell": 0.5,
    "sdf": "edt",
    "capture": {
     "geo": {
-     "w": 410,
-     "h": 516,
+     "w": 848,
+     "h": 720,
      "rect": [
-      725,
-      77,
-      410,
-      516
+      287,
+      85,
+      848,
+      720
      ],
      "dpr": 1,
      "o": [
-      930,
-      335
+      711,
+      445
      ],
      "x1": [
-      1047,
-      335
+      828,
+      445
      ],
      "y1": [
-      930,
-      218
+      711,
+      328
      ]
     },
     "colors": {
@@ -2476,119 +1402,20 @@
      "--ink": "#121A20"
     }
    },
-   "settle_ms": 619,
+   "settle_ms": 976,
    "settled": true,
-   "render_sha1": "aab80c558088a0e30471fbdf909ee5aaace7dad5",
+   "render_sha1": "42644fc4088f7cce1a0ed464c33e66a91be86597",
    "gpu": [
     {
      "id": "s1",
-     "tris": 7078,
-     "segs": 526,
+     "tris": 6878,
+     "segs": 520,
      "hold": false,
      "live": false,
      "pool": 0,
      "base": 60,
      "buildMs": {
-      "60": 3.300000011920929
-     }
-    }
-   ],
-   "view_verified": true
-  },
-  "joukowski.pattern": {
-   "id": "joukowski.pattern",
-   "scene": "joukowski",
-   "variant": "pattern",
-   "group": "bounded",
-   "golden": true,
-   "note": "the Joukowski airfoil example: exterior of a circle through 1 under (z + 1/z)/2",
-   "truth": "w +- sqrt(w^2 - 1) outside the circle (the exterior of the airfoil)",
-   "ok": true,
-   "problems": [],
-   "metrics": {
-    "iou": 0.999981,
-    "hole": 0.000019,
-    "spill": 0,
-    "bnd_err_px": 0.007275,
-    "bnd_p95_px": 0,
-    "annot": 0.000005,
-    "n_in": 205362,
-    "n_out": 3449,
-    "n_band": 2749,
-    "n_hole": 4,
-    "n_spill": 0,
-    "n_unknown": 0,
-    "bnd_len_px": 549.8,
-    "parity_acc": 1,
-    "parity_n": 166240,
-    "parity_excl": 0.190483,
-    "parity_excl_multi": 0,
-    "parity_excl_small": 0,
-    "parity_excl_edge": 0.190483,
-    "golden_diff": 0
-   },
-   "view": {
-    "cx": 0,
-    "cy": 0,
-    "s": 117,
-    "w": 410,
-    "h": 516,
-    "dpr": 1
-   },
-   "cell": 0.5,
-   "sdf": "edt",
-   "capture": {
-    "geo": {
-     "w": 410,
-     "h": 516,
-     "rect": [
-      725,
-      77,
-      410,
-      516
-     ],
-     "dpr": 1,
-     "o": [
-      930,
-      335
-     ],
-     "x1": [
-      1047,
-      335
-     ],
-     "y1": [
-      930,
-      218
-     ]
-    },
-    "colors": {
-     "--plane": "#FCFDFD",
-     "--c1": "#3B6FD4",
-     "--c1-alt": "#8CABE5",
-     "--c1-edge": "#093B9B",
-     "--grid-minor": "#E2EEF2",
-     "--grid-medium": "#D3E6ED",
-     "--grid-major": "#B5D4E0",
-     "--axis": "#2E3D47",
-     "--halo": "#FCFDFD",
-     "--cut": "#CC3311",
-     "--ink": "#121A20"
-    }
-   },
-   "settle_ms": 620,
-   "settled": true,
-   "render_sha1": "5adeae827ef9bf493ba527d4f8fb1377d30b6367",
-   "gpu": [
-    {
-     "id": "s1",
-     "tris": 7078,
-     "segs": 526,
-     "hold": false,
-     "live": false,
-     "pool": 0,
-     "base": 60,
-     "buildMs": {
-      "60": 2.300000011920929
+      "60": 1.8000001907348633
      }
     }
    ],
@@ -2610,48 +1437,48 @@
     "spill": 0,
     "bnd_err_px": 0,
     "bnd_p95_px": 0,
-    "annot": 0.001272,
-    "n_in": 42112,
-    "n_out": 163928,
-    "n_band": 5520,
+    "annot": 0,
+    "n_in": 39960,
+    "n_out": 556226,
+    "n_band": 5234,
     "n_hole": 0,
     "n_spill": 0,
     "n_unknown": 0,
-    "bnd_len_px": 1104,
+    "bnd_len_px": 1046.8,
     "golden_diff": 0
    },
    "view": {
     "cx": 0,
     "cy": 0,
     "s": 72,
-    "w": 410,
-    "h": 516,
+    "w": 848,
+    "h": 720,
     "dpr": 1
    },
    "cell": 0.5,
    "sdf": "analytic",
    "capture": {
     "geo": {
-     "w": 410,
-     "h": 516,
+     "w": 848,
+     "h": 720,
      "rect": [
-      725,
-      77,
-      410,
-      516
+      287,
+      85,
+      848,
+      720
      ],
      "dpr": 1,
      "o": [
-      930,
-      335
+      711,
+      445
      ],
      "x1": [
-      1002,
-      335
+      783,
+      445
      ],
      "y1": [
-      930,
-      263
+      711,
+      373
      ]
     },
     "colors": {
@@ -2668,119 +1495,20 @@
      "--ink": "#121A20"
     }
    },
-   "settle_ms": 617,
+   "settle_ms": 879,
    "settled": true,
-   "render_sha1": "d3dc142141b3549e1a2ad98202adb401b33ee468",
+   "render_sha1": "9da00d05e30958e0aa19e0f5577c6cd9133a4eb7",
    "gpu": [
     {
      "id": "s1",
      "tris": 5544,
-     "segs": 1168,
+     "segs": 730,
      "hold": false,
      "live": false,
      "pool": 0,
      "base": 60,
      "buildMs": {
-      "60": 2.199999988079071
-     }
-    }
-   ],
-   "view_verified": true
-  },
-  "annulus_log.pattern": {
-   "id": "annulus_log.pattern",
-   "scene": "annulus_log",
-   "variant": "pattern",
-   "group": "bounded",
-   "golden": true,
-   "note": "principal log of the annulus 0.5 < |z| < 2 (a rectangle)",
-   "truth": "log 0.5 < Re w < log 2, -pi < Im w < pi",
-   "ok": true,
-   "problems": [],
-   "metrics": {
-    "iou": 1,
-    "hole": 0,
-    "spill": 0,
-    "bnd_err_px": 0,
-    "bnd_p95_px": 0,
-    "annot": 0.001272,
-    "n_in": 42112,
-    "n_out": 163928,
-    "n_band": 5520,
-    "n_hole": 0,
-    "n_spill": 0,
-    "n_unknown": 0,
-    "bnd_len_px": 1104,
-    "parity_acc": 1,
-    "parity_n": 35100,
-    "parity_excl": 0.166508,
-    "parity_excl_multi": 0,
-    "parity_excl_small": 0,
-    "parity_excl_edge": 0.166508,
-    "golden_diff": 0
-   },
-   "view": {
-    "cx": 0,
-    "cy": 0,
-    "s": 72,
-    "w": 410,
-    "h": 516,
-    "dpr": 1
-   },
-   "cell": 0.5,
-   "sdf": "analytic",
-   "capture": {
-    "geo": {
-     "w": 410,
-     "h": 516,
-     "rect": [
-      725,
-      77,
-      410,
-      516
-     ],
-     "dpr": 1,
-     "o": [
-      930,
-      335
-     ],
-     "x1": [
-      1002,
-      335
-     ],
-     "y1": [
-      930,
-      263
-     ]
-    },
-    "colors": {
-     "--plane": "#FCFDFD",
-     "--c1": "#3B6FD4",
-     "--c1-alt": "#8CABE5",
-     "--c1-edge": "#093B9B",
-     "--grid-minor": "#E2EEF2",
-     "--grid-medium": "#D3E6ED",
-     "--grid-major": "#B5D4E0",
-     "--axis": "#2E3D47",
-     "--halo": "#FCFDFD",
-     "--cut": "#CC3311",
-     "--ink": "#121A20"
-    }
-   },
-   "settle_ms": 618,
-   "settled": true,
-   "render_sha1": "7817d80630ebd5ba2a4e3685e5bc32a367698d6d",
-   "gpu": [
-    {
-     "id": "s1",
-     "tris": 5544,
-     "segs": 1168,
-     "hold": false,
-     "live": false,
-     "pool": 0,
-     "base": 60,
-     "buildMs": {
-      "60": 2.399999976158142
+      "60": 2.0999999046325684
      }
     }
    ],
@@ -2803,47 +1531,47 @@
     "bnd_err_px": 0,
     "bnd_p95_px": 0,
     "annot": 0,
-    "n_in": 46982,
-    "n_out": 159577,
-    "n_band": 5001,
+    "n_in": 45033,
+    "n_out": 554366,
+    "n_band": 4765,
     "n_hole": 0,
     "n_spill": 0,
     "n_unknown": 0,
-    "bnd_len_px": 1000.2,
+    "bnd_len_px": 953,
     "golden_diff": 0
    },
    "view": {
     "cx": 0,
     "cy": 0,
     "s": 200,
-    "w": 410,
-    "h": 516,
+    "w": 848,
+    "h": 720,
     "dpr": 1
    },
    "cell": 0.2,
    "sdf": "edt",
    "capture": {
     "geo": {
-     "w": 410,
-     "h": 516,
+     "w": 848,
+     "h": 720,
      "rect": [
-      725,
-      77,
-      410,
-      516
+      287,
+      85,
+      848,
+      720
      ],
      "dpr": 1,
      "o": [
-      930,
-      335
+      711,
+      445
      ],
      "x1": [
-      1130,
-      335
+      911,
+      445
      ],
      "y1": [
-      930,
-      135
+      711,
+      245
      ]
     },
     "colors": {
@@ -2860,119 +1588,20 @@
      "--ink": "#121A20"
     }
    },
-   "settle_ms": 613,
+   "settle_ms": 888,
    "settled": true,
-   "render_sha1": "54aa2df77fa2045d3c2cce55c2995fd274a38f00",
+   "render_sha1": "dca8b8590be97d6b506fc124bba917f4c0930a0b",
    "gpu": [
     {
      "id": "s1",
      "tris": 3310,
-     "segs": 741,
+     "segs": 1011,
      "hold": false,
      "live": false,
      "pool": 0,
      "base": 60,
      "buildMs": {
-      "60": 2.199999988079071
-     }
-    }
-   ],
-   "view_verified": true
-  },
-  "poly_mobius.pattern": {
-   "id": "poly_mobius.pattern",
-   "scene": "poly_mobius",
-   "variant": "pattern",
-   "group": "bounded",
-   "golden": true,
-   "note": "a pentagon in the upper half-plane under the Cayley map",
-   "truth": "inverse Cayley of w in the pentagon",
-   "ok": true,
-   "problems": [],
-   "metrics": {
-    "iou": 1,
-    "hole": 0,
-    "spill": 0,
-    "bnd_err_px": 0,
-    "bnd_p95_px": 0,
-    "annot": 0,
-    "n_in": 46982,
-    "n_out": 159577,
-    "n_band": 5001,
-    "n_hole": 0,
-    "n_spill": 0,
-    "n_unknown": 0,
-    "bnd_len_px": 1000.2,
-    "parity_acc": 1,
-    "parity_n": 36105,
-    "parity_excl": 0.231514,
-    "parity_excl_multi": 0,
-    "parity_excl_small": 0,
-    "parity_excl_edge": 0.231514,
-    "golden_diff": 0
-   },
-   "view": {
-    "cx": 0,
-    "cy": 0,
-    "s": 200,
-    "w": 410,
-    "h": 516,
-    "dpr": 1
-   },
-   "cell": 0.2,
-   "sdf": "edt",
-   "capture": {
-    "geo": {
-     "w": 410,
-     "h": 516,
-     "rect": [
-      725,
-      77,
-      410,
-      516
-     ],
-     "dpr": 1,
-     "o": [
-      930,
-      335
-     ],
-     "x1": [
-      1130,
-      335
-     ],
-     "y1": [
-      930,
-      135
-     ]
-    },
-    "colors": {
-     "--plane": "#FCFDFD",
-     "--c1": "#3B6FD4",
-     "--c1-alt": "#8CABE5",
-     "--c1-edge": "#093B9B",
-     "--grid-minor": "#E2EEF2",
-     "--grid-medium": "#D3E6ED",
-     "--grid-major": "#B5D4E0",
-     "--axis": "#2E3D47",
-     "--halo": "#FCFDFD",
-     "--cut": "#CC3311",
-     "--ink": "#121A20"
-    }
-   },
-   "settle_ms": 610,
-   "settled": true,
-   "render_sha1": "2882a13b3869e9434e55dc47746c762b1398a746",
-   "gpu": [
-    {
-     "id": "s1",
-     "tris": 3310,
-     "segs": 741,
-     "hold": false,
-     "live": false,
-     "pool": 0,
-     "base": 60,
-     "buildMs": {
-      "60": 3
+      "60": 2.0999999046325684
      }
     }
    ],
@@ -2988,70 +1617,61 @@
    "truth": "e^-pi < |w| < 1 (the disc |w| < e^-pi stays empty)",
    "ok": true,
    "problems": [],
-   "classifier": "mask",
+   "classifier": "cover",
    "parity_mode": null,
    "alpha": 1,
    "strict": true,
    "metrics": {
-    "iou": 0.995047,
-    "hole": 0.004953,
+    "iou": 1,
+    "hole": 0,
     "spill": 0,
-    "bnd_err_px": 0.436979,
-    "bnd_p95_px": 11.891887,
-    "annot": 0.001281,
-    "n_in": 110028,
-    "n_out": 95296,
-    "n_band": 6236,
-    "n_hole": 545,
+    "bnd_err_px": 0,
+    "bnd_p95_px": 0,
+    "annot": 0,
+    "n_in": 107212,
+    "n_out": 491016,
+    "n_band": 5760,
+    "n_hole": 0,
     "n_spill": 0,
     "n_unknown": 0,
-    "bnd_len_px": 1247.2,
-    "n_annot_hole": 263,
-    "opacity_min": 0.149338,
-    "opacity_p01": 1,
-    "opacity_mean": 0.997744,
-    "opacity_lt99": 0.00539,
-    "n_opacity": 110028,
-    "color_off": 0.006907,
-    "color_err_mean": 0.672015,
-    "color_err_p99": 0,
-    "n_color": 110028,
+    "bnd_len_px": 1152,
+    "n_annot_hole": 0,
     "hole_leak": 0,
-    "hole_leak_px": 112,
+    "hole_leak_px": 32,
     "hole_leak_frac": 0
    },
    "view": {
     "cx": 0,
     "cy": 0,
     "s": 190,
-    "w": 410,
-    "h": 516,
+    "w": 848,
+    "h": 720,
     "dpr": 1
    },
    "cell": 1,
    "sdf": "analytic",
    "capture": {
     "geo": {
-     "w": 410,
-     "h": 516,
+     "w": 848,
+     "h": 720,
      "rect": [
-      725,
-      77,
-      410,
-      516
+      287,
+      85,
+      848,
+      720
      ],
      "dpr": 1,
      "o": [
-      930,
-      335
+      711,
+      445
      ],
      "x1": [
-      1120,
-      335
+      901,
+      445
      ],
      "y1": [
-      930,
-      145
+      711,
+      255
      ]
     },
     "colors": {
@@ -3068,464 +1688,27 @@
      "--ink": "#121A20"
     },
     "clipWin": {
-     "x0": -3.4166666666666665,
-     "x1": 3.4166666666666665,
-     "y0": -3.3,
-     "y1": 5.3
+     "x0": -2.231578947368421,
+     "x1": 2.231578947368421,
+     "y0": -1.8950568421052632,
+     "y1": 1.8950568421052632
     }
    },
-   "settle_ms": 924,
+   "settle_ms": 1180,
    "settled": true,
-   "render_sha1": "18b99b114abedc882ca302018cd5f732c545d4c8",
+   "render_sha1": "a4d7cca3888abe46470ccb2e769e0aa3c6e3ca0d",
    "gpu": [
     {
      "id": "s1",
-     "tris": 5280,
-     "segs": 977,
-     "fixR": 4626
-    }
-   ],
-   "view_verified": true
-  },
-  "zi_H.pattern": {
-   "id": "zi_H.pattern",
-   "scene": "zi_H",
-   "variant": "pattern",
-   "group": "infinite",
-   "golden": false,
-   "note": "z^i of the upper half-plane: the annulus e^-pi < |w| < 1, the hole must stay empty",
-   "truth": "e^-pi < |w| < 1 (the disc |w| < e^-pi stays empty)",
-   "ok": true,
-   "problems": [],
-   "classifier": "pattern",
-   "parity_mode": "front",
-   "alpha": 1,
-   "strict": true,
-   "metrics": {
-    "iou": 0.994629,
-    "hole": 0.005371,
-    "spill": 0,
-    "bnd_err_px": 0.473861,
-    "bnd_p95_px": 12.144722,
-    "annot": 0.001227,
-    "n_in": 110028,
-    "n_out": 95296,
-    "n_band": 6236,
-    "n_hole": 591,
-    "n_spill": 0,
-    "n_unknown": 0,
-    "bnd_len_px": 1247.2,
-    "n_annot_hole": 252,
-    "color_off": 0.006226,
-    "color_err_mean": 0.673259,
-    "color_err_p99": 0.9684,
-    "n_color": 110028,
-    "hole_leak": 0,
-    "hole_leak_px": 112,
-    "hole_leak_frac": 0,
-    "parity_acc": 0.640588,
-    "parity_exp": 82168,
-    "parity_excl_tie": 0.000539,
-    "parity_n": 81586,
-    "parity_excl": 0.254493,
-    "parity_excl_multi": 0,
-    "parity_excl_small": 0.040096,
-    "parity_excl_edge": 0.213858
-   },
-   "view": {
-    "cx": 0,
-    "cy": 0,
-    "s": 190,
-    "w": 410,
-    "h": 516,
-    "dpr": 1
-   },
-   "cell": 1,
-   "sdf": "analytic",
-   "capture": {
-    "geo": {
-     "w": 410,
-     "h": 516,
-     "rect": [
-      725,
-      77,
-      410,
-      516
-     ],
-     "dpr": 1,
-     "o": [
-      930,
-      335
-     ],
-     "x1": [
-      1120,
-      335
-     ],
-     "y1": [
-      930,
-      145
-     ]
-    },
-    "colors": {
-     "--plane": "#FCFDFD",
-     "--c1": "#3B6FD4",
-     "--c1-alt": "#8CABE5",
-     "--c1-edge": "#093B9B",
-     "--grid-minor": "#E2EEF2",
-     "--grid-medium": "#D3E6ED",
-     "--grid-major": "#B5D4E0",
-     "--axis": "#2E3D47",
-     "--halo": "#FCFDFD",
-     "--cut": "#CC3311",
-     "--ink": "#121A20"
-    },
-    "clipWin": {
-     "x0": -3.4166666666666665,
-     "x1": 3.4166666666666665,
-     "y0": -3.3,
-     "y1": 5.3
-    }
-   },
-   "settle_ms": 611,
-   "settled": true,
-   "render_sha1": "0c8d70a35ae656659de5991fb8e51063dc03492a",
-   "gpu": [
-    {
-     "id": "s1",
-     "tris": 5280,
-     "segs": 977,
-     "fixR": 4626
-    }
-   ],
-   "view_verified": true
-  },
-  "zi_H.polar": {
-   "id": "zi_H.polar",
-   "scene": "zi_H",
-   "variant": "polar",
-   "group": "infinite",
-   "golden": false,
-   "note": "z^i of the upper half-plane: the annulus e^-pi < |w| < 1, the hole must stay empty",
-   "truth": "e^-pi < |w| < 1 (the disc |w| < e^-pi stays empty)",
-   "ok": true,
-   "problems": [],
-   "classifier": "pattern",
-   "parity_mode": "polar",
-   "alpha": 1,
-   "strict": true,
-   "metrics": {
-    "iou": 0.994856,
-    "hole": 0.005144,
-    "spill": 0,
-    "bnd_err_px": 0.453817,
-    "bnd_p95_px": 11.953658,
-    "annot": 0.001257,
-    "n_in": 110028,
-    "n_out": 95296,
-    "n_band": 6236,
-    "n_hole": 566,
-    "n_spill": 0,
-    "n_unknown": 0,
-    "bnd_len_px": 1247.2,
-    "n_annot_hole": 258,
-    "color_off": 0.005953,
-    "color_err_mean": 0.373102,
-    "color_err_p99": 0.691438,
-    "n_color": 110028,
-    "hole_leak": 0,
-    "hole_leak_px": 112,
-    "hole_leak_frac": 0,
-    "parity_acc": 0.948493,
-    "parity_exp": 95664,
-    "parity_excl_tie": 0.000502,
-    "polar_front_disc_px": 12,
-    "parity_n": 95113,
-    "parity_excl": 0.131087,
-    "parity_excl_multi": 0,
-    "parity_excl_small": 0,
-    "parity_excl_edge": 0.130584
-   },
-   "view": {
-    "cx": 0,
-    "cy": 0,
-    "s": 190,
-    "w": 410,
-    "h": 516,
-    "dpr": 1
-   },
-   "cell": 1,
-   "sdf": "analytic",
-   "capture": {
-    "geo": {
-     "w": 410,
-     "h": 516,
-     "rect": [
-      725,
-      77,
-      410,
-      516
-     ],
-     "dpr": 1,
-     "o": [
-      930,
-      335
-     ],
-     "x1": [
-      1120,
-      335
-     ],
-     "y1": [
-      930,
-      145
-     ]
-    },
-    "colors": {
-     "--plane": "#FCFDFD",
-     "--c1": "#3B6FD4",
-     "--c1-alt": "#8CABE5",
-     "--c1-edge": "#093B9B",
-     "--grid-minor": "#E2EEF2",
-     "--grid-medium": "#D3E6ED",
-     "--grid-major": "#B5D4E0",
-     "--axis": "#2E3D47",
-     "--halo": "#FCFDFD",
-     "--cut": "#CC3311",
-     "--ink": "#121A20"
-    },
-    "clipWin": {
-     "x0": -3.4166666666666665,
-     "x1": 3.4166666666666665,
-     "y0": -3.3,
-     "y1": 5.3
-    }
-   },
-   "settle_ms": 617,
-   "settled": true,
-   "render_sha1": "36777ea886e1fc4aa25c188ab092289ece042416",
-   "gpu": [
-    {
-     "id": "s1",
-     "tris": 5280,
-     "segs": 977,
-     "fixR": 4626
-    }
-   ],
-   "view_verified": true
-  },
-  "zi_H.mask85": {
-   "id": "zi_H.mask85",
-   "scene": "zi_H",
-   "variant": "mask85",
-   "group": "infinite",
-   "golden": false,
-   "note": "z^i of the upper half-plane: the annulus e^-pi < |w| < 1, the hole must stay empty",
-   "truth": "e^-pi < |w| < 1 (the disc |w| < e^-pi stays empty)",
-   "ok": true,
-   "problems": [],
-   "classifier": "mask",
-   "parity_mode": null,
-   "alpha": 0.85,
-   "strict": true,
-   "metrics": {
-    "iou": 0.994756,
-    "hole": 0.005244,
-    "spill": 0,
-    "bnd_err_px": 0.462636,
-    "bnd_p95_px": 11.953658,
-    "annot": 0.001266,
-    "n_in": 110028,
-    "n_out": 95296,
-    "n_band": 6236,
-    "n_hole": 577,
-    "n_spill": 0,
-    "n_unknown": 0,
-    "bnd_len_px": 1247.2,
-    "n_annot_hole": 260,
-    "opacity_min": 0.128372,
-    "opacity_p01": 0.850662,
-    "opacity_mean": 0.935364,
-    "opacity_lt99": 0.982713,
-    "n_opacity": 110028,
-    "color_off": 0.39101,
-    "color_err_mean": 15.897229,
-    "color_err_p99": 36.30427,
-    "n_color": 110028,
-    "hole_leak": 0,
-    "hole_leak_px": 112,
-    "hole_leak_frac": 0
-   },
-   "view": {
-    "cx": 0,
-    "cy": 0,
-    "s": 190,
-    "w": 410,
-    "h": 516,
-    "dpr": 1
-   },
-   "cell": 1,
-   "sdf": "analytic",
-   "capture": {
-    "geo": {
-     "w": 410,
-     "h": 516,
-     "rect": [
-      725,
-      77,
-      410,
-      516
-     ],
-     "dpr": 1,
-     "o": [
-      930,
-      335
-     ],
-     "x1": [
-      1120,
-      335
-     ],
-     "y1": [
-      930,
-      145
-     ]
-    },
-    "colors": {
-     "--plane": "#FCFDFD",
-     "--c1": "#3B6FD4",
-     "--c1-alt": "#8CABE5",
-     "--c1-edge": "#093B9B",
-     "--grid-minor": "#E2EEF2",
-     "--grid-medium": "#D3E6ED",
-     "--grid-major": "#B5D4E0",
-     "--axis": "#2E3D47",
-     "--halo": "#FCFDFD",
-     "--cut": "#CC3311",
-     "--ink": "#121A20"
-    },
-    "clipWin": {
-     "x0": -3.4166666666666665,
-     "x1": 3.4166666666666665,
-     "y0": -3.3,
-     "y1": 5.3
-    }
-   },
-   "settle_ms": 618,
-   "settled": true,
-   "render_sha1": "b4a6a4b5d6100aeba94761fb8d32ec2318afd57b",
-   "gpu": [
-    {
-     "id": "s1",
-     "tris": 5280,
-     "segs": 977,
-     "fixR": 4626
-    }
-   ],
-   "view_verified": true
-  },
-  "zi_H.mask20": {
-   "id": "zi_H.mask20",
-   "scene": "zi_H",
-   "variant": "mask20",
-   "group": "infinite",
-   "golden": false,
-   "note": "z^i of the upper half-plane: the annulus e^-pi < |w| < 1, the hole must stay empty",
-   "truth": "e^-pi < |w| < 1 (the disc |w| < e^-pi stays empty)",
-   "ok": true,
-   "problems": [],
-   "classifier": "mask",
-   "parity_mode": null,
-   "alpha": 0.2,
-   "strict": true,
-   "metrics": {
-    "iou": 0.00917,
-    "hole": 0.99083,
-    "spill": 0,
-    "bnd_err_px": 87.411001,
-    "bnd_p95_px": 86.363616,
-    "annot": 0.003784,
-    "n_in": 110028,
-    "n_out": 95296,
-    "n_band": 6236,
-    "n_hole": 109019,
-    "n_spill": 0,
-    "n_unknown": 0,
-    "bnd_len_px": 1247.2,
-    "n_annot_hole": 777,
-    "opacity_min": 0.029902,
-    "opacity_p01": 0.200206,
-    "opacity_mean": 0.326663,
-    "opacity_lt99": 0.991966,
-    "n_opacity": 110028,
-    "color_off": 1,
-    "color_err_mean": 164.490592,
-    "color_err_p99": 194.424793,
-    "n_color": 110028,
-    "hole_leak": 0,
-    "hole_leak_px": 112,
-    "hole_leak_frac": 0
-   },
-   "view": {
-    "cx": 0,
-    "cy": 0,
-    "s": 190,
-    "w": 410,
-    "h": 516,
-    "dpr": 1
-   },
-   "cell": 1,
-   "sdf": "analytic",
-   "capture": {
-    "geo": {
-     "w": 410,
-     "h": 516,
-     "rect": [
-      725,
-      77,
-      410,
-      516
-     ],
-     "dpr": 1,
-     "o": [
-      930,
-      335
-     ],
-     "x1": [
-      1120,
-      335
-     ],
-     "y1": [
-      930,
-      145
-     ]
-    },
-    "colors": {
-     "--plane": "#FCFDFD",
-     "--c1": "#3B6FD4",
-     "--c1-alt": "#8CABE5",
-     "--c1-edge": "#093B9B",
-     "--grid-minor": "#E2EEF2",
-     "--grid-medium": "#D3E6ED",
-     "--grid-major": "#B5D4E0",
-     "--axis": "#2E3D47",
-     "--halo": "#FCFDFD",
-     "--cut": "#CC3311",
-     "--ink": "#121A20"
-    },
-    "clipWin": {
-     "x0": -3.4166666666666665,
-     "x1": 3.4166666666666665,
-     "y0": -3.3,
-     "y1": 5.3
-    }
-   },
-   "settle_ms": 613,
-   "settled": true,
-   "render_sha1": "8dbc7a851f6ebeaf9fbb44e5741628e08e4c05df",
-   "gpu": [
-    {
-     "id": "s1",
-     "tris": 5280,
-     "segs": 977,
-     "fixR": 4626
+     "tris": 3900,
+     "segs": 1264,
+     "hold": false,
+     "live": false,
+     "pool": 0,
+     "base": 60,
+     "buildMs": {
+      "60": 1.3999998569488525
+     }
     }
    ],
    "view_verified": true
@@ -3540,34 +1723,25 @@
    "truth": "e^-pi < |w| < 1 (the disc |w| < e^-pi stays empty)",
    "ok": true,
    "problems": [],
-   "classifier": "mask",
+   "classifier": "cover",
    "parity_mode": null,
    "alpha": 1,
    "strict": true,
    "metrics": {
-    "iou": 0.993976,
-    "hole": 0.006024,
+    "iou": 1,
+    "hole": 0,
     "spill": 0,
-    "bnd_err_px": 0.092683,
-    "bnd_p95_px": 4.158334,
-    "annot": 0.000076,
-    "n_in": 6308,
-    "n_out": 203700,
-    "n_band": 1552,
-    "n_hole": 38,
+    "bnd_err_px": 0,
+    "bnd_p95_px": 0,
+    "annot": 0,
+    "n_in": 5660,
+    "n_out": 597228,
+    "n_band": 1340,
+    "n_hole": 0,
     "n_spill": 0,
     "n_unknown": 0,
-    "bnd_len_px": 310.4,
-    "n_annot_hole": 16,
-    "opacity_min": 0.149338,
-    "opacity_p01": 1,
-    "opacity_mean": 0.996741,
-    "opacity_lt99": 0.008085,
-    "n_opacity": 6308,
-    "color_off": 0.00967,
-    "color_err_mean": 0.934775,
-    "color_err_p99": 0,
-    "n_color": 6308,
+    "bnd_len_px": 268,
+    "n_annot_hole": 0,
     "hole_leak": 0,
     "hole_leak_px": 0,
     "hole_leak_frac": 0
@@ -3576,34 +1750,34 @@
     "cx": 0,
     "cy": 0,
     "s": 47.5,
-    "w": 410,
-    "h": 516,
+    "w": 848,
+    "h": 720,
     "dpr": 1
    },
    "cell": 1,
    "sdf": "analytic",
    "capture": {
     "geo": {
-     "w": 410,
-     "h": 516,
+     "w": 848,
+     "h": 720,
      "rect": [
-      725,
-      77,
-      410,
-      516
+      287,
+      85,
+      848,
+      720
      ],
      "dpr": 1,
      "o": [
-      930,
-      335
+      711,
+      445
      ],
      "x1": [
-      977.5,
-      335
+      758.5,
+      445
      ],
      "y1": [
-      930,
-      287.5
+      711,
+      397.5
      ]
     },
     "colors": {
@@ -3620,246 +1794,27 @@
      "--ink": "#121A20"
     },
     "clipWin": {
-     "x0": -3.4166666666666665,
-     "x1": 3.4166666666666665,
-     "y0": -3.3,
-     "y1": 5.3
+     "x0": -8.926315789473684,
+     "x1": 8.926315789473684,
+     "y0": -7.580227368421053,
+     "y1": 7.580227368421053
     }
    },
-   "settle_ms": 610,
+   "settle_ms": 842,
    "settled": true,
-   "render_sha1": "f08b3db4ac38bb4750ea3a5f470b7cf64880a7d4",
+   "render_sha1": "0edf5e4bf46212005336af0bcf55218794a10daa",
    "gpu": [
     {
      "id": "s1",
-     "tris": 5280,
-     "segs": 977,
-     "fixR": 4626
-    }
-   ],
-   "view_verified": true
-  },
-  "zi_H_out4.pattern": {
-   "id": "zi_H_out4.pattern",
-   "scene": "zi_H_out4",
-   "variant": "pattern",
-   "group": "infinite",
-   "golden": false,
-   "note": "z^i of the upper half-plane, zoomed out 4x",
-   "truth": "e^-pi < |w| < 1 (the disc |w| < e^-pi stays empty)",
-   "ok": true,
-   "problems": [],
-   "classifier": "pattern",
-   "parity_mode": "front",
-   "alpha": 1,
-   "strict": true,
-   "metrics": {
-    "iou": 0.993342,
-    "hole": 0.006658,
-    "spill": 0,
-    "bnd_err_px": 0.102439,
-    "bnd_p95_px": 4.436094,
-    "annot": 0.000071,
-    "n_in": 6308,
-    "n_out": 203700,
-    "n_band": 1552,
-    "n_hole": 42,
-    "n_spill": 0,
-    "n_unknown": 0,
-    "bnd_len_px": 310.4,
-    "n_annot_hole": 15,
-    "color_off": 0.008402,
-    "color_err_mean": 0.926384,
-    "color_err_p99": 0.9684,
-    "n_color": 6308,
-    "hole_leak": 0,
-    "hole_leak_px": 0,
-    "hole_leak_frac": 0,
-    "parity_acc": 0.526128,
-    "parity_exp": 3410,
-    "parity_excl_tie": 0.000479,
-    "parity_n": 3368,
-    "parity_excl": 0.462496,
-    "parity_excl_multi": 0,
-    "parity_excl_small": 0.250718,
-    "parity_excl_edge": 0.211299
-   },
-   "view": {
-    "cx": 0,
-    "cy": 0,
-    "s": 47.5,
-    "w": 410,
-    "h": 516,
-    "dpr": 1
-   },
-   "cell": 1,
-   "sdf": "analytic",
-   "capture": {
-    "geo": {
-     "w": 410,
-     "h": 516,
-     "rect": [
-      725,
-      77,
-      410,
-      516
-     ],
-     "dpr": 1,
-     "o": [
-      930,
-      335
-     ],
-     "x1": [
-      977.5,
-      335
-     ],
-     "y1": [
-      930,
-      287.5
-     ]
-    },
-    "colors": {
-     "--plane": "#FCFDFD",
-     "--c1": "#3B6FD4",
-     "--c1-alt": "#8CABE5",
-     "--c1-edge": "#093B9B",
-     "--grid-minor": "#E2EEF2",
-     "--grid-medium": "#D3E6ED",
-     "--grid-major": "#B5D4E0",
-     "--axis": "#2E3D47",
-     "--halo": "#FCFDFD",
-     "--cut": "#CC3311",
-     "--ink": "#121A20"
-    },
-    "clipWin": {
-     "x0": -3.4166666666666665,
-     "x1": 3.4166666666666665,
-     "y0": -3.3,
-     "y1": 5.3
-    }
-   },
-   "settle_ms": 619,
-   "settled": true,
-   "render_sha1": "6195a8c2b7458c9886e5f620d69164b5b9fbbdd6",
-   "gpu": [
-    {
-     "id": "s1",
-     "tris": 5280,
-     "segs": 977,
-     "fixR": 4626
-    }
-   ],
-   "view_verified": true
-  },
-  "zi_H_out4.polar": {
-   "id": "zi_H_out4.polar",
-   "scene": "zi_H_out4",
-   "variant": "polar",
-   "group": "infinite",
-   "golden": false,
-   "note": "z^i of the upper half-plane, zoomed out 4x",
-   "truth": "e^-pi < |w| < 1 (the disc |w| < e^-pi stays empty)",
-   "ok": true,
-   "problems": [],
-   "classifier": "pattern",
-   "parity_mode": "polar",
-   "alpha": 1,
-   "strict": true,
-   "metrics": {
-    "iou": 0.9935,
-    "hole": 0.0065,
-    "spill": 0,
-    "bnd_err_px": 0.1,
-    "bnd_p95_px": 4.296991,
-    "annot": 0.000076,
-    "n_in": 6308,
-    "n_out": 203700,
-    "n_band": 1552,
-    "n_hole": 41,
-    "n_spill": 0,
-    "n_unknown": 0,
-    "bnd_len_px": 310.4,
-    "n_annot_hole": 16,
-    "color_off": 0.007768,
-    "color_err_mean": 0.588785,
-    "color_err_p99": 0.9684,
-    "n_color": 6308,
-    "hole_leak": 0,
-    "hole_leak_px": 0,
-    "hole_leak_frac": 0,
-    "parity_acc": 0.969279,
-    "parity_exp": 3519,
-    "parity_excl_tie": 0.000479,
-    "polar_front_disc_px": 0,
-    "parity_n": 3483,
-    "parity_excl": 0.444232,
-    "parity_excl_multi": 0,
-    "parity_excl_small": 0.017871,
-    "parity_excl_edge": 0.425882
-   },
-   "view": {
-    "cx": 0,
-    "cy": 0,
-    "s": 47.5,
-    "w": 410,
-    "h": 516,
-    "dpr": 1
-   },
-   "cell": 1,
-   "sdf": "analytic",
-   "capture": {
-    "geo": {
-     "w": 410,
-     "h": 516,
-     "rect": [
-      725,
-      77,
-      410,
-      516
-     ],
-     "dpr": 1,
-     "o": [
-      930,
-      335
-     ],
-     "x1": [
-      977.5,
-      335
-     ],
-     "y1": [
-      930,
-      287.5
-     ]
-    },
-    "colors": {
-     "--plane": "#FCFDFD",
-     "--c1": "#3B6FD4",
-     "--c1-alt": "#8CABE5",
-     "--c1-edge": "#093B9B",
-     "--grid-minor": "#E2EEF2",
-     "--grid-medium": "#D3E6ED",
-     "--grid-major": "#B5D4E0",
-     "--axis": "#2E3D47",
-     "--halo": "#FCFDFD",
-     "--cut": "#CC3311",
-     "--ink": "#121A20"
-    },
-    "clipWin": {
-     "x0": -3.4166666666666665,
-     "x1": 3.4166666666666665,
-     "y0": -3.3,
-     "y1": 5.3
-    }
-   },
-   "settle_ms": 614,
-   "settled": true,
-   "render_sha1": "689a3a8778d450eecb3bab50df218a5667a01fdc",
-   "gpu": [
-    {
-     "id": "s1",
-     "tris": 5280,
-     "segs": 977,
-     "fixR": 4626
+     "tris": 3900,
+     "segs": 1264,
+     "hold": false,
+     "live": false,
+     "pool": 0,
+     "base": 60,
+     "buildMs": {
+      "60": 2
+     }
     }
    ],
    "view_verified": true
@@ -3874,7 +1829,7 @@
    "truth": "e^-pi < |w| < 1 (the disc |w| < e^-pi stays empty)",
    "ok": true,
    "problems": [],
-   "classifier": "mask",
+   "classifier": "cover",
    "parity_mode": null,
    "alpha": 1,
    "strict": true,
@@ -3884,24 +1839,15 @@
     "spill": 0,
     "bnd_err_px": 0,
     "bnd_p95_px": 0,
-    "annot": 0.001691,
-    "n_in": 244,
-    "n_out": 210912,
-    "n_band": 404,
+    "annot": 0,
+    "n_in": 148,
+    "n_out": 599642,
+    "n_band": 276,
     "n_hole": 0,
     "n_spill": 0,
     "n_unknown": 0,
-    "bnd_len_px": 80.8,
+    "bnd_len_px": 55.2,
     "n_annot_hole": 0,
-    "opacity_min": 0.766795,
-    "opacity_p01": 1,
-    "opacity_mean": 0.998641,
-    "opacity_lt99": 0.008197,
-    "n_opacity": 244,
-    "color_off": 0.008197,
-    "color_err_mean": 0.330449,
-    "color_err_p99": 0,
-    "n_color": 244,
     "hole_leak": 0,
     "hole_leak_px": 0,
     "hole_leak_frac": 0
@@ -3910,34 +1856,34 @@
     "cx": 0,
     "cy": 0,
     "s": 11.875,
-    "w": 410,
-    "h": 516,
+    "w": 848,
+    "h": 720,
     "dpr": 1
    },
    "cell": 1,
    "sdf": "analytic",
    "capture": {
     "geo": {
-     "w": 410,
-     "h": 516,
+     "w": 848,
+     "h": 720,
      "rect": [
-      725,
-      77,
-      410,
-      516
+      287,
+      85,
+      848,
+      720
      ],
      "dpr": 1,
      "o": [
-      930,
-      335
+      711,
+      445
      ],
      "x1": [
-      941.875,
-      335
+      722.875,
+      445
      ],
      "y1": [
-      930,
-      323.125
+      711,
+      433.125
      ]
     },
     "colors": {
@@ -3954,133 +1900,27 @@
      "--ink": "#121A20"
     },
     "clipWin": {
-     "x0": -3.4166666666666665,
-     "x1": 3.4166666666666665,
-     "y0": -3.3,
-     "y1": 5.3
+     "x0": -35.705263157894734,
+     "x1": 35.705263157894734,
+     "y0": -30.32090947368421,
+     "y1": 30.32090947368421
     }
    },
-   "settle_ms": 618,
+   "settle_ms": 847,
    "settled": true,
-   "render_sha1": "7d5115a030a9ddfd4259d43a23d9e8989b2ed161",
+   "render_sha1": "5102db310b12c1b59e8c5b52c9ee520d9aed7a51",
    "gpu": [
     {
      "id": "s1",
-     "tris": 5280,
-     "segs": 977,
-     "fixR": 4626
-    }
-   ],
-   "view_verified": true
-  },
-  "zi_H_out16.pattern": {
-   "id": "zi_H_out16.pattern",
-   "scene": "zi_H_out16",
-   "variant": "pattern",
-   "group": "infinite",
-   "golden": false,
-   "note": "z^i of the upper half-plane, zoomed out 16x",
-   "truth": "e^-pi < |w| < 1 (the disc |w| < e^-pi stays empty)",
-   "ok": true,
-   "problems": [],
-   "classifier": "pattern",
-   "parity_mode": "front",
-   "alpha": 1,
-   "strict": true,
-   "metrics": {
-    "iou": 0.995902,
-    "hole": 0.004098,
-    "spill": 0,
-    "bnd_err_px": 0.002439,
-    "bnd_p95_px": 0,
-    "annot": 0.001691,
-    "n_in": 244,
-    "n_out": 210912,
-    "n_band": 404,
-    "n_hole": 1,
-    "n_spill": 0,
-    "n_unknown": 0,
-    "bnd_len_px": 80.8,
-    "n_annot_hole": 0,
-    "color_off": 0.004098,
-    "color_err_mean": 0.692242,
-    "color_err_p99": 1.142314,
-    "n_color": 244,
-    "hole_leak": 0,
-    "hole_leak_px": 0,
-    "hole_leak_frac": 0,
-    "parity_acc": 0.336957,
-    "parity_exp": 93,
-    "parity_excl_tie": 0,
-    "parity_n": 92,
-    "parity_excl": 0.621399,
-    "parity_excl_multi": 0,
-    "parity_excl_small": 0.481481,
-    "parity_excl_edge": 0.139918
-   },
-   "view": {
-    "cx": 0,
-    "cy": 0,
-    "s": 11.875,
-    "w": 410,
-    "h": 516,
-    "dpr": 1
-   },
-   "cell": 1,
-   "sdf": "analytic",
-   "capture": {
-    "geo": {
-     "w": 410,
-     "h": 516,
-     "rect": [
-      725,
-      77,
-      410,
-      516
-     ],
-     "dpr": 1,
-     "o": [
-      930,
-      335
-     ],
-     "x1": [
-      941.875,
-      335
-     ],
-     "y1": [
-      930,
-      323.125
-     ]
-    },
-    "colors": {
-     "--plane": "#FCFDFD",
-     "--c1": "#3B6FD4",
-     "--c1-alt": "#8CABE5",
-     "--c1-edge": "#093B9B",
-     "--grid-minor": "#E2EEF2",
-     "--grid-medium": "#D3E6ED",
-     "--grid-major": "#B5D4E0",
-     "--axis": "#2E3D47",
-     "--halo": "#FCFDFD",
-     "--cut": "#CC3311",
-     "--ink": "#121A20"
-    },
-    "clipWin": {
-     "x0": -3.4166666666666665,
-     "x1": 3.4166666666666665,
-     "y0": -3.3,
-     "y1": 5.3
-    }
-   },
-   "settle_ms": 611,
-   "settled": true,
-   "render_sha1": "64f078c20bb4c0ba80d955f960170dfcd11697d8",
-   "gpu": [
-    {
-     "id": "s1",
-     "tris": 5280,
-     "segs": 977,
-     "fixR": 4626
+     "tris": 3900,
+     "segs": 1264,
+     "hold": false,
+     "live": false,
+     "pool": 0,
+     "base": 60,
+     "buildMs": {
+      "60": 1.5
+     }
     }
    ],
    "view_verified": true
@@ -4095,7 +1935,7 @@
    "truth": "w != 0 (every w != 0 has infinitely many preimages Log w + 2 pi i m in H)",
    "ok": true,
    "problems": [],
-   "classifier": "mask",
+   "classifier": "cover",
    "parity_mode": null,
    "alpha": 1,
    "strict": true,
@@ -4106,56 +1946,47 @@
     "bnd_err_px": 0,
     "bnd_p95_px": 0,
     "annot": 0,
-    "n_in": 210732,
+    "n_in": 604304,
     "n_out": 0,
-    "n_band": 828,
+    "n_band": 0,
     "n_hole": 0,
     "n_spill": 0,
     "n_unknown": 0,
-    "bnd_len_px": 165.6,
-    "n_annot_hole": 0,
-    "opacity_min": 1,
-    "opacity_p01": 1,
-    "opacity_mean": 1,
-    "opacity_lt99": 0,
-    "n_opacity": 210732,
-    "color_off": 0,
-    "color_err_mean": 0,
-    "color_err_p99": 0,
-    "n_color": 210732
+    "bnd_len_px": 0,
+    "n_annot_hole": 0
    },
    "view": {
     "cx": 0,
     "cy": 0,
     "s": 60,
-    "w": 410,
-    "h": 516,
+    "w": 848,
+    "h": 720,
     "dpr": 1
    },
    "cell": 1,
    "sdf": "analytic",
    "capture": {
     "geo": {
-     "w": 410,
-     "h": 516,
+     "w": 848,
+     "h": 720,
      "rect": [
-      725,
-      77,
-      410,
-      516
+      287,
+      85,
+      848,
+      720
      ],
      "dpr": 1,
      "o": [
-      930,
-      335
+      711,
+      445
      ],
      "x1": [
-      990,
-      335
+      771,
+      445
      ],
      "y1": [
-      930,
-      275
+      711,
+      385
      ]
     },
     "colors": {
@@ -4172,342 +2003,27 @@
      "--ink": "#121A20"
     },
     "clipWin": {
-     "x0": -3.4166666666666665,
-     "x1": 3.4166666666666665,
-     "y0": -3.3,
-     "y1": 5.3
+     "x0": -7.066666666666666,
+     "x1": 7.066666666666666,
+     "y0": -6.001013333333333,
+     "y1": 6.001013333333333
     }
    },
-   "settle_ms": 611,
+   "settle_ms": 1076,
    "settled": true,
-   "render_sha1": "cc365492c46b2226c4b88ff5406bf10033a15e7a",
+   "render_sha1": "6d0c9f3a5dae034870bb4fe458feb5eadf738115",
    "gpu": [
     {
      "id": "s1",
-     "tris": 5280,
-     "segs": 977,
-     "fixR": 19076
-    }
-   ],
-   "view_verified": true
-  },
-  "expH.pattern": {
-   "id": "expH.pattern",
-   "scene": "expH",
-   "variant": "pattern",
-   "group": "infinite",
-   "golden": false,
-   "note": "exp of the upper half-plane: every w != 0, infinitely many sheets",
-   "truth": "w != 0 (every w != 0 has infinitely many preimages Log w + 2 pi i m in H)",
-   "ok": true,
-   "problems": [],
-   "classifier": "pattern",
-   "parity_mode": "front",
-   "alpha": 1,
-   "strict": true,
-   "metrics": {
-    "iou": 1,
-    "hole": 0,
-    "spill": 0,
-    "bnd_err_px": 0,
-    "bnd_p95_px": 0,
-    "annot": 0,
-    "n_in": 210732,
-    "n_out": 0,
-    "n_band": 828,
-    "n_hole": 0,
-    "n_spill": 0,
-    "n_unknown": 0,
-    "bnd_len_px": 165.6,
-    "n_annot_hole": 0,
-    "color_off": 0,
-    "color_err_mean": 0.009254,
-    "color_err_p99": 0.438462,
-    "n_color": 210732,
-    "parity_acc": 0.310804,
-    "parity_exp": 201497,
-    "parity_excl_tie": 0,
-    "parity_n": 201497,
-    "parity_excl": 0.043823,
-    "parity_excl_multi": 0,
-    "parity_excl_small": 0.000057,
-    "parity_excl_edge": 0.043766
-   },
-   "view": {
-    "cx": 0,
-    "cy": 0,
-    "s": 60,
-    "w": 410,
-    "h": 516,
-    "dpr": 1
-   },
-   "cell": 1,
-   "sdf": "analytic",
-   "capture": {
-    "geo": {
-     "w": 410,
-     "h": 516,
-     "rect": [
-      725,
-      77,
-      410,
-      516
-     ],
-     "dpr": 1,
-     "o": [
-      930,
-      335
-     ],
-     "x1": [
-      990,
-      335
-     ],
-     "y1": [
-      930,
-      275
-     ]
-    },
-    "colors": {
-     "--plane": "#FCFDFD",
-     "--c1": "#3B6FD4",
-     "--c1-alt": "#8CABE5",
-     "--c1-edge": "#093B9B",
-     "--grid-minor": "#E2EEF2",
-     "--grid-medium": "#D3E6ED",
-     "--grid-major": "#B5D4E0",
-     "--axis": "#2E3D47",
-     "--halo": "#FCFDFD",
-     "--cut": "#CC3311",
-     "--ink": "#121A20"
-    },
-    "clipWin": {
-     "x0": -3.4166666666666665,
-     "x1": 3.4166666666666665,
-     "y0": -3.3,
-     "y1": 5.3
-    }
-   },
-   "settle_ms": 614,
-   "settled": true,
-   "render_sha1": "7ce4a72f17b3d4f4a1bda2d11ea4a62bc48f2478",
-   "gpu": [
-    {
-     "id": "s1",
-     "tris": 5280,
-     "segs": 977,
-     "fixR": 19076
-    }
-   ],
-   "view_verified": true
-  },
-  "expH.mask85": {
-   "id": "expH.mask85",
-   "scene": "expH",
-   "variant": "mask85",
-   "group": "infinite",
-   "golden": false,
-   "note": "exp of the upper half-plane: every w != 0, infinitely many sheets",
-   "truth": "w != 0 (every w != 0 has infinitely many preimages Log w + 2 pi i m in H)",
-   "ok": true,
-   "problems": [],
-   "classifier": "mask",
-   "parity_mode": null,
-   "alpha": 0.85,
-   "strict": true,
-   "metrics": {
-    "iou": 1,
-    "hole": 0,
-    "spill": 0,
-    "bnd_err_px": 0,
-    "bnd_p95_px": 0,
-    "annot": 0,
-    "n_in": 210732,
-    "n_out": 0,
-    "n_band": 828,
-    "n_hole": 0,
-    "n_spill": 0,
-    "n_unknown": 0,
-    "bnd_len_px": 165.6,
-    "n_annot_hole": 0,
-    "opacity_min": 0.996734,
-    "opacity_p01": 0.996734,
-    "opacity_mean": 0.999386,
-    "opacity_lt99": 0,
-    "n_opacity": 210732,
-    "color_off": 0,
-    "color_err_mean": 0.18794,
-    "color_err_p99": 1,
-    "n_color": 210732
-   },
-   "view": {
-    "cx": 0,
-    "cy": 0,
-    "s": 60,
-    "w": 410,
-    "h": 516,
-    "dpr": 1
-   },
-   "cell": 1,
-   "sdf": "analytic",
-   "capture": {
-    "geo": {
-     "w": 410,
-     "h": 516,
-     "rect": [
-      725,
-      77,
-      410,
-      516
-     ],
-     "dpr": 1,
-     "o": [
-      930,
-      335
-     ],
-     "x1": [
-      990,
-      335
-     ],
-     "y1": [
-      930,
-      275
-     ]
-    },
-    "colors": {
-     "--plane": "#FCFDFD",
-     "--c1": "#3B6FD4",
-     "--c1-alt": "#8CABE5",
-     "--c1-edge": "#093B9B",
-     "--grid-minor": "#E2EEF2",
-     "--grid-medium": "#D3E6ED",
-     "--grid-major": "#B5D4E0",
-     "--axis": "#2E3D47",
-     "--halo": "#FCFDFD",
-     "--cut": "#CC3311",
-     "--ink": "#121A20"
-    },
-    "clipWin": {
-     "x0": -3.4166666666666665,
-     "x1": 3.4166666666666665,
-     "y0": -3.3,
-     "y1": 5.3
-    }
-   },
-   "settle_ms": 612,
-   "settled": true,
-   "render_sha1": "e32c3391cca254378d97e4b03661cba202f40f6a",
-   "gpu": [
-    {
-     "id": "s1",
-     "tris": 5280,
-     "segs": 977,
-     "fixR": 19076
-    }
-   ],
-   "view_verified": true
-  },
-  "expH.mask20": {
-   "id": "expH.mask20",
-   "scene": "expH",
-   "variant": "mask20",
-   "group": "infinite",
-   "golden": false,
-   "note": "exp of the upper half-plane: every w != 0, infinitely many sheets",
-   "truth": "w != 0 (every w != 0 has infinitely many preimages Log w + 2 pi i m in H)",
-   "ok": true,
-   "problems": [],
-   "classifier": "mask",
-   "parity_mode": null,
-   "alpha": 0.2,
-   "strict": true,
-   "metrics": {
-    "iou": 0.814978,
-    "hole": 0.185022,
-    "spill": 0,
-    "bnd_err_px": 95.097561,
-    "bnd_p95_px": 286.381738,
-    "annot": 0.003569,
-    "n_in": 210732,
-    "n_out": 0,
-    "n_band": 828,
-    "n_hole": 38990,
-    "n_spill": 0,
-    "n_unknown": 0,
-    "bnd_len_px": 165.6,
-    "n_annot_hole": 752,
-    "opacity_min": 0.489948,
-    "opacity_p01": 0.489948,
-    "opacity_mean": 0.580393,
-    "opacity_lt99": 0.996431,
-    "n_opacity": 210732,
-    "color_off": 1,
-    "color_err_mean": 102.233727,
-    "color_err_p99": 123.991935,
-    "n_color": 210732
-   },
-   "view": {
-    "cx": 0,
-    "cy": 0,
-    "s": 60,
-    "w": 410,
-    "h": 516,
-    "dpr": 1
-   },
-   "cell": 1,
-   "sdf": "analytic",
-   "capture": {
-    "geo": {
-     "w": 410,
-     "h": 516,
-     "rect": [
-      725,
-      77,
-      410,
-      516
-     ],
-     "dpr": 1,
-     "o": [
-      930,
-      335
-     ],
-     "x1": [
-      990,
-      335
-     ],
-     "y1": [
-      930,
-      275
-     ]
-    },
-    "colors": {
-     "--plane": "#FCFDFD",
-     "--c1": "#3B6FD4",
-     "--c1-alt": "#8CABE5",
-     "--c1-edge": "#093B9B",
-     "--grid-minor": "#E2EEF2",
-     "--grid-medium": "#D3E6ED",
-     "--grid-major": "#B5D4E0",
-     "--axis": "#2E3D47",
-     "--halo": "#FCFDFD",
-     "--cut": "#CC3311",
-     "--ink": "#121A20"
-    },
-    "clipWin": {
-     "x0": -3.4166666666666665,
-     "x1": 3.4166666666666665,
-     "y0": -3.3,
-     "y1": 5.3
-    }
-   },
-   "settle_ms": 615,
-   "settled": true,
-   "render_sha1": "113c5c0b9a601b5c48b1e5ba583a951bac3e266f",
-   "gpu": [
-    {
-     "id": "s1",
-     "tris": 5280,
-     "segs": 977,
-     "fixR": 19076
+     "tris": 3900,
+     "segs": 1455,
+     "hold": false,
+     "live": false,
+     "pool": 0,
+     "base": 60,
+     "buildMs": {
+      "60": 1.7000000476837158
+     }
     }
    ],
    "view_verified": true
@@ -4522,7 +2038,7 @@
    "truth": "w != 0 (every w != 0 has infinitely many preimages Log w + 2 pi i m in H)",
    "ok": true,
    "problems": [],
-   "classifier": "mask",
+   "classifier": "cover",
    "parity_mode": null,
    "alpha": 1,
    "strict": true,
@@ -4533,56 +2049,47 @@
     "bnd_err_px": 0,
     "bnd_p95_px": 0,
     "annot": 0,
-    "n_in": 210732,
+    "n_in": 604304,
     "n_out": 0,
-    "n_band": 828,
+    "n_band": 0,
     "n_hole": 0,
     "n_spill": 0,
     "n_unknown": 0,
-    "bnd_len_px": 165.6,
-    "n_annot_hole": 0,
-    "opacity_min": 1,
-    "opacity_p01": 1,
-    "opacity_mean": 1,
-    "opacity_lt99": 0,
-    "n_opacity": 210732,
-    "color_off": 0,
-    "color_err_mean": 0,
-    "color_err_p99": 0,
-    "n_color": 210732
+    "bnd_len_px": 0,
+    "n_annot_hole": 0
    },
    "view": {
     "cx": 0,
     "cy": 0,
     "s": 3.75,
-    "w": 410,
-    "h": 516,
+    "w": 848,
+    "h": 720,
     "dpr": 1
    },
    "cell": 1,
    "sdf": "analytic",
    "capture": {
     "geo": {
-     "w": 410,
-     "h": 516,
+     "w": 848,
+     "h": 720,
      "rect": [
-      725,
-      77,
-      410,
-      516
+      287,
+      85,
+      848,
+      720
      ],
      "dpr": 1,
      "o": [
-      930,
-      335
+      711,
+      445
      ],
      "x1": [
-      933.75,
-      335
+      714.75,
+      445
      ],
      "y1": [
-      930,
-      331.25
+      711,
+      441.25
      ]
     },
     "colors": {
@@ -4599,130 +2106,27 @@
      "--ink": "#121A20"
     },
     "clipWin": {
-     "x0": -3.4166666666666665,
-     "x1": 3.4166666666666665,
-     "y0": -3.3,
-     "y1": 5.3
+     "x0": -113.06666666666666,
+     "x1": 113.06666666666666,
+     "y0": -96.01621333333333,
+     "y1": 96.01621333333333
     }
    },
-   "settle_ms": 616,
+   "settle_ms": 850,
    "settled": true,
-   "render_sha1": "5e01298a94660fa97e0479e3dca08a4eff232497",
+   "render_sha1": "73d0511f73338a4fcffa47f5a7c3a1617760e9c8",
    "gpu": [
     {
      "id": "s1",
-     "tris": 5280,
-     "segs": 977,
-     "fixR": 19076
-    }
-   ],
-   "view_verified": true
-  },
-  "expH_out16.pattern": {
-   "id": "expH_out16.pattern",
-   "scene": "expH_out16",
-   "variant": "pattern",
-   "group": "infinite",
-   "golden": false,
-   "note": "exp of the upper half-plane, zoomed out 16x",
-   "truth": "w != 0 (every w != 0 has infinitely many preimages Log w + 2 pi i m in H)",
-   "ok": true,
-   "problems": [],
-   "classifier": "pattern",
-   "parity_mode": "front",
-   "alpha": 1,
-   "strict": true,
-   "metrics": {
-    "iou": 1,
-    "hole": 0,
-    "spill": 0,
-    "bnd_err_px": 0,
-    "bnd_p95_px": 0,
-    "annot": 0,
-    "n_in": 210732,
-    "n_out": 0,
-    "n_band": 828,
-    "n_hole": 0,
-    "n_spill": 0,
-    "n_unknown": 0,
-    "bnd_len_px": 165.6,
-    "n_annot_hole": 0,
-    "color_off": 0,
-    "color_err_mean": 0.009505,
-    "color_err_p99": 0.426401,
-    "n_color": 210732,
-    "parity_acc": 0.372948,
-    "parity_exp": 200320,
-    "parity_excl_tie": 0,
-    "parity_n": 200320,
-    "parity_excl": 0.049409,
-    "parity_excl_multi": 0,
-    "parity_excl_small": 0.000057,
-    "parity_excl_edge": 0.049352
-   },
-   "view": {
-    "cx": 0,
-    "cy": 0,
-    "s": 3.75,
-    "w": 410,
-    "h": 516,
-    "dpr": 1
-   },
-   "cell": 1,
-   "sdf": "analytic",
-   "capture": {
-    "geo": {
-     "w": 410,
-     "h": 516,
-     "rect": [
-      725,
-      77,
-      410,
-      516
-     ],
-     "dpr": 1,
-     "o": [
-      930,
-      335
-     ],
-     "x1": [
-      933.75,
-      335
-     ],
-     "y1": [
-      930,
-      331.25
-     ]
-    },
-    "colors": {
-     "--plane": "#FCFDFD",
-     "--c1": "#3B6FD4",
-     "--c1-alt": "#8CABE5",
-     "--c1-edge": "#093B9B",
-     "--grid-minor": "#E2EEF2",
-     "--grid-medium": "#D3E6ED",
-     "--grid-major": "#B5D4E0",
-     "--axis": "#2E3D47",
-     "--halo": "#FCFDFD",
-     "--cut": "#CC3311",
-     "--ink": "#121A20"
-    },
-    "clipWin": {
-     "x0": -3.4166666666666665,
-     "x1": 3.4166666666666665,
-     "y0": -3.3,
-     "y1": 5.3
-    }
-   },
-   "settle_ms": 624,
-   "settled": true,
-   "render_sha1": "e8d17dbef119d1c64df623ecf80b794bbdbcfacd",
-   "gpu": [
-    {
-     "id": "s1",
-     "tris": 5280,
-     "segs": 977,
-     "fixR": 19076
+     "tris": 3900,
+     "segs": 1477,
+     "hold": false,
+     "live": false,
+     "pool": 0,
+     "base": 60,
+     "buildMs": {
+      "60": 1.7000000476837158
+     }
     }
    ],
    "view_verified": true
@@ -4737,7 +2141,7 @@
    "truth": "w != 0 (e^{1/z} of |z| < 1: every w != 0 infinitely often, near the essential singularity 0)",
    "ok": true,
    "problems": [],
-   "classifier": "mask",
+   "classifier": "cover",
    "parity_mode": null,
    "alpha": 1,
    "strict": true,
@@ -4748,56 +2152,47 @@
     "bnd_err_px": 0,
     "bnd_p95_px": 0,
     "annot": 0,
-    "n_in": 209126,
+    "n_in": 601946,
     "n_out": 0,
-    "n_band": 2434,
+    "n_band": 2358,
     "n_hole": 0,
     "n_spill": 0,
     "n_unknown": 0,
-    "bnd_len_px": 486.8,
-    "n_annot_hole": 0,
-    "opacity_min": 1,
-    "opacity_p01": 1,
-    "opacity_mean": 1,
-    "opacity_lt99": 0,
-    "n_opacity": 209126,
-    "color_off": 0,
-    "color_err_mean": 0,
-    "color_err_p99": 0,
-    "n_color": 209126
+    "bnd_len_px": 471.6,
+    "n_annot_hole": 0
    },
    "view": {
     "cx": 0,
     "cy": 0,
     "s": 60,
-    "w": 410,
-    "h": 516,
+    "w": 848,
+    "h": 720,
     "dpr": 1
    },
    "cell": 0.2,
    "sdf": "analytic",
    "capture": {
     "geo": {
-     "w": 410,
-     "h": 516,
+     "w": 848,
+     "h": 720,
      "rect": [
-      725,
-      77,
-      410,
-      516
+      287,
+      85,
+      848,
+      720
      ],
      "dpr": 1,
      "o": [
-      930,
-      335
+      711,
+      445
      ],
      "x1": [
-      990,
-      335
+      771,
+      445
      ],
      "y1": [
-      930,
-      275
+      711,
+      385
      ]
     },
     "colors": {
@@ -4814,342 +2209,27 @@
      "--ink": "#121A20"
     },
     "clipWin": {
-     "x0": -1.7083333333333333,
-     "x1": 1.7083333333333333,
-     "y0": -2.15,
-     "y1": 2.15
+     "x0": -7.066666666666666,
+     "x1": 7.066666666666666,
+     "y0": -6.001013333333333,
+     "y1": 6.001013333333333
     }
    },
-   "settle_ms": 615,
+   "settle_ms": 1133,
    "settled": true,
-   "render_sha1": "c8f2caa98fd9982d387e60f020198146eab06344",
+   "render_sha1": "6d0c9f3a5dae034870bb4fe458feb5eadf738115",
    "gpu": [
     {
      "id": "s1",
      "tris": 5836,
-     "segs": 801,
-     "fixR": 3406
-    }
-   ],
-   "view_verified": true
-  },
-  "e1z_disc.pattern": {
-   "id": "e1z_disc.pattern",
-   "scene": "e1z_disc",
-   "variant": "pattern",
-   "group": "infinite",
-   "golden": false,
-   "note": "e^{1/z} (chain [1/z, exp]) of the unit disc: every w != 0",
-   "truth": "w != 0 (e^{1/z} of |z| < 1: every w != 0 infinitely often, near the essential singularity 0)",
-   "ok": true,
-   "problems": [],
-   "classifier": "pattern",
-   "parity_mode": "front",
-   "alpha": 1,
-   "strict": true,
-   "metrics": {
-    "iou": 1,
-    "hole": 0,
-    "spill": 0,
-    "bnd_err_px": 0,
-    "bnd_p95_px": 0,
-    "annot": 0,
-    "n_in": 209126,
-    "n_out": 0,
-    "n_band": 2434,
-    "n_hole": 0,
-    "n_spill": 0,
-    "n_unknown": 0,
-    "bnd_len_px": 486.8,
-    "n_annot_hole": 0,
-    "color_off": 0,
-    "color_err_mean": 0.23475,
-    "color_err_p99": 1.414214,
-    "n_color": 209126,
-    "parity_acc": 0.5,
-    "parity_exp": 196500,
-    "parity_excl_tie": 0.004849,
-    "parity_n": 196500,
-    "parity_excl": 0.060375,
-    "parity_excl_multi": 0,
-    "parity_excl_small": 0,
-    "parity_excl_edge": 0.055526
-   },
-   "view": {
-    "cx": 0,
-    "cy": 0,
-    "s": 60,
-    "w": 410,
-    "h": 516,
-    "dpr": 1
-   },
-   "cell": 0.2,
-   "sdf": "analytic",
-   "capture": {
-    "geo": {
-     "w": 410,
-     "h": 516,
-     "rect": [
-      725,
-      77,
-      410,
-      516
-     ],
-     "dpr": 1,
-     "o": [
-      930,
-      335
-     ],
-     "x1": [
-      990,
-      335
-     ],
-     "y1": [
-      930,
-      275
-     ]
-    },
-    "colors": {
-     "--plane": "#FCFDFD",
-     "--c1": "#3B6FD4",
-     "--c1-alt": "#8CABE5",
-     "--c1-edge": "#093B9B",
-     "--grid-minor": "#E2EEF2",
-     "--grid-medium": "#D3E6ED",
-     "--grid-major": "#B5D4E0",
-     "--axis": "#2E3D47",
-     "--halo": "#FCFDFD",
-     "--cut": "#CC3311",
-     "--ink": "#121A20"
-    },
-    "clipWin": {
-     "x0": -1.7083333333333333,
-     "x1": 1.7083333333333333,
-     "y0": -2.15,
-     "y1": 2.15
-    }
-   },
-   "settle_ms": 618,
-   "settled": true,
-   "render_sha1": "ad0378cdd9eec95459b18c9968ec3ed0b37d0d68",
-   "gpu": [
-    {
-     "id": "s1",
-     "tris": 5836,
-     "segs": 801,
-     "fixR": 3406
-    }
-   ],
-   "view_verified": true
-  },
-  "e1z_disc.mask85": {
-   "id": "e1z_disc.mask85",
-   "scene": "e1z_disc",
-   "variant": "mask85",
-   "group": "infinite",
-   "golden": false,
-   "note": "e^{1/z} (chain [1/z, exp]) of the unit disc: every w != 0",
-   "truth": "w != 0 (e^{1/z} of |z| < 1: every w != 0 infinitely often, near the essential singularity 0)",
-   "ok": true,
-   "problems": [],
-   "classifier": "mask",
-   "parity_mode": null,
-   "alpha": 0.85,
-   "strict": true,
-   "metrics": {
-    "iou": 1,
-    "hole": 0,
-    "spill": 0,
-    "bnd_err_px": 0,
-    "bnd_p95_px": 0,
-    "annot": 0,
-    "n_in": 209126,
-    "n_out": 0,
-    "n_band": 2434,
-    "n_hole": 0,
-    "n_spill": 0,
-    "n_unknown": 0,
-    "bnd_len_px": 486.8,
-    "n_annot_hole": 0,
-    "opacity_min": 1,
-    "opacity_p01": 1,
-    "opacity_mean": 1,
-    "opacity_lt99": 0,
-    "n_opacity": 209126,
-    "color_off": 0,
-    "color_err_mean": 0,
-    "color_err_p99": 0,
-    "n_color": 209126
-   },
-   "view": {
-    "cx": 0,
-    "cy": 0,
-    "s": 60,
-    "w": 410,
-    "h": 516,
-    "dpr": 1
-   },
-   "cell": 0.2,
-   "sdf": "analytic",
-   "capture": {
-    "geo": {
-     "w": 410,
-     "h": 516,
-     "rect": [
-      725,
-      77,
-      410,
-      516
-     ],
-     "dpr": 1,
-     "o": [
-      930,
-      335
-     ],
-     "x1": [
-      990,
-      335
-     ],
-     "y1": [
-      930,
-      275
-     ]
-    },
-    "colors": {
-     "--plane": "#FCFDFD",
-     "--c1": "#3B6FD4",
-     "--c1-alt": "#8CABE5",
-     "--c1-edge": "#093B9B",
-     "--grid-minor": "#E2EEF2",
-     "--grid-medium": "#D3E6ED",
-     "--grid-major": "#B5D4E0",
-     "--axis": "#2E3D47",
-     "--halo": "#FCFDFD",
-     "--cut": "#CC3311",
-     "--ink": "#121A20"
-    },
-    "clipWin": {
-     "x0": -1.7083333333333333,
-     "x1": 1.7083333333333333,
-     "y0": -2.15,
-     "y1": 2.15
-    }
-   },
-   "settle_ms": 613,
-   "settled": true,
-   "render_sha1": "c8f2caa98fd9982d387e60f020198146eab06344",
-   "gpu": [
-    {
-     "id": "s1",
-     "tris": 5836,
-     "segs": 801,
-     "fixR": 3406
-    }
-   ],
-   "view_verified": true
-  },
-  "e1z_disc.mask20": {
-   "id": "e1z_disc.mask20",
-   "scene": "e1z_disc",
-   "variant": "mask20",
-   "group": "infinite",
-   "golden": false,
-   "note": "e^{1/z} (chain [1/z, exp]) of the unit disc: every w != 0",
-   "truth": "w != 0 (e^{1/z} of |z| < 1: every w != 0 infinitely often, near the essential singularity 0)",
-   "ok": true,
-   "problems": [],
-   "classifier": "mask",
-   "parity_mode": null,
-   "alpha": 0.2,
-   "strict": true,
-   "metrics": {
-    "iou": 1,
-    "hole": 0,
-    "spill": 0,
-    "bnd_err_px": 0,
-    "bnd_p95_px": 0,
-    "annot": 0,
-    "n_in": 209126,
-    "n_out": 0,
-    "n_band": 2434,
-    "n_hole": 0,
-    "n_spill": 0,
-    "n_unknown": 0,
-    "bnd_len_px": 486.8,
-    "n_annot_hole": 0,
-    "opacity_min": 0.987275,
-    "opacity_p01": 0.987275,
-    "opacity_mean": 0.987332,
-    "opacity_lt99": 0.995496,
-    "n_opacity": 209126,
-    "color_off": 0,
-    "color_err_mean": 3.464102,
-    "color_err_p99": 3.464102,
-    "n_color": 209126
-   },
-   "view": {
-    "cx": 0,
-    "cy": 0,
-    "s": 60,
-    "w": 410,
-    "h": 516,
-    "dpr": 1
-   },
-   "cell": 0.2,
-   "sdf": "analytic",
-   "capture": {
-    "geo": {
-     "w": 410,
-     "h": 516,
-     "rect": [
-      725,
-      77,
-      410,
-      516
-     ],
-     "dpr": 1,
-     "o": [
-      930,
-      335
-     ],
-     "x1": [
-      990,
-      335
-     ],
-     "y1": [
-      930,
-      275
-     ]
-    },
-    "colors": {
-     "--plane": "#FCFDFD",
-     "--c1": "#3B6FD4",
-     "--c1-alt": "#8CABE5",
-     "--c1-edge": "#093B9B",
-     "--grid-minor": "#E2EEF2",
-     "--grid-medium": "#D3E6ED",
-     "--grid-major": "#B5D4E0",
-     "--axis": "#2E3D47",
-     "--halo": "#FCFDFD",
-     "--cut": "#CC3311",
-     "--ink": "#121A20"
-    },
-    "clipWin": {
-     "x0": -1.7083333333333333,
-     "x1": 1.7083333333333333,
-     "y0": -2.15,
-     "y1": 2.15
-    }
-   },
-   "settle_ms": 614,
-   "settled": true,
-   "render_sha1": "52121a9abb4b1782cd264a6e9a6585a70192aa4d",
-   "gpu": [
-    {
-     "id": "s1",
-     "tris": 5836,
-     "segs": 801,
-     "fixR": 3406
+     "segs": 238,
+     "hold": false,
+     "live": false,
+     "pool": 0,
+     "base": 60,
+     "buildMs": {
+      "60": 2.1000001430511475
+     }
     }
    ],
    "view_verified": true
@@ -5164,67 +2244,58 @@
    "truth": "w != 0 (e^{1/z} of |z| < 1: every w != 0 infinitely often, near the essential singularity 0)",
    "ok": true,
    "problems": [],
-   "classifier": "mask",
+   "classifier": "cover",
    "parity_mode": null,
    "alpha": 1,
    "strict": true,
    "metrics": {
-    "iou": 0.999943,
-    "hole": 0.000057,
+    "iou": 1,
+    "hole": 0,
     "spill": 0,
-    "bnd_err_px": 0.029268,
+    "bnd_err_px": 0,
     "bnd_p95_px": 0,
     "annot": 0,
-    "n_in": 211418,
+    "n_in": 604228,
     "n_out": 0,
-    "n_band": 142,
-    "n_hole": 12,
+    "n_band": 76,
+    "n_hole": 0,
     "n_spill": 0,
     "n_unknown": 0,
-    "bnd_len_px": 28.4,
-    "n_annot_hole": 0,
-    "opacity_min": 0.006363,
-    "opacity_p01": 1,
-    "opacity_mean": 0.999942,
-    "opacity_lt99": 0.000076,
-    "n_opacity": 211418,
-    "color_off": 0.000066,
-    "color_err_mean": 0.014202,
-    "color_err_p99": 0,
-    "n_color": 211418
+    "bnd_len_px": 15.2,
+    "n_annot_hole": 0
    },
    "view": {
     "cx": 0,
     "cy": 0,
     "s": 3.75,
-    "w": 410,
-    "h": 516,
+    "w": 848,
+    "h": 720,
     "dpr": 1
    },
    "cell": 0.2,
    "sdf": "analytic",
    "capture": {
     "geo": {
-     "w": 410,
-     "h": 516,
+     "w": 848,
+     "h": 720,
      "rect": [
-      725,
-      77,
-      410,
-      516
+      287,
+      85,
+      848,
+      720
      ],
      "dpr": 1,
      "o": [
-      930,
-      335
+      711,
+      445
      ],
      "x1": [
-      933.75,
-      335
+      714.75,
+      445
      ],
      "y1": [
-      930,
-      331.25
+      711,
+      441.25
      ]
     },
     "colors": {
@@ -5241,130 +2312,27 @@
      "--ink": "#121A20"
     },
     "clipWin": {
-     "x0": -1.7083333333333333,
-     "x1": 1.7083333333333333,
-     "y0": -2.15,
-     "y1": 2.15
+     "x0": -113.06666666666666,
+     "x1": 113.06666666666666,
+     "y0": -96.01621333333333,
+     "y1": 96.01621333333333
     }
    },
-   "settle_ms": 617,
+   "settle_ms": 897,
    "settled": true,
-   "render_sha1": "360032349ec3c27d948748e3a9f968457fb8da24",
+   "render_sha1": "73d0511f73338a4fcffa47f5a7c3a1617760e9c8",
    "gpu": [
     {
      "id": "s1",
      "tris": 5836,
-     "segs": 801,
-     "fixR": 3406
-    }
-   ],
-   "view_verified": true
-  },
-  "e1z_disc_out16.pattern": {
-   "id": "e1z_disc_out16.pattern",
-   "scene": "e1z_disc_out16",
-   "variant": "pattern",
-   "group": "infinite",
-   "golden": false,
-   "note": "e^{1/z} of the unit disc, zoomed out 16x",
-   "truth": "w != 0 (e^{1/z} of |z| < 1: every w != 0 infinitely often, near the essential singularity 0)",
-   "ok": true,
-   "problems": [],
-   "classifier": "pattern",
-   "parity_mode": "front",
-   "alpha": 1,
-   "strict": true,
-   "metrics": {
-    "iou": 0.999943,
-    "hole": 0.000057,
-    "spill": 0,
-    "bnd_err_px": 0.029268,
-    "bnd_p95_px": 0,
-    "annot": 0,
-    "n_in": 211418,
-    "n_out": 0,
-    "n_band": 142,
-    "n_hole": 12,
-    "n_spill": 0,
-    "n_unknown": 0,
-    "bnd_len_px": 28.4,
-    "n_annot_hole": 0,
-    "color_off": 0.000057,
-    "color_err_mean": 0.009861,
-    "color_err_p99": 0,
-    "n_color": 211418,
-    "parity_acc": 0.5,
-    "parity_exp": 206948,
-    "parity_excl_tie": 0.004863,
-    "parity_n": 206948,
-    "parity_excl": 0.021087,
-    "parity_excl_multi": 0,
-    "parity_excl_small": 0.000066,
-    "parity_excl_edge": 0.016158
-   },
-   "view": {
-    "cx": 0,
-    "cy": 0,
-    "s": 3.75,
-    "w": 410,
-    "h": 516,
-    "dpr": 1
-   },
-   "cell": 0.2,
-   "sdf": "analytic",
-   "capture": {
-    "geo": {
-     "w": 410,
-     "h": 516,
-     "rect": [
-      725,
-      77,
-      410,
-      516
-     ],
-     "dpr": 1,
-     "o": [
-      930,
-      335
-     ],
-     "x1": [
-      933.75,
-      335
-     ],
-     "y1": [
-      930,
-      331.25
-     ]
-    },
-    "colors": {
-     "--plane": "#FCFDFD",
-     "--c1": "#3B6FD4",
-     "--c1-alt": "#8CABE5",
-     "--c1-edge": "#093B9B",
-     "--grid-minor": "#E2EEF2",
-     "--grid-medium": "#D3E6ED",
-     "--grid-major": "#B5D4E0",
-     "--axis": "#2E3D47",
-     "--halo": "#FCFDFD",
-     "--cut": "#CC3311",
-     "--ink": "#121A20"
-    },
-    "clipWin": {
-     "x0": -1.7083333333333333,
-     "x1": 1.7083333333333333,
-     "y0": -2.15,
-     "y1": 2.15
-    }
-   },
-   "settle_ms": 614,
-   "settled": true,
-   "render_sha1": "6d8d3a571da10052e60e18d756bdc6cd088f4d67",
-   "gpu": [
-    {
-     "id": "s1",
-     "tris": 5836,
-     "segs": 801,
-     "fixR": 3406
+     "segs": 160,
+     "hold": false,
+     "live": false,
+     "pool": 0,
+     "base": 60,
+     "buildMs": {
+      "60": 2.1000001430511475
+     }
     }
    ],
    "view_verified": true
@@ -5379,7 +2347,7 @@
    "truth": "w != 0 (e^{1/z} of |z| < 1: every w != 0 infinitely often, near the essential singularity 0)",
    "ok": true,
    "problems": [],
-   "classifier": "mask",
+   "classifier": "cover",
    "parity_mode": null,
    "alpha": 1,
    "strict": true,
@@ -5390,56 +2358,47 @@
     "bnd_err_px": 0,
     "bnd_p95_px": 0,
     "annot": 0,
-    "n_in": 209126,
+    "n_in": 601946,
     "n_out": 0,
-    "n_band": 2434,
+    "n_band": 2358,
     "n_hole": 0,
     "n_spill": 0,
     "n_unknown": 0,
-    "bnd_len_px": 486.8,
-    "n_annot_hole": 0,
-    "opacity_min": 1,
-    "opacity_p01": 1,
-    "opacity_mean": 1,
-    "opacity_lt99": 0,
-    "n_opacity": 209126,
-    "color_off": 0,
-    "color_err_mean": 0,
-    "color_err_p99": 0,
-    "n_color": 209126
+    "bnd_len_px": 471.6,
+    "n_annot_hole": 0
    },
    "view": {
     "cx": 0,
     "cy": 0,
     "s": 60,
-    "w": 410,
-    "h": 516,
+    "w": 848,
+    "h": 720,
     "dpr": 1
    },
    "cell": 0.2,
    "sdf": "analytic",
    "capture": {
     "geo": {
-     "w": 410,
-     "h": 516,
+     "w": 848,
+     "h": 720,
      "rect": [
-      725,
-      77,
-      410,
-      516
+      287,
+      85,
+      848,
+      720
      ],
      "dpr": 1,
      "o": [
-      930,
-      335
+      711,
+      445
      ],
      "x1": [
-      990,
-      335
+      771,
+      445
      ],
      "y1": [
-      930,
-      275
+      711,
+      385
      ]
     },
     "colors": {
@@ -5456,236 +2415,27 @@
      "--ink": "#121A20"
     },
     "clipWin": {
-     "x0": -1.7083333333333333,
-     "x1": 1.7083333333333333,
-     "y0": -2.15,
-     "y1": 2.15
+     "x0": -7.066666666666666,
+     "x1": 7.066666666666666,
+     "y0": -6.001013333333333,
+     "y1": 6.001013333333333
     }
    },
-   "settle_ms": 620,
+   "settle_ms": 1139,
    "settled": true,
-   "render_sha1": "c8f2caa98fd9982d387e60f020198146eab06344",
+   "render_sha1": "6d0c9f3a5dae034870bb4fe458feb5eadf738115",
    "gpu": [
     {
      "id": "s1",
      "tris": 5836,
-     "segs": 801,
-     "fixR": 3406
-    }
-   ],
-   "view_verified": true
-  },
-  "e1z_custom.pattern": {
-   "id": "e1z_custom.pattern",
-   "scene": "e1z_custom",
-   "variant": "pattern",
-   "group": "infinite",
-   "golden": false,
-   "note": "custom formula e^{1/z} of the unit disc",
-   "truth": "w != 0 (e^{1/z} of |z| < 1: every w != 0 infinitely often, near the essential singularity 0)",
-   "ok": true,
-   "problems": [],
-   "classifier": "pattern",
-   "parity_mode": "front",
-   "alpha": 1,
-   "strict": true,
-   "metrics": {
-    "iou": 1,
-    "hole": 0,
-    "spill": 0,
-    "bnd_err_px": 0,
-    "bnd_p95_px": 0,
-    "annot": 0,
-    "n_in": 209126,
-    "n_out": 0,
-    "n_band": 2434,
-    "n_hole": 0,
-    "n_spill": 0,
-    "n_unknown": 0,
-    "bnd_len_px": 486.8,
-    "n_annot_hole": 0,
-    "color_off": 0,
-    "color_err_mean": 0.23475,
-    "color_err_p99": 1.414214,
-    "n_color": 209126,
-    "parity_acc": 0.5,
-    "parity_exp": 196500,
-    "parity_excl_tie": 0.004849,
-    "parity_n": 196500,
-    "parity_excl": 0.060375,
-    "parity_excl_multi": 0,
-    "parity_excl_small": 0,
-    "parity_excl_edge": 0.055526
-   },
-   "view": {
-    "cx": 0,
-    "cy": 0,
-    "s": 60,
-    "w": 410,
-    "h": 516,
-    "dpr": 1
-   },
-   "cell": 0.2,
-   "sdf": "analytic",
-   "capture": {
-    "geo": {
-     "w": 410,
-     "h": 516,
-     "rect": [
-      725,
-      77,
-      410,
-      516
-     ],
-     "dpr": 1,
-     "o": [
-      930,
-      335
-     ],
-     "x1": [
-      990,
-      335
-     ],
-     "y1": [
-      930,
-      275
-     ]
-    },
-    "colors": {
-     "--plane": "#FCFDFD",
-     "--c1": "#3B6FD4",
-     "--c1-alt": "#8CABE5",
-     "--c1-edge": "#093B9B",
-     "--grid-minor": "#E2EEF2",
-     "--grid-medium": "#D3E6ED",
-     "--grid-major": "#B5D4E0",
-     "--axis": "#2E3D47",
-     "--halo": "#FCFDFD",
-     "--cut": "#CC3311",
-     "--ink": "#121A20"
-    },
-    "clipWin": {
-     "x0": -1.7083333333333333,
-     "x1": 1.7083333333333333,
-     "y0": -2.15,
-     "y1": 2.15
-    }
-   },
-   "settle_ms": 619,
-   "settled": true,
-   "render_sha1": "ad0378cdd9eec95459b18c9968ec3ed0b37d0d68",
-   "gpu": [
-    {
-     "id": "s1",
-     "tris": 5836,
-     "segs": 801,
-     "fixR": 3406
-    }
-   ],
-   "view_verified": true
-  },
-  "e1z_custom.mask85": {
-   "id": "e1z_custom.mask85",
-   "scene": "e1z_custom",
-   "variant": "mask85",
-   "group": "infinite",
-   "golden": false,
-   "note": "custom formula e^{1/z} of the unit disc",
-   "truth": "w != 0 (e^{1/z} of |z| < 1: every w != 0 infinitely often, near the essential singularity 0)",
-   "ok": true,
-   "problems": [],
-   "classifier": "mask",
-   "parity_mode": null,
-   "alpha": 0.85,
-   "strict": true,
-   "metrics": {
-    "iou": 1,
-    "hole": 0,
-    "spill": 0,
-    "bnd_err_px": 0,
-    "bnd_p95_px": 0,
-    "annot": 0,
-    "n_in": 209126,
-    "n_out": 0,
-    "n_band": 2434,
-    "n_hole": 0,
-    "n_spill": 0,
-    "n_unknown": 0,
-    "bnd_len_px": 486.8,
-    "n_annot_hole": 0,
-    "opacity_min": 1,
-    "opacity_p01": 1,
-    "opacity_mean": 1,
-    "opacity_lt99": 0,
-    "n_opacity": 209126,
-    "color_off": 0,
-    "color_err_mean": 0,
-    "color_err_p99": 0,
-    "n_color": 209126
-   },
-   "view": {
-    "cx": 0,
-    "cy": 0,
-    "s": 60,
-    "w": 410,
-    "h": 516,
-    "dpr": 1
-   },
-   "cell": 0.2,
-   "sdf": "analytic",
-   "capture": {
-    "geo": {
-     "w": 410,
-     "h": 516,
-     "rect": [
-      725,
-      77,
-      410,
-      516
-     ],
-     "dpr": 1,
-     "o": [
-      930,
-      335
-     ],
-     "x1": [
-      990,
-      335
-     ],
-     "y1": [
-      930,
-      275
-     ]
-    },
-    "colors": {
-     "--plane": "#FCFDFD",
-     "--c1": "#3B6FD4",
-     "--c1-alt": "#8CABE5",
-     "--c1-edge": "#093B9B",
-     "--grid-minor": "#E2EEF2",
-     "--grid-medium": "#D3E6ED",
-     "--grid-major": "#B5D4E0",
-     "--axis": "#2E3D47",
-     "--halo": "#FCFDFD",
-     "--cut": "#CC3311",
-     "--ink": "#121A20"
-    },
-    "clipWin": {
-     "x0": -1.7083333333333333,
-     "x1": 1.7083333333333333,
-     "y0": -2.15,
-     "y1": 2.15
-    }
-   },
-   "settle_ms": 619,
-   "settled": true,
-   "render_sha1": "c8f2caa98fd9982d387e60f020198146eab06344",
-   "gpu": [
-    {
-     "id": "s1",
-     "tris": 5836,
-     "segs": 801,
-     "fixR": 3406
+     "segs": 238,
+     "hold": false,
+     "live": false,
+     "pool": 0,
+     "base": 60,
+     "buildMs": {
+      "60": 2
+     }
     }
    ],
    "view_verified": true
@@ -5696,11 +2446,11 @@
    "variant": "mask",
    "group": "bounded_far",
    "golden": false,
-   "note": "exp of |z - 60i| < 1 with the left view zoomed out to +-80 x +-100 (members m = 9, 10)",
+   "note": "exp of |z - 60i| < 1 with the z view zoomed out to +-80 x +-100 (members m = 9, 10)",
    "truth": "exp of |z - 60i| < 1: w inside iff some Log w + 2 pi i m lies in the disc (m = 9 or 10)",
    "ok": true,
    "problems": [],
-   "classifier": "mask",
+   "classifier": "cover",
    "parity_mode": null,
    "alpha": 1,
    "strict": true,
@@ -5711,56 +2461,47 @@
     "bnd_err_px": 0,
     "bnd_p95_px": 0,
     "annot": 0,
-    "n_in": 16651,
-    "n_out": 192191,
-    "n_band": 2718,
+    "n_in": 16147,
+    "n_out": 585487,
+    "n_band": 2655,
     "n_hole": 0,
     "n_spill": 0,
     "n_unknown": 0,
-    "bnd_len_px": 543.6,
-    "n_annot_hole": 0,
-    "opacity_min": 1,
-    "opacity_p01": 1,
-    "opacity_mean": 1,
-    "opacity_lt99": 0,
-    "n_opacity": 16651,
-    "color_off": 0,
-    "color_err_mean": 0,
-    "color_err_p99": 0,
-    "n_color": 16651
+    "bnd_len_px": 531,
+    "n_annot_hole": 0
    },
    "view": {
     "cx": 0,
     "cy": 0,
     "s": 60,
-    "w": 410,
-    "h": 516,
+    "w": 848,
+    "h": 720,
     "dpr": 1
    },
    "cell": 0.2,
    "sdf": "edt",
    "capture": {
     "geo": {
-     "w": 410,
-     "h": 516,
+     "w": 848,
+     "h": 720,
      "rect": [
-      725,
-      77,
-      410,
-      516
+      287,
+      85,
+      848,
+      720
      ],
      "dpr": 1,
      "o": [
-      930,
-      335
+      711,
+      445
      ],
      "x1": [
-      990,
-      335
+      771,
+      445
      ],
      "y1": [
-      930,
-      275
+      711,
+      385
      ]
     },
     "colors": {
@@ -5777,130 +2518,27 @@
      "--ink": "#121A20"
     },
     "clipWin": {
-     "x0": -80,
-     "x1": 80,
-     "y0": -100.6829268292683,
-     "y1": 100.6829268292683
+     "x0": -7.066666666666666,
+     "x1": 7.066666666666666,
+     "y0": -6.001013333333333,
+     "y1": 6.001013333333333
     }
    },
-   "settle_ms": 616,
+   "settle_ms": 883,
    "settled": true,
-   "render_sha1": "066673cd65a44408d8a463596c4ccd37742ad971",
+   "render_sha1": "1be766da15289fb1afe1b7f9f14880374ccfc37d",
    "gpu": [
     {
      "id": "s1",
      "tris": 5836,
-     "segs": 160,
-     "fixR": null
-    }
-   ],
-   "view_verified": true
-  },
-  "exp_far_disc.pattern": {
-   "id": "exp_far_disc.pattern",
-   "scene": "exp_far_disc",
-   "variant": "pattern",
-   "group": "bounded_far",
-   "golden": false,
-   "note": "exp of |z - 60i| < 1 with the left view zoomed out to +-80 x +-100 (members m = 9, 10)",
-   "truth": "exp of |z - 60i| < 1: w inside iff some Log w + 2 pi i m lies in the disc (m = 9 or 10)",
-   "ok": true,
-   "problems": [],
-   "classifier": "pattern",
-   "parity_mode": "front",
-   "alpha": 1,
-   "strict": true,
-   "metrics": {
-    "iou": 1,
-    "hole": 0,
-    "spill": 0,
-    "bnd_err_px": 0,
-    "bnd_p95_px": 0,
-    "annot": 0,
-    "n_in": 16651,
-    "n_out": 192191,
-    "n_band": 2718,
-    "n_hole": 0,
-    "n_spill": 0,
-    "n_unknown": 0,
-    "bnd_len_px": 543.6,
-    "n_annot_hole": 0,
-    "color_off": 0,
-    "color_err_mean": 0.055985,
-    "color_err_p99": 0.624538,
-    "n_color": 16651,
-    "parity_acc": 1,
-    "parity_exp": 11502,
-    "parity_excl_tie": 0,
-    "parity_n": 11502,
-    "parity_excl": 0.309231,
-    "parity_excl_multi": 0,
-    "parity_excl_small": 0,
-    "parity_excl_edge": 0.309231
-   },
-   "view": {
-    "cx": 0,
-    "cy": 0,
-    "s": 60,
-    "w": 410,
-    "h": 516,
-    "dpr": 1
-   },
-   "cell": 0.2,
-   "sdf": "edt",
-   "capture": {
-    "geo": {
-     "w": 410,
-     "h": 516,
-     "rect": [
-      725,
-      77,
-      410,
-      516
-     ],
-     "dpr": 1,
-     "o": [
-      930,
-      335
-     ],
-     "x1": [
-      990,
-      335
-     ],
-     "y1": [
-      930,
-      275
-     ]
-    },
-    "colors": {
-     "--plane": "#FCFDFD",
-     "--c1": "#3B6FD4",
-     "--c1-alt": "#8CABE5",
-     "--c1-edge": "#093B9B",
-     "--grid-minor": "#E2EEF2",
-     "--grid-medium": "#D3E6ED",
-     "--grid-major": "#B5D4E0",
-     "--axis": "#2E3D47",
-     "--halo": "#FCFDFD",
-     "--cut": "#CC3311",
-     "--ink": "#121A20"
-    },
-    "clipWin": {
-     "x0": -80,
-     "x1": 80,
-     "y0": -100.6829268292683,
-     "y1": 100.6829268292683
-    }
-   },
-   "settle_ms": 610,
-   "settled": true,
-   "render_sha1": "30854b536c12a8b56c93ce86cf357bac6603d7c3",
-   "gpu": [
-    {
-     "id": "s1",
-     "tris": 5836,
-     "segs": 160,
-     "fixR": null
+     "segs": 238,
+     "hold": false,
+     "live": false,
+     "pool": 0,
+     "base": 60,
+     "buildMs": {
+      "60": 4.5
+     }
     }
    ],
    "view_verified": true
@@ -5911,11 +2549,11 @@
    "variant": "mask",
    "group": "bounded_far",
    "golden": false,
-   "note": "custom e^{z^2} of |z - (3+3i)| < 0.3, default left view; right view fitted to the image",
+   "note": "custom e^{z^2} of |z - (3+3i)| < 0.3, default z view; the view of the image fitted to it",
    "truth": "e^{z^2} of |z - (3+3i)| < 0.3: some square root of Log w + 2 pi i m lies in the disc",
    "ok": true,
    "problems": [],
-   "classifier": "mask",
+   "classifier": "cover",
    "parity_mode": null,
    "alpha": 1,
    "strict": true,
@@ -5926,56 +2564,47 @@
     "bnd_err_px": 0,
     "bnd_p95_px": 0,
     "annot": 0,
-    "n_in": 100237,
-    "n_out": 104455,
-    "n_band": 6868,
+    "n_in": 98068,
+    "n_out": 499706,
+    "n_band": 6277,
     "n_hole": 0,
     "n_spill": 0,
     "n_unknown": 0,
-    "bnd_len_px": 1373.6,
-    "n_annot_hole": 0,
-    "opacity_min": 1,
-    "opacity_p01": 1,
-    "opacity_mean": 1,
-    "opacity_lt99": 0,
-    "n_opacity": 100237,
-    "color_off": 0,
-    "color_err_mean": 0,
-    "color_err_p99": 0,
-    "n_color": 100237
+    "bnd_len_px": 1255.4,
+    "n_annot_hole": 0
    },
    "view": {
     "cx": 3.3,
     "cy": -3.15,
     "s": 22,
-    "w": 410,
-    "h": 516,
+    "w": 848,
+    "h": 720,
     "dpr": 1
    },
    "cell": 0.05,
    "sdf": "edt",
    "capture": {
     "geo": {
-     "w": 410,
-     "h": 516,
+     "w": 848,
+     "h": 720,
      "rect": [
-      725,
-      77,
-      410,
-      516
+      287,
+      85,
+      848,
+      720
      ],
      "dpr": 1,
      "o": [
-      857.4,
-      265.7
+      638.4,
+      375.7
      ],
      "x1": [
-      879.4,
-      265.7
+      660.4,
+      375.7
      ],
      "y1": [
-      857.4,
-      243.7
+      638.4,
+      353.7
      ]
     },
     "colors": {
@@ -5992,130 +2621,27 @@
      "--ink": "#121A20"
     },
     "clipWin": {
-     "x0": -3.4166666666666665,
-     "x1": 3.4166666666666665,
-     "y0": -4.3,
-     "y1": 4.3
+     "x0": -15.973236363636364,
+     "x1": 22.576072727272727,
+     "y0": -19.515563636363638,
+     "y1": 13.217236363636363
     }
    },
-   "settle_ms": 616,
+   "settle_ms": 1130,
    "settled": true,
-   "render_sha1": "9ed85baf0ce423cf157fe480b261347547356a02",
+   "render_sha1": "066ac67a75a0ef67acc5ef7a5f8573c4583914e0",
    "gpu": [
     {
      "id": "s1",
      "tris": 5836,
      "segs": 160,
-     "fixR": null
-    }
-   ],
-   "view_verified": true
-  },
-  "ez2_disc.pattern": {
-   "id": "ez2_disc.pattern",
-   "scene": "ez2_disc",
-   "variant": "pattern",
-   "group": "bounded_far",
-   "golden": false,
-   "note": "custom e^{z^2} of |z - (3+3i)| < 0.3, default left view; right view fitted to the image",
-   "truth": "e^{z^2} of |z - (3+3i)| < 0.3: some square root of Log w + 2 pi i m lies in the disc",
-   "ok": true,
-   "problems": [],
-   "classifier": "pattern",
-   "parity_mode": "front",
-   "alpha": 1,
-   "strict": true,
-   "metrics": {
-    "iou": 1,
-    "hole": 0,
-    "spill": 0,
-    "bnd_err_px": 0,
-    "bnd_p95_px": 0,
-    "annot": 0,
-    "n_in": 100237,
-    "n_out": 104455,
-    "n_band": 6868,
-    "n_hole": 0,
-    "n_spill": 0,
-    "n_unknown": 0,
-    "bnd_len_px": 1373.6,
-    "n_annot_hole": 0,
-    "color_off": 0,
-    "color_err_mean": 0.020045,
-    "color_err_p99": 0.519845,
-    "n_color": 100237,
-    "parity_acc": 1,
-    "parity_exp": 88928,
-    "parity_excl_tie": 0,
-    "parity_n": 88928,
-    "parity_excl": 0.112823,
-    "parity_excl_multi": 0,
-    "parity_excl_small": 0.000379,
-    "parity_excl_edge": 0.112444
-   },
-   "view": {
-    "cx": 3.3,
-    "cy": -3.15,
-    "s": 22,
-    "w": 410,
-    "h": 516,
-    "dpr": 1
-   },
-   "cell": 0.05,
-   "sdf": "edt",
-   "capture": {
-    "geo": {
-     "w": 410,
-     "h": 516,
-     "rect": [
-      725,
-      77,
-      410,
-      516
-     ],
-     "dpr": 1,
-     "o": [
-      857.4,
-      265.7
-     ],
-     "x1": [
-      879.4,
-      265.7
-     ],
-     "y1": [
-      857.4,
-      243.7
-     ]
-    },
-    "colors": {
-     "--plane": "#FCFDFD",
-     "--c1": "#3B6FD4",
-     "--c1-alt": "#8CABE5",
-     "--c1-edge": "#093B9B",
-     "--grid-minor": "#E2EEF2",
-     "--grid-medium": "#D3E6ED",
-     "--grid-major": "#B5D4E0",
-     "--axis": "#2E3D47",
-     "--halo": "#FCFDFD",
-     "--cut": "#CC3311",
-     "--ink": "#121A20"
-    },
-    "clipWin": {
-     "x0": -3.4166666666666665,
-     "x1": 3.4166666666666665,
-     "y0": -4.3,
-     "y1": 4.3
-    }
-   },
-   "settle_ms": 609,
-   "settled": true,
-   "render_sha1": "c5e95968fdc698eae620ac260a2f204cab1444b4",
-   "gpu": [
-    {
-     "id": "s1",
-     "tris": 5836,
-     "segs": 160,
-     "fixR": null
+     "hold": false,
+     "live": false,
+     "pool": 0,
+     "base": 60,
+     "buildMs": {
+      "60": 2.0999999046325684
+     }
     }
    ],
    "view_verified": true
@@ -6130,7 +2656,7 @@
    "truth": "the disc |w + 1| < 0.6 itself (exp(log z) = z)",
    "ok": true,
    "problems": [],
-   "classifier": "mask",
+   "classifier": "cover",
    "parity_mode": null,
    "alpha": 1,
    "strict": true,
@@ -6140,57 +2666,48 @@
     "spill": 0,
     "bnd_err_px": 0,
     "bnd_p95_px": 0,
-    "annot": 0.001068,
-    "n_in": 24052,
-    "n_out": 184688,
-    "n_band": 2820,
+    "annot": 0,
+    "n_in": 23180,
+    "n_out": 577508,
+    "n_band": 2764,
     "n_hole": 0,
     "n_spill": 0,
     "n_unknown": 0,
-    "bnd_len_px": 564,
-    "n_annot_hole": 0,
-    "opacity_min": 1,
-    "opacity_p01": 1,
-    "opacity_mean": 1,
-    "opacity_lt99": 0,
-    "n_opacity": 23927,
-    "color_off": 0,
-    "color_err_mean": 0,
-    "color_err_p99": 0,
-    "n_color": 23927
+    "bnd_len_px": 552.8,
+    "n_annot_hole": 0
    },
    "view": {
     "cx": -1,
     "cy": 0.003333333333,
     "s": 150,
-    "w": 410,
-    "h": 516,
+    "w": 848,
+    "h": 720,
     "dpr": 1
    },
    "cell": 0.1,
    "sdf": "analytic",
    "capture": {
     "geo": {
-     "w": 410,
-     "h": 516,
+     "w": 848,
+     "h": 720,
      "rect": [
-      725,
-      77,
-      410,
-      516
+      287,
+      85,
+      848,
+      720
      ],
      "dpr": 1,
      "o": [
-      1080,
-      335.5
+      861,
+      445.5
      ],
      "x1": [
-      1230,
-      335.5
+      1011,
+      445.5
      ],
      "y1": [
-      1080,
-      185.5
+      861,
+      295.5
      ]
     },
     "colors": {
@@ -6207,99 +2724,93 @@
      "--ink": "#121A20"
     },
     "clipWin": {
-     "x0": -2.3666666666666667,
-     "x1": 0.3666666666666667,
-     "y0": -1.72,
-     "y1": 1.72
+     "x0": -3.8267413333333336,
+     "x1": 1.8271573333333335,
+     "y0": -2.3970133333333337,
+     "y1": 2.4037973333333333
     }
    },
-   "settle_ms": 612,
+   "settle_ms": 1160,
    "settled": true,
-   "render_sha1": "60715121c6e6640ddc1075a8ce6d38a994d9103d",
+   "render_sha1": "0945ca208463a89fb830a576a19ba25a61fa6e1a",
    "gpu": [
     {
      "id": "s1",
      "tris": 5836,
-     "segs": 601,
-     "fixR": null
+     "segs": 356,
+     "hold": false,
+     "live": false,
+     "pool": 0,
+     "base": 60,
+     "buildMs": {
+      "60": 2.0999999046325684
+     }
     }
    ],
    "view_verified": true
   },
-  "healed_cut.pattern": {
-   "id": "healed_cut.pattern",
-   "scene": "healed_cut",
-   "variant": "pattern",
-   "group": "bounded_cut",
+  "atanh_D_s20.mask": {
+   "id": "atanh_D_s20.mask",
+   "scene": "atanh_D_s20",
+   "variant": "mask",
+   "group": "saturation",
    "golden": false,
-   "note": "[log, exp] of |z + 1| < 0.6: a cut that a later step heals; the cut runs through pixel centres (0.5 px offset)",
-   "truth": "the disc |w + 1| < 0.6 itself (exp(log z) = z)",
+   "note": "artanh of the unit disc, zoomed out 6x: the strip |Im w| < pi/4 to the view edges",
+   "truth": "artanh of |z| < 1: the strip |Im w| < pi/4, to infinity",
    "ok": true,
    "problems": [],
-   "classifier": "pattern",
-   "parity_mode": "front",
+   "classifier": "cover",
+   "parity_mode": null,
    "alpha": 1,
    "strict": true,
    "metrics": {
-    "iou": 0.999457,
-    "hole": 0.00054,
+    "iou": 1,
+    "hole": 0,
     "spill": 0,
-    "bnd_err_px": 0.02305,
+    "bnd_err_px": 0,
     "bnd_p95_px": 0,
-    "annot": 0.001126,
-    "n_in": 24052,
-    "n_out": 184688,
-    "n_band": 2820,
-    "n_hole": 13,
+    "annot": 0,
+    "n_in": 18568,
+    "n_out": 576212,
+    "n_band": 8440,
+    "n_hole": 0,
     "n_spill": 0,
     "n_unknown": 0,
-    "bnd_len_px": 564,
-    "n_annot_hole": 0,
-    "color_off": 0.000543,
-    "color_err_mean": 0.062043,
-    "color_err_p99": 0.519845,
-    "n_color": 23940,
-    "parity_acc": 1,
-    "parity_exp": 16756,
-    "parity_excl_tie": 0,
-    "parity_n": 16756,
-    "parity_excl": 0.299703,
-    "parity_excl_multi": 0,
-    "parity_excl_small": 0,
-    "parity_excl_edge": 0.299703
+    "bnd_len_px": 1688,
+    "n_annot_hole": 0
    },
    "view": {
-    "cx": -1,
-    "cy": 0.003333333333,
-    "s": 150,
-    "w": 410,
-    "h": 516,
+    "cx": 0,
+    "cy": 0,
+    "s": 20,
+    "w": 848,
+    "h": 720,
     "dpr": 1
    },
-   "cell": 0.1,
+   "cell": 0.2,
    "sdf": "analytic",
    "capture": {
     "geo": {
-     "w": 410,
-     "h": 516,
+     "w": 848,
+     "h": 720,
      "rect": [
-      725,
-      77,
-      410,
-      516
+      287,
+      85,
+      848,
+      720
      ],
      "dpr": 1,
      "o": [
-      1080,
-      335.5
+      711,
+      445
      ],
      "x1": [
-      1230,
-      335.5
+      731,
+      445
      ],
      "y1": [
-      1080,
-      185.5
+      711,
+      425
      ]
     },
     "colors": {
@@ -6316,21 +2827,1058 @@
      "--ink": "#121A20"
     },
     "clipWin": {
-     "x0": -2.3666666666666667,
-     "x1": 0.3666666666666667,
-     "y0": -1.72,
-     "y1": 1.72
+     "x0": -1.7083333333333333,
+     "x1": 1.7083333333333333,
+     "y0": -2.15,
+     "y1": 2.15
     }
    },
-   "settle_ms": 615,
+   "settle_ms": 1016,
    "settled": true,
-   "render_sha1": "574275efafd7c9b74a78e5a1b26ee5ba7d96685b",
+   "render_sha1": "9a18f3951380931bb5ae05f3d2283a761f6ff41b",
    "gpu": [
     {
      "id": "s1",
      "tris": 5836,
-     "segs": 601,
-     "fixR": null
+     "segs": 1299,
+     "hold": false,
+     "live": false,
+     "pool": 0,
+     "base": 60,
+     "buildMs": {
+      "60": 2.200000047683716
+     }
+    }
+   ],
+   "view_verified": true
+  },
+  "atanh_D_s10.mask": {
+   "id": "atanh_D_s10.mask",
+   "scene": "atanh_D_s10",
+   "variant": "mask",
+   "group": "saturation",
+   "golden": false,
+   "note": "artanh of the unit disc, zoomed out 12x (|Re w| to 20: tanh w = +-1 in float32)",
+   "truth": "artanh of |z| < 1: the strip |Im w| < pi/4, to infinity",
+   "ok": true,
+   "problems": [],
+   "classifier": "cover",
+   "parity_mode": null,
+   "alpha": 1,
+   "strict": true,
+   "metrics": {
+    "iou": 1,
+    "hole": 0,
+    "spill": 0,
+    "bnd_err_px": 0,
+    "bnd_p95_px": 0,
+    "annot": 0,
+    "n_in": 5064,
+    "n_out": 590398,
+    "n_band": 8440,
+    "n_hole": 0,
+    "n_spill": 0,
+    "n_unknown": 0,
+    "bnd_len_px": 1688,
+    "n_annot_hole": 0
+   },
+   "view": {
+    "cx": 0,
+    "cy": 0,
+    "s": 10,
+    "w": 848,
+    "h": 720,
+    "dpr": 1
+   },
+   "cell": 0.2,
+   "sdf": "analytic",
+   "capture": {
+    "geo": {
+     "w": 848,
+     "h": 720,
+     "rect": [
+      287,
+      85,
+      848,
+      720
+     ],
+     "dpr": 1,
+     "o": [
+      711,
+      445
+     ],
+     "x1": [
+      721,
+      445
+     ],
+     "y1": [
+      711,
+      435
+     ]
+    },
+    "colors": {
+     "--plane": "#FCFDFD",
+     "--c1": "#3B6FD4",
+     "--c1-alt": "#8CABE5",
+     "--c1-edge": "#093B9B",
+     "--grid-minor": "#E2EEF2",
+     "--grid-medium": "#D3E6ED",
+     "--grid-major": "#B5D4E0",
+     "--axis": "#2E3D47",
+     "--halo": "#FCFDFD",
+     "--cut": "#CC3311",
+     "--ink": "#121A20"
+    },
+    "clipWin": {
+     "x0": -42.4,
+     "x1": 42.4,
+     "y0": -36.00608,
+     "y1": 36.00608
+    }
+   },
+   "settle_ms": 869,
+   "settled": true,
+   "render_sha1": "b1406a40028177ae6ae260dd90bf0712894cff6c",
+   "gpu": [
+    {
+     "id": "s1",
+     "tris": 5836,
+     "segs": 685,
+     "hold": false,
+     "live": false,
+     "pool": 0,
+     "base": 60,
+     "buildMs": {
+      "60": 2.200000047683716
+     }
+    }
+   ],
+   "view_verified": true
+  },
+  "atan_D_s20.mask": {
+   "id": "atan_D_s20.mask",
+   "scene": "atan_D_s20",
+   "variant": "mask",
+   "group": "saturation",
+   "golden": false,
+   "note": "arctan of the unit disc, zoomed out 6x: the strip |Re w| < pi/4",
+   "truth": "arctan of |z| < 1: the strip |Re w| < pi/4, to infinity",
+   "ok": true,
+   "problems": [],
+   "classifier": "cover",
+   "parity_mode": null,
+   "alpha": 1,
+   "strict": true,
+   "metrics": {
+    "iou": 1,
+    "hole": 0,
+    "spill": 0,
+    "bnd_err_px": 0,
+    "bnd_p95_px": 0,
+    "annot": 0,
+    "n_in": 15752,
+    "n_out": 580498,
+    "n_band": 7160,
+    "n_hole": 0,
+    "n_spill": 0,
+    "n_unknown": 0,
+    "bnd_len_px": 1432,
+    "n_annot_hole": 0
+   },
+   "view": {
+    "cx": 0,
+    "cy": 0,
+    "s": 20,
+    "w": 848,
+    "h": 720,
+    "dpr": 1
+   },
+   "cell": 0.2,
+   "sdf": "analytic",
+   "capture": {
+    "geo": {
+     "w": 848,
+     "h": 720,
+     "rect": [
+      287,
+      85,
+      848,
+      720
+     ],
+     "dpr": 1,
+     "o": [
+      711,
+      445
+     ],
+     "x1": [
+      731,
+      445
+     ],
+     "y1": [
+      711,
+      425
+     ]
+    },
+    "colors": {
+     "--plane": "#FCFDFD",
+     "--c1": "#3B6FD4",
+     "--c1-alt": "#8CABE5",
+     "--c1-edge": "#093B9B",
+     "--grid-minor": "#E2EEF2",
+     "--grid-medium": "#D3E6ED",
+     "--grid-major": "#B5D4E0",
+     "--axis": "#2E3D47",
+     "--halo": "#FCFDFD",
+     "--cut": "#CC3311",
+     "--ink": "#121A20"
+    },
+    "clipWin": {
+     "x0": -21.2,
+     "x1": 21.2,
+     "y0": -18.00304,
+     "y1": 18.00304
+    }
+   },
+   "settle_ms": 1022,
+   "settled": true,
+   "render_sha1": "afc2b8f42a025e685dd6c0e8be4b51144678f4ba",
+   "gpu": [
+    {
+     "id": "s1",
+     "tris": 5836,
+     "segs": 682,
+     "hold": false,
+     "live": false,
+     "pool": 0,
+     "base": 60,
+     "buildMs": {
+      "60": 2.1999998092651367
+     }
+    }
+   ],
+   "view_verified": true
+  },
+  "atan_D_s10.mask": {
+   "id": "atan_D_s10.mask",
+   "scene": "atan_D_s10",
+   "variant": "mask",
+   "group": "saturation",
+   "golden": false,
+   "note": "arctan of the unit disc, zoomed out 12x",
+   "truth": "arctan of |z| < 1: the strip |Re w| < pi/4, to infinity",
+   "ok": true,
+   "problems": [],
+   "classifier": "cover",
+   "parity_mode": null,
+   "alpha": 1,
+   "strict": true,
+   "metrics": {
+    "iou": 1,
+    "hole": 0,
+    "spill": 0,
+    "bnd_err_px": 0,
+    "bnd_p95_px": 0,
+    "annot": 0,
+    "n_in": 4296,
+    "n_out": 592446,
+    "n_band": 7160,
+    "n_hole": 0,
+    "n_spill": 0,
+    "n_unknown": 0,
+    "bnd_len_px": 1432,
+    "n_annot_hole": 0
+   },
+   "view": {
+    "cx": 0,
+    "cy": 0,
+    "s": 10,
+    "w": 848,
+    "h": 720,
+    "dpr": 1
+   },
+   "cell": 0.2,
+   "sdf": "analytic",
+   "capture": {
+    "geo": {
+     "w": 848,
+     "h": 720,
+     "rect": [
+      287,
+      85,
+      848,
+      720
+     ],
+     "dpr": 1,
+     "o": [
+      711,
+      445
+     ],
+     "x1": [
+      721,
+      445
+     ],
+     "y1": [
+      711,
+      435
+     ]
+    },
+    "colors": {
+     "--plane": "#FCFDFD",
+     "--c1": "#3B6FD4",
+     "--c1-alt": "#8CABE5",
+     "--c1-edge": "#093B9B",
+     "--grid-minor": "#E2EEF2",
+     "--grid-medium": "#D3E6ED",
+     "--grid-major": "#B5D4E0",
+     "--axis": "#2E3D47",
+     "--halo": "#FCFDFD",
+     "--cut": "#CC3311",
+     "--ink": "#121A20"
+    },
+    "clipWin": {
+     "x0": -42.4,
+     "x1": 42.4,
+     "y0": -36.00608,
+     "y1": 36.00608
+    }
+   },
+   "settle_ms": 868,
+   "settled": true,
+   "render_sha1": "c2627413a6bac202fdc18bc6b44e4fde1b225104",
+   "gpu": [
+    {
+     "id": "s1",
+     "tris": 5836,
+     "segs": 682,
+     "hold": false,
+     "live": false,
+     "pool": 0,
+     "base": 60,
+     "buildMs": {
+      "60": 2
+     }
+    }
+   ],
+   "view_verified": true
+  },
+  "cube_far_deep.mask": {
+   "id": "cube_far_deep.mask",
+   "scene": "cube_far_deep",
+   "variant": "mask",
+   "group": "deep",
+   "golden": false,
+   "note": "z^3 of |z - (3+3i)| < 0.5 at s = 3e4 on the image of its boundary point 3.5 + 3i",
+   "truth": "z^3 of |z - (3+3i)| < 0.5: some cube root of w lies in the disc",
+   "ok": true,
+   "problems": [],
+   "classifier": "cover",
+   "parity_mode": null,
+   "alpha": 1,
+   "strict": true,
+   "metrics": {
+    "iou": 1,
+    "hole": 0,
+    "spill": 0,
+    "bnd_err_px": 0,
+    "bnd_p95_px": 0,
+    "annot": 0,
+    "n_in": 302704,
+    "n_out": 302768,
+    "n_band": 5088,
+    "n_hole": 0,
+    "n_spill": 0,
+    "n_unknown": 0,
+    "bnd_len_px": 1017.6,
+    "n_annot_hole": 0
+   },
+   "view": {
+    "cx": -51.625,
+    "cy": 83.25,
+    "s": 30000,
+    "w": 848,
+    "h": 720,
+    "dpr": 1
+   },
+   "cell": 0.1,
+   "sdf": "edt",
+   "capture": {
+    "geo": {
+     "w": 848,
+     "h": 720,
+     "rect": [
+      287,
+      85,
+      848,
+      720
+     ],
+     "dpr": 1,
+     "o": [
+      1549461,
+      2497945
+     ],
+     "x1": [
+      1579461,
+      2497945
+     ],
+     "y1": [
+      1549461,
+      2467945
+     ]
+    },
+    "colors": {
+     "--plane": "#FCFDFD",
+     "--c1": "#3B6FD4",
+     "--c1-alt": "#8CABE5",
+     "--c1-edge": "#093B9B",
+     "--grid-minor": "#E2EEF2",
+     "--grid-medium": "#D3E6ED",
+     "--grid-major": "#B5D4E0",
+     "--axis": "#2E3D47",
+     "--halo": "#FCFDFD",
+     "--cut": "#CC3311",
+     "--ink": "#121A20"
+    },
+    "clipWin": {
+     "x0": -51.63913525333414,
+     "x1": -51.610865760000806,
+     "y0": 83.23799813333463,
+     "y1": 83.26200218666796
+    }
+   },
+   "settle_ms": 870,
+   "settled": true,
+   "render_sha1": "c3f8853c12e580e2040a31490aad926408a60a12",
+   "gpu": [
+    {
+     "id": "s1",
+     "tris": null,
+     "segs": 4096,
+     "hold": false,
+     "live": false,
+     "pool": 0,
+     "base": 60,
+     "buildMs": {
+      "60": 1
+     }
+    }
+   ],
+   "view_verified": true
+  },
+  "rat9.mask": {
+   "id": "rat9.mask",
+   "scene": "rat9",
+   "variant": "mask",
+   "group": "rational",
+   "golden": false,
+   "note": "example 9: custom (z^2-1)/(z^2+1) of the square |Re z|, |Im z| < 1.5 (poles +-i inside): the hole around w = 1 stays empty",
+   "truth": "some square root of (1 + w)/(1 - w) in the square (w != 1)",
+   "ok": true,
+   "problems": [],
+   "classifier": "cover",
+   "parity_mode": null,
+   "alpha": 1,
+   "strict": true,
+   "metrics": {
+    "iou": 1,
+    "hole": 0,
+    "spill": 0,
+    "bnd_err_px": 0,
+    "bnd_p95_px": 0,
+    "annot": 0,
+    "n_in": 567644,
+    "n_out": 32696,
+    "n_band": 3660,
+    "n_hole": 0,
+    "n_spill": 0,
+    "n_unknown": 0,
+    "bnd_len_px": 732,
+    "n_annot_hole": 0
+   },
+   "view": {
+    "cx": 1.4,
+    "cy": 0,
+    "s": 110,
+    "w": 848,
+    "h": 720,
+    "dpr": 1
+   },
+   "cell": 0.2,
+   "sdf": "edt",
+   "capture": {
+    "geo": {
+     "w": 848,
+     "h": 720,
+     "rect": [
+      287,
+      85,
+      848,
+      720
+     ],
+     "dpr": 1,
+     "o": [
+      557,
+      445
+     ],
+     "x1": [
+      667,
+      445
+     ],
+     "y1": [
+      557,
+      335
+     ]
+    },
+    "colors": {
+     "--plane": "#FCFDFD",
+     "--c1": "#3B6FD4",
+     "--c1-alt": "#8CABE5",
+     "--c1-edge": "#093B9B",
+     "--grid-minor": "#E2EEF2",
+     "--grid-medium": "#D3E6ED",
+     "--grid-major": "#B5D4E0",
+     "--axis": "#2E3D47",
+     "--halo": "#FCFDFD",
+     "--cut": "#CC3311",
+     "--ink": "#121A20"
+    },
+    "clipWin": {
+     "x0": -2.4545745454545456,
+     "x1": 5.255287272727273,
+     "y0": -3.27328,
+     "y1": 3.27328
+    }
+   },
+   "settle_ms": 990,
+   "settled": true,
+   "render_sha1": "91cece7889add0ca46583350d1aa795deba801b5",
+   "gpu": [
+    {
+     "id": "s1",
+     "tris": 7196,
+     "segs": 960,
+     "hold": false,
+     "live": false,
+     "pool": 0,
+     "base": 60,
+     "buildMs": {
+      "60": 2.0999999046325684
+     }
+    }
+   ],
+   "view_verified": true
+  },
+  "rat9_out8.mask": {
+   "id": "rat9_out8.mask",
+   "scene": "rat9_out8",
+   "variant": "mask",
+   "group": "rational",
+   "golden": false,
+   "note": "example 9 zoomed out 8x: the image covers a neighbourhood of infinity, filled to the view edges",
+   "truth": "some square root of (1 + w)/(1 - w) in the square (w != 1)",
+   "ok": true,
+   "problems": [],
+   "classifier": "cover",
+   "parity_mode": null,
+   "alpha": 1,
+   "strict": true,
+   "metrics": {
+    "iou": 1,
+    "hole": 0,
+    "spill": 0,
+    "bnd_err_px": 0,
+    "bnd_p95_px": 0,
+    "annot": 0,
+    "n_in": 603612,
+    "n_out": 236,
+    "n_band": 413,
+    "n_hole": 0,
+    "n_spill": 0,
+    "n_unknown": 0,
+    "bnd_len_px": 82.6,
+    "n_annot_hole": 0
+   },
+   "view": {
+    "cx": 0,
+    "cy": 0,
+    "s": 13.75,
+    "w": 848,
+    "h": 720,
+    "dpr": 1
+   },
+   "cell": 0.2,
+   "sdf": "edt",
+   "capture": {
+    "geo": {
+     "w": 848,
+     "h": 720,
+     "rect": [
+      287,
+      85,
+      848,
+      720
+     ],
+     "dpr": 1,
+     "o": [
+      711,
+      445
+     ],
+     "x1": [
+      724.75,
+      445
+     ],
+     "y1": [
+      711,
+      431.25
+     ]
+    },
+    "colors": {
+     "--plane": "#FCFDFD",
+     "--c1": "#3B6FD4",
+     "--c1-alt": "#8CABE5",
+     "--c1-edge": "#093B9B",
+     "--grid-minor": "#E2EEF2",
+     "--grid-medium": "#D3E6ED",
+     "--grid-major": "#B5D4E0",
+     "--axis": "#2E3D47",
+     "--halo": "#FCFDFD",
+     "--cut": "#CC3311",
+     "--ink": "#121A20"
+    },
+    "clipWin": {
+     "x0": -2.5625,
+     "x1": 2.5625,
+     "y0": -3.225,
+     "y1": 3.225
+    }
+   },
+   "settle_ms": 863,
+   "settled": true,
+   "render_sha1": "debe69658db7a0688ea27f5991099611eecda14f",
+   "gpu": [
+    {
+     "id": "s1",
+     "tris": 7196,
+     "segs": 1152,
+     "hold": false,
+     "live": false,
+     "pool": 0,
+     "base": 60,
+     "buildMs": {
+      "60": 2.0999999046325684
+     }
+    }
+   ],
+   "view_verified": true
+  },
+  "jouk_custom.mask": {
+   "id": "jouk_custom.mask",
+   "scene": "jouk_custom",
+   "variant": "mask",
+   "group": "rational",
+   "golden": false,
+   "note": "the Joukowski airfoil as the custom formula (z + 1/z)/2: the same image as the catalog step",
+   "truth": "w +- sqrt(w^2 - 1) outside the circle (the exterior of the airfoil)",
+   "ok": true,
+   "problems": [],
+   "classifier": "cover",
+   "parity_mode": null,
+   "alpha": 1,
+   "strict": true,
+   "metrics": {
+    "iou": 1,
+    "hole": 0,
+    "spill": 0,
+    "bnd_err_px": 0,
+    "bnd_p95_px": 0,
+    "annot": 0,
+    "n_in": 599083,
+    "n_out": 2942,
+    "n_band": 2206,
+    "n_hole": 0,
+    "n_spill": 0,
+    "n_unknown": 0,
+    "bnd_len_px": 441.2,
+    "n_annot_hole": 0
+   },
+   "view": {
+    "cx": 0,
+    "cy": 0,
+    "s": 117,
+    "w": 848,
+    "h": 720,
+    "dpr": 1
+   },
+   "cell": 0.5,
+   "sdf": "edt",
+   "capture": {
+    "geo": {
+     "w": 848,
+     "h": 720,
+     "rect": [
+      287,
+      85,
+      848,
+      720
+     ],
+     "dpr": 1,
+     "o": [
+      711,
+      445
+     ],
+     "x1": [
+      828,
+      445
+     ],
+     "y1": [
+      711,
+      328
+     ]
+    },
+    "colors": {
+     "--plane": "#FCFDFD",
+     "--c1": "#3B6FD4",
+     "--c1-alt": "#8CABE5",
+     "--c1-edge": "#093B9B",
+     "--grid-minor": "#E2EEF2",
+     "--grid-medium": "#D3E6ED",
+     "--grid-major": "#B5D4E0",
+     "--axis": "#2E3D47",
+     "--halo": "#FCFDFD",
+     "--cut": "#CC3311",
+     "--ink": "#121A20"
+    },
+    "clipWin": {
+     "x0": -3.6239316239316244,
+     "x1": 3.6239316239316244,
+     "y0": -3.077442735042735,
+     "y1": 3.077442735042735
+    }
+   },
+   "settle_ms": 833,
+   "settled": true,
+   "render_sha1": "42644fc4088f7cce1a0ed464c33e66a91be86597",
+   "gpu": [
+    {
+     "id": "s1",
+     "tris": 6878,
+     "segs": 520,
+     "hold": false,
+     "live": false,
+     "pool": 0,
+     "base": 60,
+     "buildMs": {
+      "60": 1.5999999046325684
+     }
+    }
+   ],
+   "view_verified": true
+  },
+  "zp_disc.mask": {
+   "id": "zp_disc.mask",
+   "scene": "zp_disc",
+   "variant": "mask",
+   "group": "rational",
+   "golden": false,
+   "note": "zeros-and-poles step, zeros +-1 and pole 0: (z^2-1)/z of the disc |z - 1.2i| < 0.8 (folded onto itself)",
+   "truth": "a root of z^2 - wz - 1 = 0 in the disc |z - 1.2i| < 0.8",
+   "ok": true,
+   "problems": [],
+   "classifier": "cover",
+   "parity_mode": null,
+   "alpha": 1,
+   "strict": true,
+   "metrics": {
+    "iou": 1,
+    "hole": 0,
+    "spill": 0,
+    "bnd_err_px": 0,
+    "bnd_p95_px": 0,
+    "annot": 0,
+    "n_in": 93134,
+    "n_out": 504470,
+    "n_band": 9882,
+    "n_hole": 0,
+    "n_spill": 0,
+    "n_unknown": 0,
+    "bnd_len_px": 1976.4,
+    "n_annot_hole": 0
+   },
+   "view": {
+    "cx": 0,
+    "cy": 2.19,
+    "s": 250,
+    "w": 848,
+    "h": 720,
+    "dpr": 1
+   },
+   "cell": 0.2,
+   "sdf": "edt",
+   "capture": {
+    "geo": {
+     "w": 848,
+     "h": 720,
+     "rect": [
+      287,
+      85,
+      848,
+      720
+     ],
+     "dpr": 1,
+     "o": [
+      711,
+      992.5
+     ],
+     "x1": [
+      961,
+      992.5
+     ],
+     "y1": [
+      711,
+      742.5
+     ]
+    },
+    "colors": {
+     "--plane": "#FCFDFD",
+     "--c1": "#3B6FD4",
+     "--c1-alt": "#8CABE5",
+     "--c1-edge": "#093B9B",
+     "--grid-minor": "#E2EEF2",
+     "--grid-medium": "#D3E6ED",
+     "--grid-major": "#B5D4E0",
+     "--axis": "#2E3D47",
+     "--halo": "#FCFDFD",
+     "--cut": "#CC3311",
+     "--ink": "#121A20"
+    },
+    "clipWin": {
+     "x0": -1.696,
+     "x1": 1.696,
+     "y0": 0.7499712000000001,
+     "y1": 3.6301184
+    }
+   },
+   "settle_ms": 987,
+   "settled": true,
+   "render_sha1": "631e574cf8c3d116f79f0436b5d28b9a756e85ba",
+   "gpu": [
+    {
+     "id": "s1",
+     "tris": 5836,
+     "segs": 791,
+     "hold": false,
+     "live": false,
+     "pool": 0,
+     "base": 60,
+     "buildMs": {
+      "60": 2.0999999046325684
+     }
+    }
+   ],
+   "view_verified": true
+  },
+  "quad3_disc.mask": {
+   "id": "quad3_disc.mask",
+   "scene": "quad3_disc",
+   "variant": "mask",
+   "group": "rational",
+   "golden": false,
+   "note": "Repeat x 3 of [z^2, + (-0.3+0.2i)] of the disc |z - (0.2+0.1i)| < 0.8 (contains 0): degree 8, folded",
+   "truth": "some branch of (z^2 + c)^{-3} of w in the disc",
+   "ok": true,
+   "problems": [],
+   "classifier": "cover",
+   "parity_mode": null,
+   "alpha": 1,
+   "strict": true,
+   "metrics": {
+    "iou": 1,
+    "hole": 0,
+    "spill": 0,
+    "bnd_err_px": 0,
+    "bnd_p95_px": 0,
+    "annot": 0,
+    "n_in": 116829,
+    "n_out": 477248,
+    "n_band": 9975,
+    "n_hole": 0,
+    "n_spill": 0,
+    "n_unknown": 0,
+    "bnd_len_px": 1995,
+    "n_annot_hole": 0
+   },
+   "view": {
+    "cx": 0.25,
+    "cy": 0.5,
+    "s": 80,
+    "w": 848,
+    "h": 720,
+    "dpr": 1
+   },
+   "cell": 0.2,
+   "sdf": "edt",
+   "capture": {
+    "geo": {
+     "w": 848,
+     "h": 720,
+     "rect": [
+      287,
+      85,
+      848,
+      720
+     ],
+     "dpr": 1,
+     "o": [
+      691,
+      485
+     ],
+     "x1": [
+      771,
+      485
+     ],
+     "y1": [
+      691,
+      405
+     ]
+    },
+    "colors": {
+     "--plane": "#FCFDFD",
+     "--c1": "#3B6FD4",
+     "--c1-alt": "#8CABE5",
+     "--c1-edge": "#093B9B",
+     "--grid-minor": "#E2EEF2",
+     "--grid-medium": "#D3E6ED",
+     "--grid-major": "#B5D4E0",
+     "--axis": "#2E3D47",
+     "--halo": "#FCFDFD",
+     "--cut": "#CC3311",
+     "--ink": "#121A20"
+    },
+    "clipWin": {
+     "x0": -5.0508999999999995,
+     "x1": 5.55016,
+     "y0": -4.00044,
+     "y1": 5.00002
+    }
+   },
+   "settle_ms": 1050,
+   "settled": true,
+   "render_sha1": "7fe4d18a6b6e54081091bf74419f233c96319e8d",
+   "gpu": [
+    {
+     "id": "s1",
+     "tris": 5836,
+     "segs": 253,
+     "hold": false,
+     "live": false,
+     "pool": 0,
+     "base": 60,
+     "buildMs": {
+      "60": 2.1999998092651367
+     }
+    }
+   ],
+   "view_verified": true
+  },
+  "dh_disc.mask": {
+   "id": "dh_disc.mask",
+   "scene": "dh_disc",
+   "variant": "mask",
+   "group": "conformal",
+   "golden": false,
+   "note": "the Douady–Hubbard map Phi_M of the disc |z - (0.6+0.9i)| < 0.3 by the 1/4 limb (|Phi_M| > 1.026 on it)",
+   "truth": "Φ_M^{-1}(w), the external ray of arg w traced to |w|, in the disc",
+   "ok": true,
+   "problems": [],
+   "classifier": "cover",
+   "parity_mode": null,
+   "alpha": 1,
+   "strict": true,
+   "metrics": {
+    "iou": 1,
+    "hole": 0,
+    "spill": 0,
+    "bnd_err_px": 0,
+    "bnd_p95_px": 0,
+    "annot": 0,
+    "n_in": 47839,
+    "n_out": 554761,
+    "n_band": 4355,
+    "n_hole": 0,
+    "n_spill": 0,
+    "n_unknown": 0,
+    "bnd_len_px": 871,
+    "n_annot_hole": 0
+   },
+   "view": {
+    "cx": 1.067,
+    "cy": 0.868,
+    "s": 400,
+    "w": 848,
+    "h": 720,
+    "dpr": 1
+   },
+   "cell": 0.05,
+   "sdf": "edt",
+   "capture": {
+    "geo": {
+     "w": 848,
+     "h": 720,
+     "rect": [
+      287,
+      85,
+      848,
+      720
+     ],
+     "dpr": 1,
+     "o": [
+      284.20000000000005,
+      792.2
+     ],
+     "x1": [
+      684.2,
+      792.2
+     ],
+     "y1": [
+      284.20000000000005,
+      392.2
+     ]
+    },
+    "colors": {
+     "--plane": "#FCFDFD",
+     "--c1": "#3B6FD4",
+     "--c1-alt": "#8CABE5",
+     "--c1-edge": "#093B9B",
+     "--grid-minor": "#E2EEF2",
+     "--grid-medium": "#D3E6ED",
+     "--grid-major": "#B5D4E0",
+     "--axis": "#2E3D47",
+     "--halo": "#FCFDFD",
+     "--cut": "#CC3311",
+     "--ink": "#121A20"
+    },
+    "clipWin": {
+     "x0": 0.006996000000000001,
+     "x1": 2.1272080000000004,
+     "y0": -0.032012000000000006,
+     "y1": 1.7680800000000003
+    }
+   },
+   "settle_ms": 872,
+   "settled": true,
+   "render_sha1": "aa1aebafb05c3a7c4262a092f7fcade078aa7f18",
+   "gpu": [
+    {
+     "id": "s1",
+     "tris": 5836,
+     "segs": 475,
+     "fixL": null,
+     "hold": false,
+     "live": false,
+     "pool": 0,
+     "base": 60,
+     "buildMs": {
+      "60": 2.200000047683716
+     }
     }
    ],
    "view_verified": true
