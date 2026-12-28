@@ -31,7 +31,7 @@
   // (GLR.sliceStats, test/steps_land_slice_cmd.js's: sliced frames begun and drawn to the end, slices drawn,
   // sequences ended by another frame or by a slice whose draws differ, frames drawn from the kept picture, the bytes of
   // the target and of the kept picture now, their sum at most, SLICE_VERTS, and the last sequence's slices, draws, each
-  // slice's vertices into the target and the frame's in all)
+  // slice's vertices and draws into the target and the frame's vertices in all)
   const sliceStats = {
     begun: 0, done: 0, slices: 0, ended: 0, differ: 0, reused: 0,
     bytes: 0, kept: 0, peak: 0, cap: SLICE_VERTS, last: null,
@@ -143,7 +143,7 @@
       return null;
     }
     // TEST-HOOK (dropped from the published page by build.py)
-    // (the target's bytes, and each slice's vertices into it and the frame's in all, for sliceStats)
+    // (the target's bytes, and each slice's vertices and draws into it and the frame's vertices in all, for sliceStats)
     o.bytes = w * h * Math.max(s, 1) * 8;
     o.vs = [];
     o.all = 0;
@@ -233,6 +233,9 @@
     }
     sl.verts += cost;
     sl.done = i + 1;
+    // TEST-HOOK (dropped from the published page by build.py)
+    if (cost) sl.draws = (sl.draws || 0) + 1;
+    // TEST-HOOK
     return f.apply(gl, a);
   }
   // the frame's picture (the kept layer's) drawn into the drawing buffer, texel for texel, in place of what it holds
@@ -268,7 +271,8 @@
     }
     // TEST-HOOK (dropped from the published page by build.py)
     sliceStats.slices++;
-    sl.vs.push(sl.verts);
+    sl.vs.push({ verts: sl.verts, draws: sl.draws || 0 });
+    sl.draws = 0;
     if (sl.bad) sliceStats.differ++;
     // TEST-HOOK
     if (sl.bad) {

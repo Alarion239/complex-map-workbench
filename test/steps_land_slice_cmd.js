@@ -4,8 +4,8 @@
 // about 2 s on lavapipe) go into an offscreen target a share at a time while the pane keeps its picture.
 // - rest (one page): from the zoom on, each animation frame's picture of the pane (canvasL's pixels, hashed) is kept:
 //   - slices: the refined frame was drawn in more than one slice, and to its end (GLR.sliceStats);
-//   - share: each of its slices drew at most SLICE_VERTS vertices into the target (sliceStats.cap), with a control that
-//     the frame drew more than twice that in all;
+//   - share: each of its slices drew at most SLICE_VERTS vertices into the target (sliceStats.cap), or one draw alone
+//     (a slice issues one draw at least), with a control that the frame drew more than twice SLICE_VERTS in all;
 //   - target: it was made for the refinement and freed after it: at rest only the kept picture's layer is held (4 bytes
 //     a pixel), and at most the frame's size at the drawing buffer's samples (8 bytes each) and that layer
 //     (info.rest.peak);
@@ -118,8 +118,9 @@ const SAMPLES = `(() => {
   info.share = { cap: s1 && s1.cap, all: last && last.all, verts: last && last.verts };
   ok('share: the refined frame drew more than twice SLICE_VERTS vertices into the target in all (control)',
     !!last && last.all > 2 * s1.cap, info.share);
-  ok('share: each slice of the refined frame drew at most SLICE_VERTS vertices into the target',
-    !!last && last.verts.length === last.slices && last.verts.every((v) => v <= s1.cap), info.share);
+  ok('share: each slice of the refined frame drew at most SLICE_VERTS vertices into the target, or one draw alone',
+    !!last && last.verts.length === last.slices && last.verts.every((v) => v.draws === 1 || v.verts <= s1.cap),
+    info.share);
   ok('target: freed at rest, the kept picture\'s layer (4 bytes a pixel) held, and their bytes at most the frame\'s'
     + ' at the drawing buffer\'s samples with its layer',
   !!s1 && s1.bytes === 0 && s1.kept === px.width * px.height * 4 && s1.peak > 0 && s1.peak <= most, info.rest);
