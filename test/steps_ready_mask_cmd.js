@@ -27,8 +27,8 @@
 //   foreign CPU where /proc is, over the section from the watch's start to the drain's end) reads the section quiet,
 //   else noCheck; HOLD_MS is a reporting line, not a bar: a gating row would take a frame-like bar from at least 6
 //   gate runs (#4195);
-// - Play pressed then (not in HELD): the thread moves and the play ends within PLAY_MS, and no inverse program is linked after the
-//   press (GLR.profile(), ?glprof): every program the gauge counted is one the press drew;
+// - Play pressed then (not in HELD): the thread moves and the play ends within PLAY_MS, and no inverse program is
+//   linked after the press (GLR.profile(), ?glprof): every program the gauge counted is one the press drew;
 // - Inside regions: the id the warm-up's mask job asked for (__cmwMaskAsked, its last) is the id the gauge counts for
 //   the mask (GLR.invIdOf of SV_INV_MASK's state, read before the press); and where the press draws the mask's fills (a
 //   region of plane 0: FORM0, with a formula region, so the formula bundle in the id is not empty), the counted id is
@@ -79,7 +79,9 @@ const os = process.mainModule.require('os');
 const BUSY = process.mainModule.require(path.join(DIR, '..', '..', 'ci', 'perf_busy.js'));
 const fails = [], info = {}, noCheck = [];
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
-const { warmed, PREPARED_MS } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'wait_kit.js'), 'utf8'))({ settled, ev, sleep, fails });
+const { warmed, PREPARED_MS } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'wait_kit.js'), 'utf8'))({
+  settled, ev, sleep, fails,
+});
 info.warm = [];
 const LOAD_MAX = BUSY.defaultLoadMax(os.cpus().length), QUIET_MS = 60000;
 const quietLoad = async () => {
@@ -145,10 +147,13 @@ const CASES = [
 // of #3977's five states, the Everywhere glide's half-size layer, which the layer job draws before ready on this
 // branch. 465 is far under halfway from 393 to the broken 1893; a ratchet, which re-derived runs can only bring down)
 const MK_MOVE_MS = 645, STAGED_MOVE_MS = 465;
-// (gateMs: from the press before ready to the gate's release, the largest of the runs on llvmpipe plus twice their
-// standard deviation, rounded down to 5 ms: the Mountain King 5215-7312 ms over 9 runs, SD 638; STAGED 3443-5774 ms
-// over 17, SD 559; past SV_GATE_HANG_MS / 2, which is #3630's to bring down)
-const MK_GATE_MS = 8585, STAGED_GATE_MS = 6890;
+// (gateMs: from the press before ready to the gate's release, the largest of 6 runs on llvmpipe at 4c0dc80d5 (after
+// #4219, whose Play from plane 0 waits behind the gate for every glide it plays) plus twice their standard deviation,
+// rounded down to 5 ms, each run judged, at loads 1.16-2.29: the Mountain King 5609, 5782, 5703, 6585, 5819 and
+// 5939 ms, SD 350.6, 6585 + 701.2 = 7286.1: 7285, down from 8585; STAGED 7349, 7455, 7681, 8538, 7523 and 7937 ms,
+// SD 438.2, 8538 + 876.4 = 9414.3: 9410, an attributed raise from 6890, as since #4219 the gate waits for both of
+// STAGED's glides and their landings, not the first alone; past SV_GATE_HANG_MS / 2, which is #3630's to bring down)
+const MK_GATE_MS = 7285, STAGED_GATE_MS = 9410;
 const PRESS_CASES = [
   { tag: 'mk all, press at ready', scene: 'mk', scope: 'all', saved: true, moveMs: MK_MOVE_MS },
   { tag: 'staged all, press at ready', scene: 'staged', scope: 'all', saved: true, moveMs: STAGED_MOVE_MS,
