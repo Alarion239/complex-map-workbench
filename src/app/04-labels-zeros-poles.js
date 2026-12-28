@@ -521,16 +521,17 @@
   // image bends, as at a corner of arcosh's half-strip, a glide frame's polyline is the full set's, its length past
   // the bend is the same, and the dashes laid along it (strokeCurves) keep their phase when the glide arrives on the
   // plane at rest. A visible chord longer than strokeCurves' jump (CUT_JUMP of the pane) that passes near the pane is
-  // halved until it is not, down to CUT_LONG_DEPTH halvings, a split's flat pieces as well
+  // halved until it is not, down to CUT_LONG_DEPTH halvings, a split's flat pieces as well. wq: the plane's point of
+  // each screen point, in pts' order
   function cutBank(pane, c, F, side, win, proj, step = 1) {
     const a = c.ang + side * 1e-7, Rm = 1.5 * Math.max(win.x1 - win.x0, win.y1 - win.y0) + CX.abs(c.p);
-    const pts = [], ws = [];
+    const pts = [], ws = [], wq = [];
     const at = (i) => {
       const rr = i <= 400 ? Rm * Math.pow(i / 400, 2) : Rm * Math.pow(1e4, (i - 400) / 80);
       const w = F(C(c.p.re + rr * Math.cos(a), c.p.im + rr * Math.sin(a)));
       return { i, w, q: CX.isFin(w) ? (proj ? proj(w) : pane.w2s(w)) : null };
     };
-    const put = (p) => { pts.push(p.q); if (CX.isFin(p.w)) ws.push([p.w.re, p.w.im]); };
+    const put = (p) => { pts.push(p.q); wq.push(p.w); if (CX.isFin(p.w)) ws.push([p.w.re, p.w.im]); };
     // (a chord near the pane longer than the step strokeCurves takes for a jump is halved until it is not: a straight bank
     // seen at a high zoom, its samples hundreds of px apart, is one line, and a real jump stays a long chord at any depth)
     const jump = CUT_JUMP * Math.max(pane.w, pane.h);
@@ -578,7 +579,7 @@
       else if (b && b.len > jump) long(base[k - 1].i, base[k - 1], base[k].i, base[k], 0);
       put(base[k]);
     }
-    return { pts, ws };
+    return { pts, ws, wq };
   }
   // whether the segment a-b of the screen comes within pad px of the pane (its parameter range inside the padded pane, by slabs)
   function nearPane(pane, a, b, pad) {
@@ -649,7 +650,8 @@
         }
       }
     }
-    drawReptCuts(pane, reptOpOf(pre), pre ? stageWin(pre.k) : null, proj, step, !!look);
+    const op = reptOpOf(pre);
+    drawReptCuts(pane, op, pre ? stageWin(pre.k) : null, proj, step, !!look, reptSeamOf(pre, op));
     pane.ctx.restore();
   }
   // the REPT op that draws the picture drawCutCurvesAt's pre describes, or null: at rest (no H) plane pre.k's from plane 0
@@ -661,18 +663,115 @@
     const plan = bt ? invHomPath(SV_ALL, 0, bt.b, bt.u, () => svSheetKeyAt(bt.b, bt.u).sing).plan : invPlan(0, pre.k);
     return plan && plan.ok && plan.ops.length === 1 && plan.ops[0].kind === 'REPT' ? plan.ops[0] : null;
   }
+  // A glide frame's test of whether its picture jumps across a forced cut (drawReptCuts): seam(w, d, pix), true when
+  // the frame's first member that covers in full (Inverse.enumerate's search ends there) at w + d and at w - d differ,
+  // by more than REPT_SEAM_K times their footprints (dz per pixel, pix the picture's units per pixel) carried over |d|,
+  // for a region the frame draws (svCarryShapes, each by its own path; a region of a later plane by the whole plane's,
+  // whose layer the region's test masks after). Under a head the root order's first root jumps across the head's rays
+  // and R's carried by it, but where that root covers nothing the member shown is the next one on both sides, and the
+  // picture is continuous there. null at rest (every ray of reptCuts a seam) and where no region is drawn by a REPT op
+  const REPT_SEAM_K = 2;
+  function reptSeamOf(pre, op) {
+    const bt = pre && pre.H ? pre.bt : null;
+    if (!bt || !op || !op.p.head) return null;
+    const sing = () => svSheetKeyAt(bt.b, bt.u).sing, ps = [];
+    for (const s of new Set((svCarryShapes(true) || [SV_ALL]).map((x) => (shapeStage(x) ? SV_ALL : x)))) {
+      const p = invHomPath(s, 0, bt.b, bt.u, sing);
+      if (p.path === 'inverse' && p.plan.ops.length === 1 && p.plan.ops[0].kind === 'REPT') ps.push(p);
+    }
+    if (!ps.length) return null;
+    const first = (p, w, pix) => Inverse.enumerate(p.plan, p.prep, w, pix, { K: 1, B: 3 }).leaves
+      .find((l) => l.cv >= 1);
+    return (w, d, pix) => ps.some((p) => {
+      const a = first(p, CX.add(w, d), pix), b = a && first(p, CX.sub(w, d), pix);
+      return !!b && CX.abs(CX.sub(a.z, b.z)) > REPT_SEAM_K * (a.fp + b.fp) * CX.abs(d) / pix;
+    });
+  }
+  // A glide frame's forced cut kept where its picture jumps across it (seam, reptSeamOf's): {pts, ws}, the bank's
+  // screen points pts (cutBank's, wq their points of the picture) with those of the stretches where it does not jump
+  // null, and the picture's points [re, im] of those kept. The line in the pane is read every REPT_SEAM_PX px of its
+  // length (at most REPT_SEAM_MAX reads a cut), REPT_SEAM_OFF px either side. The points between two reads that agree
+  // take their answer, those before the first read and past the last that read's; between two that differ the change is
+  // found by halving the points between them, then REPT_SEAM_BISECT halvings of the chord left, and a point put there,
+  // so the kept stretch ends within about a px of the seam's end. A cut with no point in the pane is kept as it is
+  const REPT_SEAM_PX = 24, REPT_SEAM_MAX = 16, REPT_SEAM_OFF = 1, REPT_SEAM_BISECT = 3;
+  function reptSeamClip(pane, pts, wq, seam) {
+    const ok = (i) => !!pts[i] && CX.isFin(wq[i]), dpr = pane.dpr || 1;
+    const ins = [];
+    for (let i = 0; i < pts.length; i++) if (ok(i) && nearPane(pane, pts[i], pts[i], 0)) ins.push(i);
+    if (!ins.length) return { pts, ws: wq.filter(CX.isFin).map((w) => [w.re, w.im]) };
+    // (the read at the point q of the picture w, the line's direction there t (picture units) and its px per unit g)
+    const read = (w, t, g) => {
+      const n = CX.scale(C(-t.im, t.re), REPT_SEAM_OFF / (g * CX.abs(t)));
+      return seam(w, n, 1 / (g * dpr));
+    };
+    // (the line's direction and px per unit at point i, from its neighbours)
+    const local = (i) => {
+      const j0 = ok(i - 1) ? i - 1 : i, j1 = ok(i + 1) ? i + 1 : i, t = CX.sub(wq[j1], wq[j0]);
+      return { t, g: (j1 > j0 ? px(j0, j1) : 0) / (CX.abs(t) || 1) };
+    };
+    const px = (i, j) => Math.hypot(pts[j][0] - pts[i][0], pts[j][1] - pts[i][1]);
+    let len = 0;
+    for (let k = 1; k < ins.length; k++) len += px(ins[k - 1], ins[k]);
+    const gap = Math.max(REPT_SEAM_PX, len / (REPT_SEAM_MAX - 1)), reads = [];
+    let at = -Infinity, run = 0;
+    for (let k = 0; k < ins.length; k++) {
+      const i = ins[k];
+      if (k) run += px(ins[k - 1], i);
+      if (run - at < gap && k < ins.length - 1) continue;
+      const { t, g } = local(i);
+      reads.push({ i, on: read(wq[i], t, g) });
+      at = run;
+    }
+    // (each change between two reads: halvings along the line between them, to its points i0 and i1 either side of it,
+    // and a point of the chord i0-i1 put at its end)
+    const put = [], on = new Array(pts.length).fill(reads[0].on);
+    for (let k = 1; k < reads.length; k++) {
+      const A = reads[k - 1], B = reads[k];
+      let i0 = A.i, i1 = B.i;
+      if (A.on !== B.on) {
+        while (i1 - i0 > 1) {
+          const m = (i0 + i1) >> 1;
+          if (!ok(m)) break;
+          const { t, g } = local(m);
+          if (read(wq[m], t, g) === A.on) i0 = m; else i1 = m;
+        }
+        let f0 = 0, f1 = 1;
+        const { t, g } = local(i0), wf = (f) => CX.add(wq[i0], CX.scale(CX.sub(wq[i1], wq[i0]), f));
+        for (let h = 0; h < REPT_SEAM_BISECT && ok(i1); h++) {
+          const f = (f0 + f1) / 2;
+          if (read(wf(f), t, g) === A.on) f0 = f; else f1 = f;
+        }
+        const f = (f0 + f1) / 2, [x0, y0] = pts[i0], [x1, y1] = pts[i1];
+        put.push({ after: i0, q: [x0 + f * (x1 - x0), y0 + f * (y1 - y0)], w: wf(f), keep: A.on });
+      }
+      const end = k === reads.length - 1 ? pts.length : B.i + 1;
+      for (let i = A.i + 1; i < end; i++) on[i] = i <= i0 ? A.on : B.on;
+    }
+    const out = pts.map((q, i) => (on[i] ? q : null)), outW = wq.slice();
+    // (the change points, in place: a kept stretch runs to them, the left-out one starts past them)
+    for (let k = put.length - 1; k >= 0; k--) {
+      const { after, q, w, keep } = put[k];
+      out.splice(after + 1, 0, ...(keep ? [q, null] : [null, q]));
+      outW.splice(after + 1, 0, ...(keep ? [w, null] : [null, w]));
+    }
+    return { pts: out, ws: outW.filter((w, i) => out[i] && CX.isFin(w)).map((w) => [w.re, w.im]) };
+  }
   // The forced cuts of a Repeat chain's picture drawn by the REPT op op (Inverse.reptCuts: where the root order's first
   // root jumps, the colour's seams), each ray carried to the screen by its map (cutBank; win sizes the bank, step thins
   // its samples) and stroked as a carried cut's clockwise bank is, dashed, so the seam shows between the dashes; dot: the
-  // dot at the image of its branch point too
-  function drawReptCuts(pane, op, win, proj, step, dot) {
+  // dot at the image of its branch point too. seam (a glide frame's, reptSeamOf; null: none): each ray kept where the
+  // picture jumps across it alone (reptSeamClip), and a ray kept nowhere is not drawn
+  function drawReptCuts(pane, op, win, proj, step, dot, seam = null) {
     if (!op || svCutsHiddenTest) return;
     Inverse.reptCuts(op.p).forEach((c, i) => {
-      const F = c.F || ((z) => z), { pts, ws } = cutBank(pane, c, F, 1, win, proj, step);
+      const F = c.F || ((z) => z), bank = cutBank(pane, c, F, 1, win, proj, step);
+      const { pts, ws } = seam ? reptSeamClip(pane, bank.pts, bank.wq, seam) : bank;
+      if (!pts.some(Boolean)) return;
       strokeCurves(pane, [pts], [6, 4]);
       if (dot) branchDot(pane, F(c.p), proj);
       carriedCuts.push({ step: 0, rept: true, solid: false, w: ws, s: pts });
-      cutSaid(pane, `rept|${i}`, banksRay([{ pts, ws }]), cutInView(pane, [pts]));
+      cutSaid(pane, `rept|${i}`, banksRay([bank]), cutInView(pane, [pts]));
     });
   }
   let carriedCuts = [];
