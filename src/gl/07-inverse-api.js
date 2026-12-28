@@ -1798,7 +1798,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     _src: { logK, DEFS, lineTemplateData, SAMPLER_UNITS, program: (name) => program(name), programSources: (name, mode) => sources(name, cur, mode || 0), warmCount, warmBarStep, REGION_FS: (s) => REGION_FS(!!s), PRE_KEY_DECL, PATTERN_SRC, INV_HEAD, INV_MAIN, INV_CARRY, INV_CARRY_STAGED, INV_CARRY_WHOLE, IX_TIE_ORDER, IX_TIE_BAND, LINE_VS, invB, invK, invSources: (B, globe, forms, extra, info) => invSources(info || cur.info, B, !!globe, forms || [], extra), invNeed: (globe, forms, extra, info, inv) => invNeed(Object.assign({}, info || cur.info, inv ? { inverse: inv } : {}), !!globe, forms || [], extra), INV_FIXED, INV_TERM, invProgram, passData, invAltProgram,
       // tests: every new inverse program gets a unique uniform (a cold compile and first draw, SPEC 13.12)
       set coldCompiles(v) { coldNonce = v ? Math.max(1, coldNonce) : 0; }, get coldCompiles() { return coldNonce > 0; } },
-    createMesh, createSkip, setSkip, createLines, destroy, alphaOnly, writeMask, clearRGB, keepInAlpha, dropCached, releaseLandscape: landRelease, createPreMesh, setPreW, setPrePos, setFarRGB, PRE_LN, PRE_BYTES, drawPreMapped, warmPreMapped, get preBytes() { return preBytes; }, M4, camera, globeLimb, clearOfLimb, landGeom, fitDist, hexRGB, phaseRGB, paletteRGB, palRGB, setPalette, palette, PATTERNS, STYLES, SEAM_EPS, SEAM_RINGS, CARRY_DISCS, CARRY_DISC_IN, wallTheta, WALL_SLOTS, CARRY_FAR_N, CARRY_POLE_N, dupGap, CARRY_JUMP_J, CARRY_POLES, CARRY_JUMP_PX, carryRfStats, carryRfBytes, sliceStats,
+    createMesh, createSkip, setSkip, createLines, destroy, alphaOnly, writeMask, clearRGB, keepInAlpha, dropCached, releaseLandscape: landRelease, createPreMesh, setPreW, setPrePos, setFarRGB, PRE_LN, PRE_BYTES, drawPreMapped, warmPreMapped, get preBytes() { return preBytes; }, M4, camera, globeLimb, clearOfLimb, landGeom, fitDist, hexRGB, phaseRGB, paletteRGB, palRGB, setPalette, palette, PATTERNS, STYLES, SEAM_EPS, SEAM_RINGS, CARRY_DISCS, CARRY_DISC_IN, wallTheta, WALL_SLOTS, CARRY_FAR_N, CARRY_POLE_N, dupGap, CARRY_JUMP_J, CARRY_POLES, CARRY_JUMP_PX, carryRfStats, carryRfBytes,
     get ok() { return ok; }, get lost() { return lost; }, get error() { return lastError; }, get gl() { return gl; }, get canvas() { return canvas; },
     // the steps a map applies, [lo, hi] (1-based; none when lo > hi)
     stepsOf,
@@ -1871,6 +1871,8 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     // (tests, #2910) what the last colour plot that may stand in drew (drawColorPlot): { kind: 'own', 'hist' (an
     // earlier chain version's program), 'standIn' or 'none'; key: the current chain's then; t }, null before one
     plotLast: () => plotLast,
+    // (test/steps_land_slice_cmd.js) the sliced still frames' tallies (06-land-slice.js)
+    sliceStats,
     // (tests, #3685) the staged exclusion's switches and its float64 twin (02-glsl-inverse-staged.js)
     stSkipTest, stSkipTwin, stSpec, stTUni, stSkipProbe, stSkipStats: () => Object.assign({}, stTally), invIdOf, coarseReached: (on) => coarseReachLog(on),
     // (tests, #3628) PLOT_ONE_BLEND's switch: on false off, null back to PLOT_ONE_BLEND -> the switch as it is now
