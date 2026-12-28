@@ -69,7 +69,8 @@
     if (carryNow.size) { carryLast = carryNow; carryNow = new Set(); }
     distOf = null;   // (a band's kept walk is its own frame's: drawInverse's st.dist)
     // TEST-HOOK (dropped from the published page by build.py)
-    if (!keep && api._srcRead) Object.assign(api._srcRead, { clear: true, wd: null });   // (the source readback: srcPrep, srcShow)
+    // (the source readback: srcPrep, srcShow)
+    if (!keep && api._srcRead) Object.assign(api._srcRead, { clear: true, wd: null });
     // TEST-HOOK
     if (canvas.width < pw || canvas.height < ph) {
       canvas.width = Math.max(canvas.width, Math.ceil(pw));
@@ -853,14 +854,14 @@
   // TEST-HOOK (dropped from the published page by build.py)
   // (test/steps_carry_src_cmd.js, #3423) api._srcRead = {on: true, clear: true}: while on, the carried draws (drawRegionCarry)
   // draw into the readback's own RGBA32F target (srcTarget: the drawing buffer's size, its own depth and stencil, cleared
-  // to 0 at the first carried draw after a frame begins (begin, not one that goes on with the frame before it: keep), or
-  // after clear is set), each of their CARRY_FS programs in its $src variant (srcVariant:
-  // CARRY_SRC_DECL and CARRY_SRC_OUT, the fragment's source point, its depth and the draw's index in place of the
-  // colour), in the frame's own order, depth and offsets. After each draw the target is read back into api._srcRead.wf (RGBA
-  // floats, row 0 the bottom) and the draw's record pushed to api._srcRead.wd ({i, L, behind, n, key, progs, res: the mesh drawn}); wm counts
-  // the draws whose variant had not linked yet (program() with exact: the test redraws until a frame has none). A frame
-  // copied to a pane (blit) gives them to the test (srcShow): f, draws, and wm added to miss. A frame no pane shows (a warm
-  // draw's: svMeshWarm) gives it nothing
+  // to 0 at the first carried draw after a frame begins (begin, not one that goes on with the frame before it:
+  // keep), or after clear is set), each of their CARRY_FS programs in its $src variant (srcVariant: CARRY_SRC_DECL
+  // and CARRY_SRC_OUT, the fragment's source point, its depth and the draw's index in place of the colour), in the
+  // frame's own order, depth and offsets. After each draw the target is read back into api._srcRead.wf (RGBA
+  // floats, row 0 the bottom) and the draw's record pushed to api._srcRead.wd ({i, L, behind, n, key, progs, res:
+  // the mesh drawn}); wm counts the draws whose variant had not linked yet (program() with exact: the test redraws
+  // until a frame has none). A frame copied to a pane (blit) gives them to the test (srcShow): f, draws, and wm
+  // added to miss. A frame no pane shows (a warm draw's: svMeshWarm) gives it nothing
   const srcVars = new Map();
   function srcVariant(Q, map) {
     if (!Q || !Q.name || !DEFS[Q.name]) return null;
@@ -883,7 +884,11 @@
       s.status = gl.checkFramebufferStatus(gl.FRAMEBUFFER); s.W = W; s.H = H; s.clear = true;
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER, s.fb);
-    if (s.clear) { gl.clearColor(0, 0, 0, 0); gl.clearDepth(1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT); s.clear = false; s.wd = []; s.wm = 0; }
+    if (s.clear) {
+      gl.clearColor(0, 0, 0, 0); gl.clearDepth(1);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT); s.clear = false;
+      s.wd = []; s.wm = 0;
+    }
   }
   function srcPrep(prep, st, res) {
     const s = api._srcRead;
@@ -904,7 +909,10 @@
       }
       out[key] = srcVars.get(Q); names.push(out[key].name);
     }
-    s.wd.push({ i, L: st.L || 4, behind: st.behind || 0, n: 0, key: !!(st.key && st.key.win), progs: names, keyP: st.key || null, res });
+    s.wd.push({
+      i, L: st.L || 4, behind: st.behind || 0, n: 0, key: !!(st.key && st.key.win), progs: names,
+      keyP: st.key || null, res,
+    });
     return out;
   }
   function srcDone(res) {
@@ -917,7 +925,9 @@
   }
   function srcShow() {
     const s = api._srcRead;
-    if (s && s.on && s.wd && s.wd.length) Object.assign(s, { f: s.wf, draws: s.wd, miss: (s.miss || 0) + s.wm, wd: null, clear: true });
+    if (s && s.on && s.wd && s.wd.length) {
+      Object.assign(s, { f: s.wf, draws: s.wd, miss: (s.miss || 0) + s.wm, wd: null, clear: true });
+    }
   }
   // TEST-HOOK
   function drawRegionCarry(res, st, prep) {
