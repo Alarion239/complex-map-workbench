@@ -18,6 +18,9 @@
 //    rim crossing that runs within 45° of the row (the crossing in the next column within a row of it) with the twin's
 //    front unbroken for SIDE rows on each side, at least CROSS_MIN of them, the pixels SIDE rows beyond it differ by more
 //    than JUMP_MIN levels.
+//  - at rest mid-glide: each frame parked at its u (__cmwSteps({ park }), the glide let go there and the idle job done)
+//    equals the frame held there, pixel for pixel past OUT_TOL levels, on the page that ramps (the switch page's
+//    count is info);
 //    #3897 must provide that switch, read back as __cmwSteps().keyRamp (false once set). Without it the switch frame is
 //    the frame drawn again, which is the switch frame only while nothing ramps a key crossing: the row fails when the
 //    switch is missing and the rim's steps are within STEP_MAX.
@@ -80,6 +83,13 @@ const frame = async (x) => {
   return { ok: w.ok, u: s.u, win: s.win, img: decode(s.png) };
 };
 const xOf = (u) => +(2 + u).toFixed(6);
+// the frame parked at x: the glide let go there (__cmwSteps({ park })) and left at rest once the idle job is done
+const parked = async (x) => {
+  await ev(`__cmwSteps({ park: ${x} }), 1`);
+  const until = `__cmwSvX() === ${x} && !__cmwSteps().moving && __cmwSvFixed() && ${IDLE} && ${DRAWN}`;
+  const w = await settled({ max: WAIT, until });
+  return { ok: w.ok, img: decode(await ev("document.getElementById('canvasL').toDataURL('image/png')")) };
+};
 // the twin's front point down each column of xs at u (rounded to 1e-5, far below KEY_DZ), as a map x -> rows
 const twin = async (u, xs) => {
   const t = await ev(`(__cmwSvTwinCols(3, ${u}, ${JSON.stringify(xs)}) || []).map((c) => c.map((p) => (p ? [+p[0].toFixed(5), +p[1].toFixed(5)] : null)))`, 600000);
@@ -118,6 +128,7 @@ try {
       const f = await frame(xs[i]);
       out.push({ held: f.ok && Math.abs(f.u - RIM_U[i]) < 1e-9, f, idle: await ev('__cmwSvIdle()') });
     }
+    for (let i = 0; i < xs.length; i++) out[i].parked = await parked(xs[i]);
     return { hook, out };
   };
   const A = await run(true), B = await run(false);
@@ -178,6 +189,20 @@ try {
     const crossings = d.length;
     return { u, rim: c.rim, cut: c.cut, other: c.other, switchRim: cB.rim, crossings, jumpMin, diff, max, far, farAt };
   });
+  // (the pixels more than OUT_TOL apart between each held frame and the frame parked at its u, on each page)
+  const restDiff = (o) => {
+    const g = { img: o.parked.img };
+    let n = 0;
+    for (let y = 0; y < o.f.img.h; y++) {
+      for (let x = 0; x < o.f.img.w; x++) if (apart(px(o.f, x, y), px(g, x, y)) > OUT_TOL) n++;
+    }
+    return n;
+  };
+  info.parked = { frame: A.out.map(restDiff), switch: B.out.map(restDiff) };
+  const restRow = `at rest mid-glide: at each u the frame parked there equals the frame held there (no pixel more than ${OUT_TOL} `
+    + 'levels apart)';
+  const parkedOk = A.out.every((o) => o.parked.ok) && info.parked.frame.every((n) => n === 0);
+  ok(restRow, parkedOk, { parked: info.parked, waited: A.out.map((o) => o.parked.ok) });
   info.idle = { frame: A.out.map((o) => o.idle), switch: B.out.map((o) => o.idle) };
   info.hook = { frame: A.hook, switch: B.hook };
   const ramps = rows.every((r, i) => r.rim <= RATCHET[i]), switched = B.hook === false;

@@ -13,8 +13,9 @@ const DRAWN = `(() => { const g = __cmwPaneStatus('L'); return !!g && !g.pending
 const IDLE = `(() => { const q = __cmwSvIdle({ watch: true }); return !q.busy && !q.left; })()`;
 const frameAt = async (ramp) => {
   await ev(`__cmwSteps({ keyRamp: ${ramp} }), 1`);
-  await settled({ max: 120000, until: `__cmwSteps().ready.ready && __cmwSvFixed() && ${IDLE} && ${DRAWN}` });
-  return decode(await ev("document.getElementById('canvasL').toDataURL('image/png')"));
+  const w = await settled({ max: 120000, until: `__cmwSteps().ready.ready && __cmwSvFixed() && ${IDLE} && ${DRAWN}` });
+  const hook = await ev('__cmwSteps().keyRamp');
+  return { img: decode(await ev("document.getElementById('canvasL').toDataURL('image/png')")), ok: w.ok, hook };
 };
 const apart = (f, g, k) => Math.max(Math.abs(f.data[k] - g.data[k]), Math.abs(f.data[k + 1] - g.data[k + 1]), Math.abs(f.data[k + 2] - g.data[k + 2]));
 const within = (g, k, j) => Math.max(Math.abs(g.data[k] - g.data[j]), Math.abs(g.data[k + 1] - g.data[j + 1]), Math.abs(g.data[k + 2] - g.data[j + 2]));
@@ -48,15 +49,22 @@ try {
   for (let i = 0; i < 80; i++) {
     const has = await ev(`(() => { try { return !!__cmwExample(${i}); } catch (e) { return false; } })()`);
     if (!has) break;
-    await settled({ max: 60000, until: '__cmwSteps().ready.ready' });
+    const ready = (await settled({ max: 60000, until: '__cmwSteps().ready.ready' })).ok;
     const n = await ev("__cmwSet('paths', false), __cmwSet('alpha', 1), __cmwSteps({ scope: 'all', surf: 'plane' }), __cmwP().steps.filter((s) => s.on !== false).length");
     await ev(`__cmwSteps({ x: ${n} }), 1`);
     const g = await frameAt(false), f = await frameAt(true);
-    rows.push(Object.assign({ i, name: await ev('__cmwP().title || (__cmwP().steps || []).map((s) => s.type).join(",")'), x: n }, judge(f, g)));
+    const name = await ev('__cmwP().title || (__cmwP().steps || []).map((s) => s.type).join(",")');
+    const waits = { ready, switch: g.ok, frame: f.ok }, hooks = [g.hook, f.hook];
+    rows.push(Object.assign({ i, name, x: n, waits, hooks }, judge(f.img, g.img)));
   }
   info.rows = rows.filter((r) => r.n > 0);
   info.examples = rows.length;
+  const late = (r) => !r.waits.ready || !r.waits.switch || !r.waits.frame;
+  info.waited = rows.filter(late).map((r) => [r.i, r.name, r.waits]);
   ok('control: the catalog was walked', rows.length > 10, rows.length);
+  const switched = (r) => r.hooks[0] === false && r.hooks[1] === true;
+  ok('control: each switch frame was drawn switched and each frame ramped (__cmwSteps().keyRamp false, then true)',
+    rows.every(switched), rows.filter((r) => !switched(r)).map((r) => r.i));
   ok(`at rest on its last plane, no catalog example shows a blended pixel (more than ${DIFF} levels from the switch frame) farther than ${LINE} px from a hard edge of the switch frame`, rows.every((r) => r.off === 0), rows.filter((r) => r.off > 0));
 } catch (e) {
   fails.push({ name: 'the suite threw', got: String((e && e.stack) || e).slice(0, 600) });
