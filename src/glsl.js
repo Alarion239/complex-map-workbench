@@ -976,7 +976,7 @@ ${inner.map((x) => '  ' + x).join('\n')}
         };
       }
       // any other analytic formula: f inlined at p + t(z - p), near p its series (GLSLRev.gzoomPlan)
-      case 'gzoom': return GLSLRev.gzoomPlan(P, A, T0, gzGiven < gzMax ? (gzGiven++, Funcs.GZ_NEAR) : 0, Funcs.natData);
+      case 'gzoom': case 'gzs': return GLSLRev.gzoomPlan(P, A, T0, gzGiven < gzMax ? (gzGiven++, Funcs.GZ_NEAR) : 0, Funcs.natData, nat);
       case 'ijouk': {
         const sg = extra.sg;
         return { h: `${T0}return cinv(cx_tanhS(cx_atanhS(cinv(z)) * (1.0 - 0.5 * t) - vec2(0.0, ${sg.x} < 0.0 ? CX_HALF_PI * t : 0.0)));`, write() {} };

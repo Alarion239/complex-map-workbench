@@ -174,7 +174,16 @@ bool ${P}_one_b(inout Lf L, int b) {
   // formula's f can be tens of KB), at the point, and at t = 1, where the path is f(z) itself. Below t₀ the values are
   // H(t₀)'s, blended to z. K 0: no series, the quotient everywhere (GLChain's build over its cap). natData(b): built step
   // b's data
-  function gzoomPlan(P, A, T0, K, natData) {
+  function gzoomPlan(P, A, T0, K, natData, nat) {
+    // TEST-HOOK (dropped from the published page by build.py)
+    // Spike #4192's candidate paths (NatPaths.genericZoomNat's ?spike4192 hook), f called once
+    if (nat && nat.kind === 'gzs') {
+      const q = A.cell(), one = `if (t <= 0.0) return z;\n  vec2 w = ${P}_f(z);\n  if (t >= 1.0) return w;\n  `;
+      const h = nat.spk === 'damp' ? `${one}float a = length(vec2(1.0, cx_abs(z) / ${q.x}));\n  return z + (w - z) * (t / ((1.0 - t) / a + t));`
+        : `${one}return ${q.v} + cinv(cinv(z - ${q.v}) * (1.0 - t) + cinv(w - ${q.v}) * t);`;
+      return { own1: true, h, write(put, b) { const d = natData(b) || {}; if (nat.spk === 'damp') put(q.c, d.rho || 1, 0); else put(q.c, d.q.re, d.q.im); } };
+    }
+    // TEST-HOOK
     const p = A.cell(), fp = A.cell(), ll = A.cell(), g = A.cell(), N = Array.from({ length: K }, () => A.cell());
     const near = N.map((c, j) => `${j ? '    n = cmul(n, e) + ' : '    vec2 n = '}${c.v};`).join('\n');
     return {

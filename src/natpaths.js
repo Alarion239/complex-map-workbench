@@ -495,6 +495,30 @@ const NatPaths = (() => {
   function genericZoomNat(ast, f, cut) {
     let df, ops;
     try { df = Expr.compile(Expr.diff(ast, { theta: cut * DEG }), { theta: cut * DEG }); ops = cutOperands(ast, cut * DEG); } catch (e) { return null; }
+    // TEST-HOOK (dropped from the published page by build.py)
+    // Spike #4192: ?spike4192=line|damp|harm puts a formula part with cuts on a candidate path (zoom: the shipped one).
+    // line: the straight line (null); damp: z + β(f − z), β = t a / (1 − t + t a), a = √(1 + |z|²/ρ²), ρ = 1; harm:
+    // 1/(H − q) = (1 − t)/(z − q) + t/(f − q), q a fixed point of f (none: the straight line). GPU twin: GLSLRev.spikePlan.
+    const spk = typeof location !== 'undefined' && ops.length ? (/[?&]spike4192=(\w+)/.exec(location.search) || [])[1] : null;
+    if (spk === 'line') return null;
+    if (spk === 'damp') {
+      const H = (t) => (z) => { const w = f(z), a = Math.hypot(1, CX.abs(z)), b = t / ((1 - t) / a + t); return CX.add(z, sc(CX.sub(w, z), b)); };
+      return { hom: ends(f, H), homTex: () => ({ tex: '\\text{spike damp}' }), nat: { kind: 'gzs', spk }, natData: { rho: 1 } };
+    }
+    if (spk === 'harm') {
+      let q = null;
+      for (let x = -4; x <= 4 && !q; x += 0.5) {
+        for (let y = -4; y <= 4 && !q; y += 0.5) {
+          let w = C(x, y);
+          for (let k = 0; k < 60 && CX.isFin(w); k++) { const st = CX.div(CX.sub(f(w), w), CX.sub(df(w), C(1, 0))); w = CX.sub(w, st); if (CX.abs(st) < 1e-13) break; }
+          if (CX.isFin(w) && CX.abs(CX.sub(f(w), w)) < 1e-10) q = w;
+        }
+      }
+      if (!q) return null;
+      const H = (t) => (z) => CX.add(q, CX.inv(CX.add(sc(CX.inv(CX.sub(z, q)), 1 - t), sc(CX.inv(CX.sub(f(z), q)), t))));
+      return { hom: ends(f, H), homTex: () => ({ tex: '\\text{spike harm}' }), nat: { kind: 'gzs', spk }, natData: { q } };
+    }
+    // TEST-HOOK
     const probes = [C(0.37, 0.81), C(-1.3, 0.6), C(2.1, 1.7), C(0.45, -2.2)];
     const real = probes.every((q) => { const a = f(CX.conj(q)), b = f(q); return CX.isFin(a) && CX.isFin(b) && CX.abs(CX.sub(a, CX.conj(b))) <= 1e-9 * (1 + CX.abs(b)); });
     const at = (p) => {
