@@ -18,8 +18,16 @@
 // - at the end, read once the warm-up's queue has drained (wait_kit's warmed(): a precondition wait bounded by the
 //   queue's progress, a job fewer or a frame's fence resolved, whose failure names the jobs left, the fence pending,
 //   invFlushing, and whether the warm key is the page's, invKeyOk; info.warm logs each wait), ready reads true, the
-//   warm-up's queue is done (invWarm, no job left) and the inverse part whole;
-// - Play pressed then: the thread moves and the play ends within PLAY_MS, and no inverse program is linked after the
+//   warm-up's queue is done (invWarm, no job left) and the inverse part whole (endOk). Its must-fail, a case of its
+//   own (HELD): the queue's last job held by a test hook (__cmwSteps({ holdInvLast })), so the queue never drains, and
+//   the row's condition reads false (warmed() bounded there by HOLD_MS without progress and not recorded: the hold
+//   never ends, so a longer bound reads the same);
+// - timing, reported (ci/browser_suites.js TIMING, not gated): the queue drains (warmed()) within HOLD_MS of the
+//   watch's end, so a slow drain is seen though warmed()'s bound absorbs it; judged where the guard (ci/perf_busy.js's,
+//   foreign CPU where /proc is, over the section from the watch's start to the drain's end) reads the section quiet,
+//   else noCheck; HOLD_MS is a reporting line, not a bar: a gating row would take a frame-like bar from at least 6
+//   gate runs (#4195);
+// - Play pressed then (not in HELD): the thread moves and the play ends within PLAY_MS, and no inverse program is linked after the
 //   press (GLR.profile(), ?glprof): every program the gauge counted is one the press drew;
 // - Inside regions: the id the warm-up's mask job asked for (__cmwMaskAsked, its last) is the id the gauge counts for
 //   the mask (GLR.invIdOf of SV_INV_MASK's state, read before the press); and where the press draws the mask's fills (a
@@ -62,7 +70,7 @@
 // The scenes: the Mountain King (example 15; a curve on plane 0, no staged region), STAGED (a disc on plane 2 of √z
 // then sin, glide_perf's cbsin: svCarryShapes takes the whole plane, SV_ALL, for it at rest) and FORM0 (a formula
 // region and a disc on plane 0 of the same chain: the press draws the disc's fills).
-// A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, noCheck, info }.
+// A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, noCheck, info, guard }.
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT)
   || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const { BASE } = process.mainModule.require(path.join(DIR, '..', 'regress', 'perf', 'scenes.js'));
@@ -113,6 +121,8 @@ const DPR = (typeof process !== 'undefined' && +process.env.CMW_DPR) || 1;
 // order on llvmpipe, per device pixel ratio, 13851 and 16869 ms, plus twice their standard deviation, 1418 and 985 ms,
 // rounded down to 5 ms)
 const MK_READY_MS = { 1: 16685, 2: 18835 };
+// (the must-fail's case: the case that went red in the exact-2 shard's gate, #3946, with the queue's last job held)
+const HELD = { tag: 'must-fail: mk in, saved, the last job held', scene: 'mk', scope: 'in', saved: true, hold: true };
 const CASES = [
   { tag: 'mk in, saved', scene: 'mk', scope: 'in', saved: true },
   { tag: 'mk in, switch', scene: 'mk', scope: 'in', saved: false },
@@ -277,22 +287,32 @@ const openCase = async (c) => {
 const run = async (c) => {
   const load0 = +os.loadavg()[0].toFixed(2);
   const { saveMs } = await openCase(c);
+  if (c.hold) await ev('(__cmwSteps({ holdInvLast: true }), 1)');
   await ev(WATCH);
+  // (the guarded section from here to the drain's end: one reading of the machine before it, no wait for a quiet one)
+  if (!c.hold) await BUSY.guardWait({ maxWaitMs: 0, pollMs: 1000 });
   const first = await settled({ max: READY_MS, only: true, until: 'window.__rmq.at > 0' });
   const load = [load0, +os.loadavg()[0].toFixed(2)];
   const held = first.ok
     ? await settled({ max: HOLD_MS + 20000, only: true, until: 'window.__rmq.done' })
     : { ok: false };
   const q = await ev('({ ...window.__rmq })');
-  await warmed('true', PREPARED_MS, { what: `${c.tag}: END: the warm-up queue drained (jobs left, invFlushing, invKeyOk)`,
-    log: info.warm });
+  const t0 = Date.now(), what = `${c.tag}: END: the warm-up queue drained (jobs left, invFlushing, invKeyOk)`;
+  const drain = held.ok ? await warmed('true', c.hold ? HOLD_MS : PREPARED_MS,
+    c.hold ? { what, record: false } : { what, log: info.warm }) : { ok: false };
+  const drainMs = Date.now() - t0, g = c.hold ? null : BUSY.sectionGuard();
   const end = await ev(END);
+  if (c.hold) return { saveMs, load, first: first.ok, held: held.ok, q, drained: drain.ok, drainMs, end };
   await ev(PRESS);
   const play = await settled({ max: PLAY_MS, only: true, until: played });
   const d = await ev('({ ...window.__rmd })');
   const linked = await ev(`GLR.profile().filter((x) => x.inv && x.t0 > ${d.at}).map((x) => x.key)`);
-  return { saveMs, load, first: first.ok, held: held.ok, q, end, play: play.ok, drawn: d.ids, linked };
+  return { saveMs, load, first: first.ok, held: held.ok, q, drained: drain.ok, drainMs,
+    guard: { quiet: g.quiet, note: g.note, why: g.why }, end, play: play.ok, drawn: d.ids, linked };
 };
+// the end row's condition: ready, the queue done with no job left, and the inverse part whole
+const endOk = (end) => end.ready && end.invWarm && end.jobs === 0 && !!end.inv && end.inv.total > 0
+  && end.inv.done === end.inv.total;
 for (const c of CASES) {
   const w = info[c.tag] = await run(c);
   const { q, end } = w;
@@ -303,8 +323,12 @@ for (const c of CASES) {
     ok(`timing: ${c.tag}: ready reads true within ${bar} ms of the page's start at dpr ${DPR} (a ratchet; #3953)`,
       w.first && q.at <= bar, { at: Math.round(q.at), bar, load: w.load });
   }
-  ok(`${c.tag}: the warm-up's queue is done and the inverse part whole at the end`, end.ready && end.invWarm
-    && end.jobs === 0 && !!end.inv && end.inv.total > 0 && end.inv.done === end.inv.total, end);
+  ok(`${c.tag}: the warm-up's queue is done and the inverse part whole at the end`, endOk(end), end);
+  const timingRow = `${c.tag}: timing: the warm-up's queue drains within ${HOLD_MS} ms of the watch's end`;
+  // (none without the watch's end to time from: the watch's row above is red then)
+  if (w.held && w.guard.quiet) {
+    ok(timingRow, w.drained && w.drainMs <= HOLD_MS, { drained: w.drained, drainMs: w.drainMs, guard: w.guard.note });
+  } else if (w.held) noCheck.push(`${timingRow}: ${w.guard.why} (drained ${w.drained}, ${w.drainMs} ms), not judged`);
   ok(`${c.tag}: Play pressed then plays to its end, and no inverse program is linked after the press`,
     w.play && w.linked.length === 0, { play: w.play, linked: w.linked });
   if (c.scope === 'in') {
@@ -318,6 +342,15 @@ for (const c of CASES) {
       !!end.counted && w.drawn.includes(end.counted) && !!bundle && bundle !== '0:0',
       { counted: end.counted, drawn: w.drawn });
   } else if (c.scope === 'in') w.maskFills = w.drawn.length ? w.drawn : 'none drawn: no region of plane 0';
+}
+// the must-fail: with the queue's last job held, the end row's condition reads false (whatever the guard reads: the
+// hold, not the host, keeps the queue from draining)
+{
+  const w = info[HELD.tag] = await run(HELD);
+  ok(`${HELD.tag}: ready reads true and the watch ends (control)`, w.first && w.held, w);
+  ok(`${HELD.tag}: the queue does not drain and the end row's condition reads false, a job left`,
+    w.held && !w.drained && !endOk(w.end) && w.end.jobs > 0, w.end);
+  await ev('(__cmwSteps({ holdInvLast: false }), 1)');
 }
 // (the renderer the pane draws with, read once; TIMED: the gate's bars hold for it, llvmpipe's or one not named)
 let DRAWN_BY, TIMED = true;
@@ -424,4 +457,4 @@ const errs = (x) => (x.t === 'EXC' || x.t === 'error' || x.t === 'log-error')
   && !/Failed to load resource/.test(x.m || '');
 const exc = (await logs()).filter(errs);
 ok('no console errors', exc.length === 0, exc.slice(0, 4));
-return { pass: fails.length === 0, fails, noCheck, info };
+return { pass: fails.length === 0, fails, noCheck, info, guard: BUSY.guardTally() };
