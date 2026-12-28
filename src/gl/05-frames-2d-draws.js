@@ -469,7 +469,7 @@
     peelFrame++; peelNow += peelClock;
     if (peelKeptAt < peelFrame - 1) { peelCut = false; peelFadeT = peelOutT = 0; }
   }
-  let resOn = 0, resBand = 0, resOrd = 0, resKeep = [0, 0], srcOn = 0;   // srcOn: the source readback's hook mode (1 while a test's api._srcRead is on: drawRegionCarry orders by the key in its target; 0 on the published page); carryResolve's pass (1, 2; 0 outside it), its band in units of the key's s, the rotation's order its last frame tested the orbit of (0: none; the tests read it: carryResolveOrd), and a glide's keep band and orbit tolerance ([0, 0]: none)
+  let resOn = 0, resBand = 0, resOrd = 0, resKeep = [0, 0], srcOn = 0;   // srcOn: the source readback's hook mode (1 while a test's api._srcRead is on and not aside: drawRegionCarry orders by the key in its target; 0 on the published page); carryResolve's pass (1, 2; 0 outside it), its band in units of the key's s, the rotation's order its last frame tested the orbit of (0: none; the tests read it: carryResolveOrd), and a glide's keep band and orbit tolerance ([0, 0]: none)
   let kposBad = false;   // the source points' float target cannot be drawn into here: the resolve ties by the band alone
   // EXT_color_buffer_half_float: the source points' target is RGBA16F where RGBA32F cannot be drawn into. Asked for there
   // alone, the first time (null: not yet), so a context that draws into RGBA32F enables no extension for it
@@ -853,6 +853,9 @@
   // colour), in the frame's own order, depth and offsets. After each draw the target is read back into api._srcRead.f (RGBA
   // floats, row 0 the bottom) and the draw's record pushed to api._srcRead.draws ({i, L, behind, n, key, progs, res: the mesh drawn}); miss counts
   // the draws whose variant had not linked yet (program() with exact: the test redraws until a frame has none)
+  // aside: while over 0, the carried draws are a frame no pane shows (a warm-up's, svMeshWarm, or one drawn ahead,
+  // svAheadDraw: svSrcAside), left out of the readback and drawn as on the published page, so the readback stays the
+  // screen's last frame
   const srcVars = new Map(), SRC_FRAME_GAP = 30;
   function srcVariant(Q, map) {
     if (!Q || !Q.name || !DEFS[Q.name]) return null;
@@ -879,7 +882,7 @@
   }
   function srcPrep(prep, st, res) {
     const s = api._srcRead;
-    srcOn = s && s.on ? 1 : 0;
+    srcOn = s && s.on && !s.aside ? 1 : 0;
     if (!srcOn || !prep || typeof prep !== 'object') return prep;
     s.prevFb = gl.getParameter(gl.FRAMEBUFFER_BINDING);
     if (!(performance.now() - (s.endT || 0) < SRC_FRAME_GAP)) s.clear = true;
