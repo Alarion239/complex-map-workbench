@@ -68,6 +68,10 @@
   function begin(pw, ph, clear, keep) {
     if (carryNow.size) { carryLast = carryNow; carryNow = new Set(); }
     distOf = null;   // (a band's kept walk is its own frame's: drawInverse's st.dist)
+    // TEST-HOOK (dropped from the published page by build.py)
+    // (the source readback: srcPrep, srcShow)
+    if (!keep && api._srcRead) Object.assign(api._srcRead, { clear: true, wd: null });
+    // TEST-HOOK
     if (canvas.width < pw || canvas.height < ph) {
       canvas.width = Math.max(canvas.width, Math.ceil(pw));
       canvas.height = Math.max(canvas.height, Math.ceil(ph));
@@ -148,6 +152,9 @@
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.drawImage(canvas, 0, canvas.height - fh, fw, fh, 0, 0, fw, fh);
     ctx.restore();
+    // TEST-HOOK (dropped from the published page by build.py)
+    srcShow();   // (the source readback: the carried draws of the frame this copies to a pane)
+    // TEST-HOOK
   }
   // A new chain structure (key) becomes the current version; the previous one is kept (with its parameter values)
   // so its compiled programs can draw while the new ones compile.
@@ -847,13 +854,15 @@
   // TEST-HOOK (dropped from the published page by build.py)
   // (test/steps_carry_src_cmd.js, #3423) api._srcRead = {on: true, clear: true}: while on, the carried draws (drawRegionCarry)
   // draw into the readback's own RGBA32F target (srcTarget: the drawing buffer's size, its own depth and stencil, cleared
-  // to 0 at each frame's first carried draw: one more than SRC_FRAME_GAP ms after the last one ended, as a frame prepares
-  // all of its meshes before it draws any; or after clear is set), each of their CARRY_FS programs in its $src variant (srcVariant:
-  // CARRY_SRC_DECL and CARRY_SRC_OUT, the fragment's source point, its depth and the draw's index in place of the
-  // colour), in the frame's own order, depth and offsets. After each draw the target is read back into api._srcRead.f (RGBA
-  // floats, row 0 the bottom) and the draw's record pushed to api._srcRead.draws ({i, L, behind, n, key, progs, res: the mesh drawn}); miss counts
-  // the draws whose variant had not linked yet (program() with exact: the test redraws until a frame has none)
-  const srcVars = new Map(), SRC_FRAME_GAP = 30;
+  // to 0 at the first carried draw after a frame begins (begin, not one that goes on with the frame before it:
+  // keep), or after clear is set), each of their CARRY_FS programs in its $src variant (srcVariant: CARRY_SRC_DECL
+  // and CARRY_SRC_OUT, the fragment's source point, its depth and the draw's index in place of the colour), in the
+  // frame's own order, depth and offsets. After each draw the target is read back into api._srcRead.wf (RGBA
+  // floats, row 0 the bottom) and the draw's record pushed to api._srcRead.wd ({i, L, behind, n, key, progs, res:
+  // the mesh drawn}); wm counts the draws whose variant had not linked yet (program() with exact: the test redraws
+  // until a frame has none). A frame copied to a pane (blit) gives them to the test (srcShow): f, draws, and wm
+  // added to miss. A frame no pane shows (a warm draw's: svMeshWarm) gives it nothing
+  const srcVars = new Map();
   function srcVariant(Q, map) {
     if (!Q || !Q.name || !DEFS[Q.name]) return null;
     const name = Q.name + '$src', d = DEFS[Q.name];
@@ -875,39 +884,50 @@
       s.status = gl.checkFramebufferStatus(gl.FRAMEBUFFER); s.W = W; s.H = H; s.clear = true;
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER, s.fb);
-    if (s.clear) { gl.clearColor(0, 0, 0, 0); gl.clearDepth(1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT); s.clear = false; s.draws = []; }
+    if (s.clear) {
+      gl.clearColor(0, 0, 0, 0); gl.clearDepth(1);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT); s.clear = false;
+      s.wd = []; s.wm = 0;
+    }
   }
   function srcPrep(prep, st, res) {
     const s = api._srcRead;
     srcOn = s && s.on ? 1 : 0;
     if (!srcOn || !prep || typeof prep !== 'object') return prep;
     s.prevFb = gl.getParameter(gl.FRAMEBUFFER_BINDING);
-    if (!(performance.now() - (s.endT || 0) < SRC_FRAME_GAP)) s.clear = true;
     srcTarget(s);
-    const i = s.draws.length, out = Object.assign({}, prep), names = [];
+    const i = s.wd.length, out = Object.assign({}, prep), names = [];
     srcVars.clear();
     for (const key of ['P', 'fill', 'full']) {
       const Q = prep[key];
       if (!Q) continue;
       if (!srcVars.has(Q)) {
         const V = srcVariant(Q, st.map);
-        if (!V || V === Q) s.miss = (s.miss || 0) + 1;
+        if (!V || V === Q) s.wm++;
         else { gl.useProgram(V.p); const l = gl.getUniformLocation(V.p, 'uSrcI'); if (l) gl.uniform1f(l, i + 1); }
         srcVars.set(Q, V || Q);
       }
       out[key] = srcVars.get(Q); names.push(out[key].name);
     }
-    s.draws.push({ i, L: st.L || 4, behind: st.behind || 0, n: 0, key: !!(st.key && st.key.win), progs: names, keyP: st.key || null, res });
+    s.wd.push({
+      i, L: st.L || 4, behind: st.behind || 0, n: 0, key: !!(st.key && st.key.win), progs: names,
+      keyP: st.key || null, res,
+    });
     return out;
   }
   function srcDone(res) {
     const s = api._srcRead;
     if (!srcOn || !s || !s.fb) return;
-    s.draws[s.draws.length - 1].n = res.n;
-    s.f = new Float32Array(s.W * s.H * 4);
-    gl.readPixels(0, 0, s.W, s.H, gl.RGBA, gl.FLOAT, s.f);
+    s.wd[s.wd.length - 1].n = res.n;
+    s.wf = new Float32Array(s.W * s.H * 4);
+    gl.readPixels(0, 0, s.W, s.H, gl.RGBA, gl.FLOAT, s.wf);
     gl.bindFramebuffer(gl.FRAMEBUFFER, s.prevFb);
-    s.endT = performance.now();
+  }
+  function srcShow() {
+    const s = api._srcRead;
+    if (s && s.on && s.wd && s.wd.length) {
+      Object.assign(s, { f: s.wf, draws: s.wd, miss: (s.miss || 0) + s.wm, wd: null, clear: true });
+    }
   }
   // TEST-HOOK
   function drawRegionCarry(res, st, prep) {
