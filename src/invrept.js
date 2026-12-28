@@ -207,17 +207,18 @@ const InvRept = (() => {
     }
     return rays;
   }
-  // The forced cuts of a REPT op's picture (p, the op's {P, Q, sg, head}), each a ray {p, ang} of the picture's own plane
-  // and the map F that carries it there (null: none): the step's rays (reptRays); under a head (a glide frame's
+  // The forced cuts of a REPT op's picture (p, the op's {P, Q, n, sg, head}), each a ray {p, ang} of the picture's own
+  // plane and the map F that carries it there (null: none): the step's rays (reptRays); under a head (a glide frame's
   // gliding copy, h = a R(y) + b, its at {a, b}), the head's own rays, a R's moved by v = a s + b (the head's root
-  // order at v is R's at (v - b) / a: InvOps.reptHead), and R's rays carried by the head (a later copy's chain point crossing
-  // them). [] where the step's rays are not exact, or a head has no at
-  function reptCuts({ P, Q, sg, head }) {
+  // order at v is R's at (v - b) / a: InvOps.reptHead), and with a copy after the head (n > 1) R's rays carried by the
+  // head (that copy's chain point crossing them). [] where the step's rays are not exact, or a head has no at
+  function reptCuts({ P, Q, n, sg, head }) {
     const rays = reptRays(P, Q, sg);
     if (!head) return rays.map((c) => Object.assign({ F: null }, c));
     if (!head.at || !rays.length) return [];
     const { a, b } = head.at, F = (z) => div(reptEval(head.P, z)[0], reptEval(head.Q, z)[0]);
-    return rays.map((c) => ({ p: add(mul(a, c.p), b), ang: c.ang + Math.atan2(a.im, a.re), F: null })).concat(rays.map((c) => Object.assign({ F }, c)));
+    const own = rays.map((c) => ({ p: add(mul(a, c.p), b), ang: c.ang + Math.atan2(a.im, a.re), F: null }));
+    return own.concat(n > 1 ? rays.map((c) => Object.assign({ F }, c)) : []);
   }
   // the certificate of a root set z of p_v (a: its coefficients as computed from P, Q and v; dv: the chain error of v):
   // the radii rho (each z_i within rho_i of its own root of the true p_v), or null. See the section's head.

@@ -620,8 +620,9 @@ let vals0own = null;   // (the parked plane's own flag, cell 0's y, read again i
   const frameF = (b, x) => { const j = Math.min(b.rec.built.length - 1, Math.floor(x)), s = x - j; return (z) => { let u = z; for (let i = 0; i < j; i++) u = b.rec.built[i].f(u); return b.rec.built[j].hom(s)(u); }; };
   const desc = (r) => (r.ok ? r.ops.map((o) => o.kind + (o.kind === 'REPT' ? `${o.p.n}${o.p.head ? 'h' : ''}` : '')).join('>') : 'X: ' + r.reason);
   // (at a whole x the frame is the end of the part that ends there, its ops those of that part's middle: x = 1 as 0.5's,
-  // x = 10 as 9.5's, the copy gliding at its s = 1 the head)
-  const GL_X = [[0.5, 'AFF>RAT3>AFF'], [1, 'AFF>RAT3>AFF'], [1.5, 'REPT2h'], [9.5, 'REPT10h'], [10, 'REPT10h'], [10.5, 'REPT11h'], [19.98, 'REPT20h']];
+  // x = 10 as 9.5's, the copy gliding at its s = 1 the head; the first copy's frames are the head alone)
+  const GL_X = [[1e-6, 'REPT1h'], [0.5, 'REPT1h'], [1, 'REPT1h'], [1.5, 'REPT2h'], [9.5, 'REPT10h'], [10, 'REPT10h'],
+    [10.5, 'REPT11h'], [19.98, 'REPT20h']];
   for (const [x, want] of GL_X) {
     const r = Inverse.homOps(b20, x / 20, { rept: true });
     check(`Newton x 20 glides at x = ${x}: ${want}`, desc(r) === want, desc(r));
@@ -658,18 +659,20 @@ let vals0own = null;   // (the parked plane's own flag, cell 0's y, read again i
     check('the gallery square at x = 10.5: every pixel covered, none unresolved', cov === pts.length && unres === 0, `${cov}/${pts.length}, ${unres} unresolved`);
     check(`... within the budget by ${NODES_MARGIN} x`, InvOps.REPEAT_NODES_MAX >= NODES_MARGIN * most, most);
   }
-  // against brute force: Newton x 3 at x = 1.75 (a REPT of 2 levels, the head first) on the bite box, every pixel's
-  // verdict equals the one from the frame's own ops (AFF, the copy's RAT3, AFF after one RAT3: the copies' path, not
-  // the REPT search), every member scored at its own point, unpruned
-  {
-    const N3 = newton(3), b3 = N3.built[0], x = 1.75;
+  // against brute force: Newton x 3 at x = 1.75 (a REPT of 2 levels, the head first), 0.5 and 0.002 (the first copy,
+  // the head alone) on the bite box, every pixel's verdict equals the one from the frame's own ops (AFF, the copy's
+  // RAT3, AFF after the copies passed: the copies' path, not the REPT search), every member scored at its own point,
+  // unpruned; a pixel with no REPT search (a plan of other ops) counts against the verdict row
+  for (const [x, want] of [[1.75, 'REPT2h'], [0.5, 'REPT1h'], [0.002, 'REPT1h']]) {
+    const N3 = newton(3), b3 = N3.built[0];
     const pl3 = Inverse.planChain(N3.steps, [Inverse.homBuilt(b3, Inverse.homOps(b3, x / 3, { rept: true }))], 0, 1);
     const pp3 = Inverse.prepare(pl3, { win: WIN, shape: BITE });
     const plain = Inverse.homOps(b3, x / 3, { rept: false }).ops, L = Region.levelOf(BITE);
     const members = (w) => plain.reduceRight((ms, o) => ms.flatMap((m) => o.pre(m.u).map((q) => ({ u: q.u, J: CX.mul(m.J, q.J || C(1, 0)) }))), [{ u: w, J: C(1, 0) }]);
-    let same = 0, scored = 0, covered = 0, heads = 0;
+    let same = 0, scored = 0, covered = 0, heads = 0, unplanned = 0;
     for (const w of gridOf(WIN, GRID).concat(gridOf({ x0: -2, x1: 2, y0: -1.5, y1: 1.5 }, GRID))) {
       const e = Inverse.enumerate(pl3, pp3, w, PIX, { leaves: false }).rept;
+      if (!e) { unplanned++; continue; }
       if (e.nodes > 0) heads++;
       let brute = 0, near = false;
       for (const m of members(w)) { const lv = L(m.u) / (CX.abs(m.J) * PIX); if (Math.abs(lv) <= 1) near = true; if (lv > 0) brute = 1; }
@@ -677,8 +680,10 @@ let vals0own = null;   // (the parked plane's own flag, cell 0's y, read again i
       scored++; covered += brute;
       if (e.verdict === brute) same++;
     }
-    check('Newton x 3 at x = 1.75 is REPT2h', pl3.ok && desc({ ok: true, ops: pl3.ops }) === 'REPT2h', desc({ ok: true, ops: pl3.ops }));
-    check('... every pixel\'s verdict equals the frame\'s own ops\' brute force', same === scored && scored > 2000, `${same}/${scored}`);
+    const got = desc({ ok: true, ops: pl3.ops });
+    check(`Newton x 3 at x = ${x} is ${want}`, pl3.ok && got === want, got);
+    check('... every pixel\'s verdict equals the frame\'s own ops\' brute force',
+      !unplanned && same === scored && scored > 2000, `${same}/${scored}, ${unplanned} with no REPT search`);
     check('... over both covered and empty pixels', covered > 20 && covered < scored - 20, covered);
     check('... the head solved at every pixel (E_n is the whole plane)', heads > 2000, heads);
   }
@@ -690,6 +695,23 @@ let vals0own = null;   // (the parked plane's own flag, cell 0's y, read again i
     const pts = gridOf(WIN, 21);
     for (const w of pts) { const e = Inverse.enumerate(p2, q2, w, PIX, { leaves: false }).rept; if (e.verdict < 0) unres++; if (e.verdict > 0) cov++; }
     check(`the gallery square at x = ${x}: every pixel covered, none unresolved`, cov === pts.length && unres === 0, `${cov}/${pts.length}, ${unres}`);
+  }
+  // near the glide's start (the first copy's head near the identity, two of its roots out near 1 / s): no pixel
+  // unresolved (a pixel with no REPT search, a plan of other ops, counts as one), and the square covers its own pixels
+  // alone (those more than EDGE from its edge)
+  for (const x of [0.001, 1e-6]) {
+    const p2 = frame(x), q2 = Inverse.prepare(p2, { win: WIN, shape: SQUARE }), EDGE = 0.05;
+    let unres = 0, wrong = 0;
+    for (const w of gridOf(WIN, GRID)) {
+      const e = Inverse.enumerate(p2, q2, w, PIX, { leaves: false }).rept;
+      const d = Math.max(Math.abs(w.re), Math.abs(w.im)) - 2;
+      if (!e) { unres++; continue; }
+      if (e.verdict < 0) unres++;
+      else if (Math.abs(d) > EDGE && (e.verdict > 0) !== (d < 0)) wrong++;
+    }
+    const got = desc({ ok: true, ops: p2.ops });
+    check(`the gallery square at x = ${x}: ${got}, none unresolved, the square's own pixels covered`,
+      got === 'REPT1h' && unres === 0 && wrong === 0, `${unres} unresolved, ${wrong} wrong`);
   }
   // the GLSL cells: the head's coefficients after the copy's (cells 5 .. 8), the copy's own there with no head
   const inv = GLChain.buildInverse(N20.steps, [Inverse.homBuilt(b20, Inverse.homOps(b20, 10.5 / 20, { rept: true }))]);
@@ -751,6 +773,11 @@ let vals0own = null;   // (the parked plane's own flag, cell 0's y, read again i
     const own = cs.filter((c) => !c.F), carried = cs.filter((c) => c.F);
     check(`frame x = ${x}: the head's two rays and R's two carried by the head`, !!h && !!h.at && own.length === 2 && carried.length === 2 && carried.every((c) => g.cs.some((r) => near(r.p, c.p.re, c.p.im) && Math.abs(r.ang - c.ang) < 1e-12)), cs.length);
     check(`frame x = ${x}: across each of the head's rays the head's first root jumps`, own.every((c) => jumps(h.P, h.Q, o.p.sg, CX.add(c.p, C(2 * Math.cos(c.ang), 2 * Math.sin(c.ang))), c.ang, 1e-6)));
+  }
+  {
+    const o = Inverse.homOps(b3, 0.45 / 3, { rept: true }).ops[0], cs = o.kind === 'REPT' ? InvOps.reptCuts(o.p) : [];
+    check('frame x = 0.45 (the first copy, the head alone): the head\'s two rays and nothing carried',
+      o.kind === 'REPT' && o.p.n === 1 && cs.length === 2 && cs.every((c) => !c.F), cs.length);
   }
 }
 

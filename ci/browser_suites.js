@@ -217,6 +217,7 @@ const TIMING = {
   'steps_glide_warm_cmd.js': [t(/waits at most/)],
   'steps_press_points_cmd.js': [t(/^timing: /)],
   'steps_land_press_refine_cmd.js': [t(/^timing: /)],   // (#4203: a reported-only row until the gate's runs derive its bar)
+  'steps_rept_handoff_cmd.js': [t(/^timing: /)],   // (#4199: copy 0's cost, a smoothness trade of rulings 8125027576 and 8125598781; #4231; reported only until the gate's runs derive its bar)
   'steps_press_scope_warm_cmd.js': [t(/^timing: /)],
   'steps_sphere_copies_mask_cmd.js': [t(/^timing: first visit/)],
   'sound_cmd.js': [t(/^frames: Hear F keeps the hover sweep/), t(/^tracker cost:/)],
