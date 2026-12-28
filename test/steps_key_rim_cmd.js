@@ -42,7 +42,7 @@ const RIM_DZ = 0.1, KEY_DZ = 0.025;
 // 1,120 / 572 / 249 rim steps, of which 86 / 8 / 8 run within 2° of a row or column (the principal direction of the rim
 // steps within 6 px; at u 0.0926 the lens's right side, a vertical edge 80 rows long) and 160 / 89 / 41 from 2° to 10°:
 // 86 + 18 % of 160, and so on, rounded up. The ratchet: the most rim steps read over 3 runs of the end key's front ramp
-// at d1ad2a6c4 on llvmpipe, Vulkan 1.4.318, 28 Dec 2026 (#3897), per u; it only goes down, toward TARGET (#4243))
+// at d5662d187 on llvmpipe, Vulkan 1.4.318, 28 Dec 2026 (#3897), per u; it only goes down, toward TARGET (#4243))
 const TARGET = [115, 25, 16], RATCHET = [178, 146, 108];
 // (the switch frame: OUT_TOL, a pixel unchanged, as the frame and the switch frame read today; JUMP_MIN, half the smallest
 // jump SIDE rows either side of a rim crossing today, 22 / 36 / 40 levels at the three u, which a ramp of at most BAND

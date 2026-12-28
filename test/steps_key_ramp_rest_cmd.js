@@ -11,7 +11,7 @@ const DIFF = 2, EDGE = 8, LINE = 2;   // levels, levels, px
 const PNG = process.mainModule.require(path.join(DIR, 'png.js')), decode = (dataUrl) => PNG(Buffer.from(dataUrl.split(',')[1], 'base64'));
 const DRAWN = `(() => { const g = __cmwPaneStatus('L'); return !!g && !g.pending && !g.compiling; })()`;
 const IDLE = `(() => { const q = __cmwSvIdle({ watch: true }); return !q.busy && !q.left; })()`;
-const shot = async (ramp) => {
+const frameAt = async (ramp) => {
   await ev(`__cmwSteps({ keyRamp: ${ramp} }), 1`);
   await settled({ max: 120000, until: `__cmwSteps().ready.ready && __cmwSvFixed() && ${IDLE} && ${DRAWN}` });
   return decode(await ev("document.getElementById('canvasL').toDataURL('image/png')"));
@@ -51,7 +51,7 @@ try {
     await settled({ max: 60000, until: '__cmwSteps().ready.ready' });
     const n = await ev("__cmwSet('paths', false), __cmwSet('alpha', 1), __cmwSteps({ scope: 'all', surf: 'plane' }), __cmwP().steps.filter((s) => s.on !== false).length");
     await ev(`__cmwSteps({ x: ${n} }), 1`);
-    const g = await shot(false), f = await shot(true);
+    const g = await frameAt(false), f = await frameAt(true);
     rows.push(Object.assign({ i, name: await ev('__cmwP().title || (__cmwP().steps || []).map((s) => s.type).join(",")'), x: n }, judge(f, g)));
   }
   info.rows = rows.filter((r) => r.n > 0);
