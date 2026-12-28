@@ -441,6 +441,13 @@
   // (svMeshDrawn: the key of each frame svMeshWarm drew, the chain, the scope, the colour style, the colour plane, b and
   // u, -> the programs it drew with; at most SV_MESH_DRAWN_MAX, the oldest dropped)
   const svMeshDrawn = new Map(), SV_MESH_DRAWN_MAX = 64;
+  // TEST-HOOK (dropped from the published page by build.py)
+  // (the source readback, GLR._srcRead (05-frames-2d-draws.js), is the screen's last frame: a frame no pane shows, a
+  // warm-up's or one drawn ahead, is drawn aside of it, its aside count raised -> the call that lowers it again)
+  const svSrcAside = () => { const s = GLR._srcRead; if (!s) return () => {}; s.aside = (s.aside || 0) + 1; return () => { s.aside--; }; };
+  // (test/steps_carry_src_cmd.js: svMeshWarm(b, u) run now, its memo of frames drawn forgotten -> its answer)
+  /** @type {any} */ (window).__cmwMeshWarm = (b, u) => { svMeshDrawn.clear(); return svMeshWarm(b, u); };
+  // TEST-HOOK
   function svMeshWarm(b, u) {
     const list = svCarryShapes() || [];
     if (isDeriv(b) || !list.length || !GLR.carryProgsState || !GLR.drawRegion) return 'none';
@@ -455,7 +462,13 @@
     const pre = svCarryPre, read = svCarryRead;
     let drawn = false;
     GLR.begin(paneL.pw, paneL.ph);
+    // TEST-HOOK (dropped from the published page by build.py)
+    const srcBack = svSrcAside();
+    // TEST-HOOK
     try { drawn = svCarryRegions(paneL, map, T, b, { open: true }, null); } catch (e) { drawn = false; } finally { svCarryPre = pre; svCarryRead = read; }
+    // TEST-HOOK (dropped from the published page by build.py)
+    srcBack();
+    // TEST-HOOK
     if (!drawn) return 'none';
     if (GLR.frameStatus().pending) return 'drawn';
     svMeshDrawn.delete(key);

@@ -13,6 +13,8 @@
 //   A pixel with three arms or more (a crossing: the real axis's tie line) is counted in info, not judged, and so is
 //   one within ARM_R1 of the image of a branch point of H_u (a zero of H_u'), a genuine discontinuity: at u 0.12, on
 //   the real axis, the source's own gradient there passes SHEET_GAP and the switch set is a patch.
+// - the readback is the screen's last frame: before each read a frame no pane shows, the warm-up of the glide's step at
+//   WARM_U (svMeshWarm, through __cmwMeshWarm), is drawn after it, and the rows above read the readback as it is then.
 // ZSAVE=<dir>: each u's readback (sa, as float32 x, y per pixel; NaN uncovered) is written to <dir>/src_u<u>.bin, for a
 // before/after comparison of the sheets chosen (the fix's off-band row).
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names.
@@ -29,6 +31,7 @@ const ARM_R0 = 5, ARM_R1 = 8, ARM_GAP = 60, TURN_MAX = 30;   // (arms 5 to 8 px:
 // window widened by BR_PAD of its size on each side, at most BR_ITERS steps, central differences BR_DIFF (1 + |z|)
 // wide, stopped once a step is under BR_TOL (1 + |z|)
 const BR_N = [40, 30], BR_PAD = 0.125, BR_ITERS = 60, BR_DIFF = 1e-4, BR_TOL = 1e-10;
+const WARM_U = 0.5;               // the place of the warm-up frame drawn after each readback
 const V0 = { cx: -1, cy: 0, s: 22.5 };
 await view(1200, 800, false, false);
 await loadView('steps', 'csrc' + Date.now(), { v3: true, v4: true, v5: true, v6: true, shapes: [], nextId: 50, focus: 0, srcView: V0,
@@ -53,6 +56,8 @@ for (const u of US) {
   }
   const tag = `u ${u}`;
   if (!ok(`${tag}: the readback was taken`, st && st.has && !st.miss, st)) { await ev('GLR._srcRead.on = false; 1'); continue; }
+  const warm = await ev(`__cmwMeshWarm(__cmwSteps().glide.b, ${WARM_U})`);
+  ok(`${tag}: a warm-up frame no pane shows (u ${WARM_U}) was drawn after the readback`, warm === 'drawn', warm);
   const r = await ev(`(() => {
     const s = GLR._srcRead, g = __cmwSteps().glide, Hf = g.H, v = g.view, W = s.W, Ht = s.H, f = s.f, dpr = W / g.w;
     // (sa per pixel, row 0 the top; NaN where no carried draw covers it)

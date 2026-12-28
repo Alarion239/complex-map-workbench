@@ -231,10 +231,16 @@
     p.labels = null;
     const blit = GLR.blit;
     if (timed) GLR.blit = () => {};
+    // TEST-HOOK (dropped from the published page by build.py)
+    const srcBack = svSrcAside();
+    // TEST-HOOK
     try {
       return svAheadFrameAt(R, p, M, k, x, timed);
     } finally {
       GLR.blit = blit;
+      // TEST-HOOK (dropped from the published page by build.py)
+      srcBack();
+      // TEST-HOOK
     }
   }
   // svAheadDraw's frame k of R at place x, drawn through proxy p
