@@ -77,6 +77,8 @@
 //   polyland  poly on the Landscape
 //   dh     the Douady–Hubbard map, N 64, with a disc (steps_glide_warm's scene), Everywhere: a NEWT glide, whose roots pass resumes
 //          from the frame before's at its stage (floor(32 x) on its step): perFrame's xs give each frame's (#3101)
+//   zm2, zp2  z⁻² alone and z² alone (pown, n -2 and 2), no shape, the default view, Everywhere, on the plane;
+//          zm2sph, zp2sph the same on the sphere (#1491)
 const fs = require('fs');
 const path = require('path');
 const ROOT = path.resolve(__dirname, '..');
@@ -119,15 +121,21 @@ const SC = {
   // and RAT4 ops between affine maps, over the disc of rat12 at 270 px a unit; their glides Everywhere as rat3 and rat4)
   rat3: { shapes: [{ id: 's1', kind: 'disc', c: [0.5, 0.3], r: 0.6 }], steps: [{ type: 'poly', params: { co: '1, 0, -2, 1' }, on: true }], srcView: { cx: 0, cy: 0, s: 270 } },
   rat4: { shapes: [{ id: 's1', kind: 'disc', c: [0.5, 0.3], r: 0.6 }], steps: [{ type: 'poly', params: { co: '1, -3, -3, 11, -6' }, on: true }], srcView: { cx: 0, cy: 0, s: 270 } },
+  // (#1491's scenes: z^-2 and z^2 alone, no shape, the default view; their glides Everywhere as zm2 and zp2, on the
+  // plane and on the sphere)
+  zm2: { shapes: [], steps: [{ type: 'pown', params: { n: -2 }, on: true }] },
+  zp2: { shapes: [], steps: [{ type: 'pown', params: { n: 2 }, on: true }] },
 };
 const PERF_SCENE = { def: 'default', pull: 'stages3' };
-// a run: [the saved page, the surface ('plane' or 'land'), the scope]
+// a run: [the saved page, the surface ('plane', 'land' or 'sphere'), the scope]
 const RUNS = {
   poly: ['poly', 'plane', 'all'], rat: ['rat', 'plane', 'all'], def: ['def', 'plane', 'all'], pull: ['pull', 'plane', 'all'],
   defin: ['def', 'plane', 'in'], land: ['def', 'land', 'all'], polyland: ['poly', 'land', 'all'],
   gamma: ['gamma', 'plane', 'all'], gammad: ['gammad', 'plane', 'in'], zeta: ['zeta', 'plane', 'all'], zeta4: ['zeta4', 'plane', 'all'], dh: ['dh', 'plane', 'all'],
   rat12: ['rat12', 'plane', 'all'], rat16: ['rat16', 'plane', 'all'], king: ['king', 'plane', 'all'], rat3: ['rat3', 'plane', 'all'], rat4: ['rat4', 'plane', 'all'],
   cbexpin: ['cbexp', 'plane', 'in'], sqexpin: ['sqexp', 'plane', 'in'], cbsinin: ['cbsin', 'plane', 'in'], cbsinall: ['cbsin', 'plane', 'all'], spanland: ['span', 'land', 'all'], spanlogland: ['spanlog', 'land', 'all'],
+  zm2: ['zm2', 'plane', 'all'], zp2: ['zp2', 'plane', 'all'],
+  zm2sph: ['zm2', 'sphere', 'all'], zp2sph: ['zp2', 'sphere', 'all'],
 };
 const stateOf = (run) => { const k = RUNS[run][0]; return PERF_SCENE[k] ? sceneState(PERF_SCENE[k]) : Object.assign({}, BASE, SC[k]); };
 
@@ -178,10 +186,10 @@ async function stepsScene(B, base, run) {
   return (to) => B.ev(`__cmwSteps({ go: ${to === 'last' ? '__cmwSteps().planes.length - 1' : to} }), 1`);
 }
 // puts run `run`'s plane at f times its saved srcView scale, about its saved centre or about `centre` ([x, y]), for
-// --scale here and --frames' --scales (glide_frames.js) -> the scale the glides run at: 1 on the Landscape, which keeps
-// its own camera and is left as it is
+// --scale here and --frames' --scales (glide_frames.js) -> the scale the glides run at: 1 on the Landscape and on the
+// sphere, which keep their own cameras (srcView is the plane's) and are left as they are
 async function zoomRun(B, run, f, centre = null) {
-  if (RUNS[run][1] === 'land') return 1;
+  if (RUNS[run][1] !== 'plane') return 1;
   const v = stateOf(run).srcView;
   await B.ev(`(__cmwSet('srcView', ${JSON.stringify({ cx: centre ? centre[0] : v.cx, cy: centre ? centre[1] : v.cy, s: v.s * f })}), 1)`);
   return f;
