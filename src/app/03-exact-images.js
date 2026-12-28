@@ -569,6 +569,8 @@
       warmT = 0;
       const need = GLR.ok && GLR.inverseColdState ? GLR.inverseColdState() : 0;
       if (!need) return;
+      // (the test hooks hold the first draws: svDrawHeld)
+      if (svDrawHeld()) { scheduleWarm(); return; }
       if (svGliding()) warmGlideT = performance.now();
       if (interacting() || svGliding()) { scheduleWarm(); return; }
       const idle = performance.now() - Math.max(motionInT, scrubT, warmGlideT);
