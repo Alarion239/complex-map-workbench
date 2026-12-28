@@ -680,9 +680,8 @@
     return { x0: cx - hw, x1: cx + hw, y0: cy - hh, y1: cy + hh };
   }
   function render3D(pane, carry, warm = 0) {
-    if (!warm) { pane.noteBox = null; pane.begin(artRelief ? 'rgba(255,255,255,0)' : TH.plane); }   // (no note drawn yet in this frame, as renderColor's)
-    if (!GLR.ok) { if (!warm) noGL(pane); return null; }
-    if (!warm) backdrop(pane);
+    if (!warm) pane.noteBox = null;   // (no note drawn yet in this frame, as renderColor's)
+    if (!GLR.ok) { if (!warm) { pane.begin(artRelief ? 'rgba(255,255,255,0)' : TH.plane); noGL(pane); } return null; }
     const box = carry ? carryBox(carry) : landBox();
     // All sheets (S.sheets, window S.sheetW): the whole covering surface of the focused map instead of its cut
     // principal branch; a single-valued F, as √ then z², draws its principal branch (multiSheet null)
@@ -806,6 +805,10 @@
       cells, sheets, mask, outlines: artMode || hideStrokes ? [] : outlines, probe: probe ? { x: probe.re, y: probe.im, flat: landOffRegion(mask, probe) } : null, bg: GLR.hexRGB(TH.landBottom),
       // (the refinement of steep walls: capped while something moves, in full at rest and in every figure or film)
       motion: !offRender && interacting(), full: offRender || figMode, reliefOnly: artMode && artRelief,
+      // (slice: the left pane's frame at rest may be drawn in slices over several frames, GLR's sliceBegin; not an
+      // export's, a figure's or a hand-over fade's, whose frames copy what the pane shows, nor one while the steps view
+      // moves)
+      slice: pane === paneL ? !warm && !offRender && !figMode && !artMode && !svHand && !svMoving() : undefined,
       colors: {
         floor: GLR.hexRGB(TH.landFloor), box: GLR.hexRGB(TH.landBox), modLine: GLR.hexRGB(TH.landMod), argLine: GLR.hexRGB(TH.landArg), plaster: GLR.hexRGB(TH.plaster),
         shadow: GLR.hexRGB(TH.landShadow), shadowA: TH.landShadowA, hemiSky: GLR.hexRGB(TH.hemiSky), hemiGround: GLR.hexRGB(TH.hemiGround), accent: GLR.hexRGB(TH.accent),
@@ -817,10 +820,14 @@
       },
     });
     if (warm) return info;   // (warm, svWarmLand's: the GL frame alone, on a grid of that many cells a side, never copied to the pane)
-    GLR.blit(pane.ctx);
+    // (the pane's backdrop, then the frame over it; after a slice before a sliced frame's last (held) the pane keeps its
+    // picture, and nothing is drawn on it: what the frame drew, and its status (refining until the last slice), is kept for
+    // the tests and the pick as for any frame)
+    const held = GLR.sliceHeld(pane.ctx);
+    if (!held) { pane.begin(artRelief ? 'rgba(255,255,255,0)' : TH.plane); backdrop(pane); GLR.blit(pane.ctx); }
     pane.ctx.setTransform(pane.dpr, 0, 0, pane.dpr, 0, 0);
     if (info && (artMode || artCam)) artLand = { MVP: info.MVP, aspect: info.aspect, floorZ: info.floorZ, eye: info.eye, top: info.top, heightOf: info.heightOf, mask: mask && mask.cut ? mask : null, box, w: pane.w, h: pane.h };
-    if (info && !artMode) draw3DLabels(pane, info, box, rulerMu);
+    if (info && !artMode && !held) draw3DLabels(pane, info, box, rulerMu);
     render3D.sheetsInfo = info ? info.sheets : null;   // (what the last frame drew: tests)
     render3D.layers = info ? info.layers || 1 : null;   // (the relief's layers the last frame drew: tests)
     // (a frame of the CPU stand-in's relief draws the principal branch alone, so the title does not say the sheets until the frame
@@ -837,7 +844,7 @@
     // fibre: on a plane past its source plane, its sheets over a point, which the Pick tool picks on: pickLandSheet)
     render3D.pick = carry && carry.rest == null ? null : info && !figMode ? { cam: view, box, info, mask, w: pane.w, h: pane.h, F: carry ? svLandPickF(carry, src) : focusF(), fibre: carry && carry.s < carry.rest ? svLandFibreF(carry, src, carry.rest) : null } : render3D.pick;
     // (the Pick tool's lit twins on the sheets, 19-land-pick.js)
-    if (info && !artMode && !figMode && pane === paneL) drawLandPicks(pane);
+    if (info && !artMode && !figMode && pane === paneL && !held) drawLandPicks(pane);
     glStatusNote(pane);
   }
   render3D.linear = undefined; render3D.ticks = undefined; render3D.names = undefined; render3D.carried = undefined; render3D.box = undefined; render3D.mask = undefined; render3D.floor = undefined; render3D.muScales = undefined; render3D.sheetsInfo = undefined; render3D.standIn = undefined; render3D.pick = undefined; render3D.layers = undefined; render3D.hName = undefined;

@@ -792,6 +792,7 @@
   ],
   "src/gl/06-land-near.js": "broad",
   "src/gl/06-land-refine.js": "broad",
+  "src/gl/06-land-slice.js": "broad",
   "src/gl/06-land-stand-ins.js": "broad",
   "src/gl/06-land-warm.js": [
    "camera_spin_cmd.js",

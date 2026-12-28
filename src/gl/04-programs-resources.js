@@ -997,8 +997,9 @@ float wabs(vec2 w) {
   // uniform helpers (missing uniforms are optimised away: location null is a no-op)
   // A program keeps its uniforms, so a scalar set to the value it holds is skipped (each a call through the browser's
   // command buffer). The values held are kept per link, under the program's table of locations: a program linked again has
-  // none. No other call sets a uniform that these helpers set.
-  const UHELD = new WeakMap();
+  // none; a sliced frame forgets them all at each slice's start (sliceBegin). No other call sets a uniform that these
+  // helpers set.
+  let UHELD = new WeakMap();
   // -> true: program P holds the k components a, b, c, d of its uniform n already; else they are kept as held, and false
   function uHeld(P, n, k, a, b, c, d) {
     let m = UHELD.get(P.loc);
