@@ -1,0 +1,339 @@
+$ cd ~/Code/complex-map-workbench
+$ # Row 6 (8046719174), its commands in order. Added by the agent, marked "# agent": stop at the first failing step, so
+$ # nothing is committed or pushed after a failed run (the failure rule: note it and skip); the tag-or-sha choice the row
+$ # names; the server bound to loopback (the firewall is on); the server killed on exit (the row's `kill %1`).
+$ set -e
+$ L=<scratchpad>/q6/logs   # agent
+$ git fetch origin --tags
+$ if git rev-parse -q --verify 'refs/tags/v17.0-beta.32^{commit}' >/dev/null; then REF=v17.0-beta.32; else REF=d0a698458; fi   # agent
+$ echo "# checkout: $REF ($(git rev-parse --short=9 "$REF^{commit}"))"   # agent
+$ git worktree add ../wt-quality $REF
+$ cd ../wt-quality
+$ npm ci --ignore-scripts
+$ python3 build.py
+$ python3 -m http.server 8793 --bind 127.0.0.1 --directory dist > $L/q6-http.log 2>&1 &   # leave it running (agent: --bind 127.0.0.1)
+$ SRV=$!; trap 'kill $SRV 2>/dev/null; echo "# server stopped"' EXIT   # agent: the row's kill %1
+$ sleep 2; node -e "fetch('http://localhost:8793/test.html').then(r => console.log('# server check: HTTP ' + r.status), e => { console.log('# server check failed: ' + e.message); process.exit(2) })"   # agent
+$ set +e
+$ test/regress/quality/run.sh --update-baseline 2>&1 | tee $L/q6-runsh.txt; RC=${PIPESTATUS[0]}   # agent: tee
+$ echo "# run.sh exit $RC"
+$ [ "$RC" = 0 ] || exit "$RC"   # agent
+$ set -e
+$ git switch -c claude/quality-baseline-1882
+$ git add test/regress/quality/baseline.json test/regress/quality/golden/*.png
+$ git commit -m "Quality baseline on Metal at $REF (#1882)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+$ git push -u origin claude/quality-baseline-1882
+$ echo "# pushed: claude/quality-baseline-1882 $(git rev-parse HEAD)"   # agent
+# start 2026-12-28 01:35:36 [AC Power, 100%; charged]
+From https://github.com/Alarion239/complex-map-workbench
+ * [new branch]          claude/carry-src-4246   -> origin/claude/carry-src-4246
+ * [new branch]          claude/damp-3898        -> origin/claude/damp-3898
+   b205adc90..8f441002e  claude/edges-4199       -> origin/claude/edges-4199
+   e086f1a87..9c08db60e  claude/judge-3946-s35w  -> origin/claude/judge-3946-s35w
+   d395dd765..2525bb9fb  claude/load-3828-inv-drain -> origin/claude/load-3828-inv-drain
+ * [new branch]          claude/perf-1491-scenes -> origin/claude/perf-1491-scenes
+   1038497eb..8bf2557da  claude/render-3897      -> origin/claude/render-3897
+   adcaf4103..803217e64  claude/track-hop-4230   -> origin/claude/track-hop-4230
+   7ad410f51..e1b73ddc1  claude/ui-3559          -> origin/claude/ui-3559
+   2f0b7f07a..2bfde1a9c  claude/ui-3559-shots    -> origin/claude/ui-3559-shots
+ * [new branch]          claude/warm-off-4257    -> origin/claude/warm-off-4257
+# checkout: d0a698458 (d0a698458)
+Preparing worktree (detached HEAD d0a698458)
+HEAD is now at d0a698458 Wave 31 into main: v17.0-beta.31 (#3556)
+npm warn deprecated eslint@9.39.5: This version is no longer supported. Please see https://eslint.org/version-support for other options.
+
+added 92 packages, and audited 93 packages in 517ms
+
+24 packages are looking for funding
+  run `npm fund` for details
+
+1 critical severity vulnerability
+
+To address all issues, run:
+  npm audit fix
+
+Run `npm audit` for details.
+bundle test: 4762632 bytes -> dist/bundle-test.js
+bundle pub: 4639424 bytes -> dist/bundle-pub.js
+built 5772461 bytes; Russian and Italian data blocks 775265 bytes
+published page 4384401 bytes; offline page 7160523 bytes (MathJax, the PDF library and 520619 bytes of faces inline)
+# server check: HTTP 200
+bundle test: 4762632 bytes -> dist/bundle-test.js
+bundle pub: 4639424 bytes -> dist/bundle-pub.js
+built 5772461 bytes; Russian and Italian data blocks 775265 bytes
+published page 4384401 bytes; offline page 7160523 bytes (MathJax, the PDF library and 520619 bytes of faces inline)
+(node:69293) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file://~/Code/wt-quality/src/cx.js is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to ~/Code/wt-quality/package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+ok  sphere_disc_sq.look        IoU    -    hole    -    spill    -    bnd -px golden none (3.2s)  ! no golden PNG yet (a paired run compares with the reference's render)
+ok  sphere_phase.look          IoU    -    hole    -    spill    -    bnd -px golden none (3.3s)  ! no golden PNG yet (a paired run compares with the reference's render)
+ok  logH.mask                  IoU 1.0000 hole 0.0000 spill 0.0000 bnd    0.00px (3.3s)
+ok  logH_out4.mask             IoU 1.0000 hole 0.0000 spill 0.0000 bnd    0.00px (2.8s)
+ok  logH_out16.mask            IoU 1.0000 hole 0.0000 spill 0.0000 bnd    0.00px (2.7s)
+ok  exp_strip.mask             IoU 1.0000 hole 0.0000 spill 0.0000 bnd    0.00px (3.5s)
+ok  cayley_H.mask              IoU 1.0000 hole 0.0000 spill 0.0000 bnd    0.00px (2.9s)
+ok  cayley_H_zoom1.mask        IoU 1.0000 hole 0.0000 spill 0.0000 bnd    0.00px (2.7s)
+ok  recip_ext.mask             IoU 1.0000 hole 0.0000 spill 0.0000 bnd    0.00px (2.9s)
+ok  recip_ext_zoom0.mask       IoU 1.0000 hole 0.0000 spill 0.0000 bnd    0.00px (3.9s)
+ok  sq_Q1.mask                 IoU 1.0000 hole 0.0000 spill 0.0000 bnd    0.00px (3.5s)
+ok  sqrt_slit.mask             IoU 1.0000 hole 0.0000 spill 0.0000 bnd    0.00px (3.8s)
+ok  sqrt_slit_out16.mask       IoU 1.0000 hole 0.0000 spill 0.0000 bnd    0.00px (3.2s)
+ok  sin_halfstrip.mask         IoU 1.0000 hole 0.0000 spill 0.0000 bnd    0.00px (3.5s)
+ok  disc_cube.mask             IoU 1.0000 hole 0.0000 spill 0.0000 bnd    0.00px golden none (3.1s)  ! no golden PNG yet (run with --accept to create it)
+ok  joukowski.mask             IoU 1.0000 hole 0.0000 spill 0.0000 bnd    0.00px golden none (4.0s)  ! no golden PNG yet (run with --accept to create it)
+ok  annulus_log.mask           IoU 1.0000 hole 0.0000 spill 0.0000 bnd    0.00px golden none (2.8s)  ! no golden PNG yet (run with --accept to create it)
+ok  poly_mobius.mask           IoU 1.0000 hole 0.0000 spill 0.0000 bnd    0.00px golden none (2.9s)  ! no golden PNG yet (run with --accept to create it)
+ok  zi_H.mask                  IoU 1.0000 hole 0.0000 spill 0.0000 bnd    0.00px hole_leak 0/32 (3.3s)
+ok  zi_H_out4.mask             IoU 1.0000 hole 0.0000 spill 0.0000 bnd    0.00px hole_leak 0/0 (2.8s)
+ok  zi_H_out16.mask            IoU 1.0000 hole 0.0000 spill 0.0000 bnd    0.00px hole_leak 0/0 (2.8s)
+ok  expH.mask                  IoU 1.0000 hole 0.0000 spill 0.0000 bnd    0.00px (4.5s)
+ok  expH_out16.mask            IoU 1.0000 hole 0.0000 spill 0.0000 bnd    0.00px (4.1s)
+ok  e1z_disc.mask              IoU 1.0000 hole 0.0000 spill 0.0000 bnd    0.00px (4.3s)
+ok  e1z_disc_out16.mask        IoU 1.0000 hole 0.0000 spill 0.0000 bnd    0.00px (4.2s)
+ok  e1z_custom.mask            IoU 1.0000 hole 0.0000 spill 0.0000 bnd    0.00px (4.8s)
+ok  exp_far_disc.mask          IoU 1.0000 hole 0.0000 spill 0.0000 bnd    0.00px (2.9s)
+ok  ez2_disc.mask              IoU 1.0000 hole 0.0000 spill 0.0000 bnd    0.00px (3.6s)
+ok  healed_cut.mask            IoU 1.0000 hole 0.0000 spill 0.0000 bnd    0.00px (3.2s)
+ok  atanh_D_s20.mask           IoU 1.0000 hole 0.0000 spill 0.0000 bnd    0.00px (3.0s)
+ok  atanh_D_s10.mask           IoU 1.0000 hole 0.0000 spill 0.0000 bnd    0.00px (2.7s)
+ok  atan_D_s20.mask            IoU 1.0000 hole 0.0000 spill 0.0000 bnd    0.00px (3.0s)
+ok  atan_D_s10.mask            IoU 1.0000 hole 0.0000 spill 0.0000 bnd    0.00px (2.8s)
+ok  cube_far_deep.mask         IoU 1.0000 hole 0.0000 spill 0.0000 bnd    0.00px (2.8s)
+ok  rat9.mask                  IoU 1.0000 hole 0.0000 spill 0.0000 bnd    0.00px (4.2s)
+ok  rat9_out8.mask             IoU 1.0000 hole 0.0000 spill 0.0000 bnd    0.00px (4.1s)
+ok  jouk_custom.mask           IoU 1.0000 hole 0.0000 spill 0.0000 bnd    0.00px (4.2s)
+ok  zp_disc.mask               IoU 1.0000 hole 0.0000 spill 0.0000 bnd    0.00px (2.9s)
+ok  quad3_disc.mask            IoU 1.0000 hole 0.0000 spill 0.0000 bnd    0.00px (3.7s)
+ok  dh_disc.mask               IoU 1.0000 hole 0.0000 spill 0.0000 bnd    0.00px (4.3s)
+
+40 runs in 136s -> test/regress/quality/out/latest/metrics.json
+
+== this run against the OLD baseline (for review) ==
+Image-quality gate
+  baseline test/regress/quality/baseline.json (2026-10-19T19:57:13, app 04aa240d1958)
+  current  test/regress/quality/out/latest/metrics.json (2026-12-28T06:35:46, app 6e7b2a2c4496)
+
+run                        metric           baseline      current delta(+good)  status
+logH_out4.mask             iou               0.72805            1   +0.27195  IMPROVED
+logH_out4.mask             hole              0.27195            0   +0.27195  IMPROVED
+logH_out4.mask             bnd_err_px        9.79024            0   +9.79024  better (info)
+logH_out4.mask             bnd_p95_px         36.592            0      +36.6  better (info)
+logH_out16.mask            iou               0.18240            1   +0.81760  IMPROVED
+logH_out16.mask            hole              0.81760            0   +0.81760  IMPROVED
+logH_out16.mask            bnd_err_px        5.72317            0   +5.72317  better (info)
+logH_out16.mask            bnd_p95_px        9.02295            0   +9.02295  better (info)
+cayley_H_zoom1.mask        iou               0.77244            1   +0.22756  IMPROVED
+cayley_H_zoom1.mask        hole              0.22747            0   +0.22747  IMPROVED
+cayley_H_zoom1.mask        bnd_err_px         45.826            0      +45.8  better (info)
+cayley_H_zoom1.mask        bnd_p95_px          191.5            0     +191.5  better (info)
+recip_ext_zoom0.mask       iou               0.80528            1   +0.19472  IMPROVED
+recip_ext_zoom0.mask       hole              0.19453            0   +0.19453  IMPROVED
+recip_ext_zoom0.mask       bnd_err_px          100.4            0     +100.4  better (info)
+recip_ext_zoom0.mask       bnd_p95_px          242.0            0     +242.0  better (info)
+sqrt_slit.mask             settle_ms             614         1287     -673.0  worse (info)
+sqrt_slit_out16.mask       iou               0.60588            1   +0.39412  IMPROVED
+sqrt_slit_out16.mask       hole              0.39410            0   +0.39410  IMPROVED
+sqrt_slit_out16.mask       bnd_err_px         82.762            0      +82.8  better (info)
+sqrt_slit_out16.mask       bnd_p95_px            208            0     +208.0  better (info)
+sin_halfstrip.mask         settle_ms             614         1115     -501.0  worse (info)
+disc_cube.mask             iou               0.99997            1   +0.00003  better
+disc_cube.mask             hole              0.00003            0   +0.00003  better
+disc_cube.mask             golden_diff       0.00000            -             FAIL
+joukowski.mask             iou               0.99998            1   +0.00002  better
+joukowski.mask             hole              0.00002            0   +0.00002  better
+joukowski.mask             golden_diff       0.00000            -             FAIL
+annulus_log.mask           golden_diff       0.00000            -             FAIL
+poly_mobius.mask           golden_diff       0.00000            -             FAIL
+zi_H.mask                  iou               0.99505            1   +0.00495  IMPROVED
+zi_H.mask                  hole              0.00495            0   +0.00495  IMPROVED
+zi_H.mask                  bnd_err_px        0.43698            0   +0.43698  better (info)
+zi_H.mask                  bnd_p95_px         11.892            0      +11.9  better (info)
+zi_H.mask                  opacity_p01             1            -             worse (info)
+zi_H.mask                  opacity_mean      0.99774            -             worse (info)
+zi_H.mask                  opacity_lt99      0.00539            -             worse (info)
+zi_H.mask                  color_err_mean      0.67202            -             worse (info)
+zi_H.mask                  color_err_p99            0            -             worse (info)
+zi_H_out4.mask             iou               0.99398            1   +0.00602  IMPROVED
+zi_H_out4.mask             hole              0.00602            0   +0.00602  IMPROVED
+zi_H_out4.mask             bnd_err_px        0.09268            0   +0.09268  better (info)
+zi_H_out4.mask             bnd_p95_px        4.15833            0   +4.15833  better (info)
+zi_H_out4.mask             opacity_p01             1            -             worse (info)
+zi_H_out4.mask             opacity_mean      0.99674            -             worse (info)
+zi_H_out4.mask             opacity_lt99      0.00809            -             worse (info)
+zi_H_out4.mask             color_err_mean      0.93478            -             worse (info)
+zi_H_out4.mask             color_err_p99            0            -             worse (info)
+zi_H_out16.mask            opacity_p01             1            -             worse (info)
+zi_H_out16.mask            opacity_mean      0.99864            -             worse (info)
+zi_H_out16.mask            opacity_lt99      0.00820            -             worse (info)
+zi_H_out16.mask            color_err_mean      0.33045            -             worse (info)
+zi_H_out16.mask            color_err_p99            0            -             worse (info)
+expH.mask                  opacity_p01             1            -             worse (info)
+expH.mask                  opacity_mean            1            -             worse (info)
+expH.mask                  opacity_lt99            0            -             worse (info)
+expH.mask                  color_err_mean            0            -             worse (info)
+expH.mask                  color_err_p99            0            -             worse (info)
+expH_out16.mask            opacity_p01             1            -             worse (info)
+expH_out16.mask            opacity_mean            1            -             worse (info)
+expH_out16.mask            opacity_lt99            0            -             worse (info)
+expH_out16.mask            color_err_mean            0            -             worse (info)
+expH_out16.mask            color_err_p99            0            -             worse (info)
+e1z_disc.mask              settle_ms             615         1133     -518.0  worse (info)
+e1z_disc.mask              opacity_p01             1            -             worse (info)
+e1z_disc.mask              opacity_mean            1            -             worse (info)
+e1z_disc.mask              opacity_lt99            0            -             worse (info)
+e1z_disc.mask              color_err_mean            0            -             worse (info)
+e1z_disc.mask              color_err_p99            0            -             worse (info)
+e1z_disc_out16.mask        iou               0.99994            1   +0.00006  better
+e1z_disc_out16.mask        hole              0.00006            0   +0.00006  better
+e1z_disc_out16.mask        opacity_p01             1            -             worse (info)
+e1z_disc_out16.mask        opacity_mean      0.99994            -             worse (info)
+e1z_disc_out16.mask        opacity_lt99      0.00008            -             worse (info)
+e1z_disc_out16.mask        color_err_mean      0.01420            -             worse (info)
+e1z_disc_out16.mask        color_err_p99            0            -             worse (info)
+e1z_custom.mask            settle_ms             620         1139     -519.0  worse (info)
+e1z_custom.mask            opacity_p01             1            -             worse (info)
+e1z_custom.mask            opacity_mean            1            -             worse (info)
+e1z_custom.mask            opacity_lt99            0            -             worse (info)
+e1z_custom.mask            color_err_mean            0            -             worse (info)
+e1z_custom.mask            color_err_p99            0            -             worse (info)
+exp_far_disc.mask          opacity_p01             1            -             worse (info)
+exp_far_disc.mask          opacity_mean            1            -             worse (info)
+exp_far_disc.mask          opacity_lt99            0            -             worse (info)
+exp_far_disc.mask          color_err_mean            0            -             worse (info)
+exp_far_disc.mask          color_err_p99            0            -             worse (info)
+ez2_disc.mask              settle_ms             616         1130     -514.0  worse (info)
+ez2_disc.mask              opacity_p01             1            -             worse (info)
+ez2_disc.mask              opacity_mean            1            -             worse (info)
+ez2_disc.mask              opacity_lt99            0            -             worse (info)
+ez2_disc.mask              color_err_mean            0            -             worse (info)
+ez2_disc.mask              color_err_p99            0            -             worse (info)
+healed_cut.mask            settle_ms             612         1160     -548.0  worse (info)
+healed_cut.mask            opacity_p01             1            -             worse (info)
+healed_cut.mask            opacity_mean            1            -             worse (info)
+healed_cut.mask            opacity_lt99            0            -             worse (info)
+healed_cut.mask            color_err_mean            0            -             worse (info)
+healed_cut.mask            color_err_p99            0            -             worse (info)
+sphere_disc_sq.look        golden_diff       0.00000            -             n/a (globe, info)
+sphere_phase.look          golden_diff       0.00000            -             n/a (globe, info)
+
+Warnings:
+  - browser differs: baseline Chrome/155.0.8059.80, current Chrome/159.0.8154.113 (renders may differ slightly)
+  - disc_cube.mask: no golden PNG yet (run with --accept to create it)
+  - joukowski.mask: no golden PNG yet (run with --accept to create it)
+  - annulus_log.mask: no golden PNG yet (run with --accept to create it)
+  - poly_mobius.mask: no golden PNG yet (run with --accept to create it)
+  - zi_H.mask: scored by the 'cover' classifier, the baseline by 'mask': opacity_min, color_off not compared (accept a baseline scored the same way)
+  - zi_H_out4.mask: scored by the 'cover' classifier, the baseline by 'mask': opacity_min, color_off not compared (accept a baseline scored the same way)
+  - zi_H_out16.mask: scored by the 'cover' classifier, the baseline by 'mask': opacity_min, color_off not compared (accept a baseline scored the same way)
+  - expH.mask: scored by the 'cover' classifier, the baseline by 'mask': opacity_min, color_off not compared (accept a baseline scored the same way)
+  - expH_out16.mask: scored by the 'cover' classifier, the baseline by 'mask': opacity_min, color_off not compared (accept a baseline scored the same way)
+  - e1z_disc.mask: scored by the 'cover' classifier, the baseline by 'mask': opacity_min, color_off not compared (accept a baseline scored the same way)
+  - e1z_disc_out16.mask: scored by the 'cover' classifier, the baseline by 'mask': opacity_min, color_off not compared (accept a baseline scored the same way)
+  - e1z_custom.mask: scored by the 'cover' classifier, the baseline by 'mask': opacity_min, color_off not compared (accept a baseline scored the same way)
+  - exp_far_disc.mask: scored by the 'cover' classifier, the baseline by 'mask': opacity_min, color_off not compared (accept a baseline scored the same way)
+  - ez2_disc.mask: scored by the 'cover' classifier, the baseline by 'mask': opacity_min, color_off not compared (accept a baseline scored the same way)
+  - healed_cut.mask: scored by the 'cover' classifier, the baseline by 'mask': opacity_min, color_off not compared (accept a baseline scored the same way)
+
+Improvements (better than the baseline by more than the tolerance):
+  + logH_out4.mask             iou         0.72805 -> 1
+  + logH_out4.mask             hole        0.27195 -> 0
+  + logH_out16.mask            iou         0.18240 -> 1
+  + logH_out16.mask            hole        0.81760 -> 0
+  + cayley_H_zoom1.mask        iou         0.77244 -> 1
+  + cayley_H_zoom1.mask        hole        0.22747 -> 0
+  + recip_ext_zoom0.mask       iou         0.80528 -> 1
+  + recip_ext_zoom0.mask       hole        0.19453 -> 0
+  + sqrt_slit_out16.mask       iou         0.60588 -> 1
+  + sqrt_slit_out16.mask       hole        0.39410 -> 0
+  + zi_H.mask                  iou         0.99505 -> 1
+  + zi_H.mask                  hole        0.00495 -> 0
+  + zi_H_out4.mask             iou         0.99398 -> 1
+  + zi_H_out4.mask             hole        0.00602 -> 0
+
+NEW runs (no baseline entry yet: reported, not gated; accept a baseline to gate them):
+  NEW atanh_D_s20.mask           iou 1  hole 0  spill 0
+  NEW atanh_D_s10.mask           iou 1  hole 0  spill 0
+  NEW atan_D_s20.mask            iou 1  hole 0  spill 0
+  NEW atan_D_s10.mask            iou 1  hole 0  spill 0
+  NEW cube_far_deep.mask         iou 1  hole 0  spill 0
+  NEW rat9.mask                  iou 1  hole 0  spill 0
+  NEW rat9_out8.mask             iou 1  hole 0  spill 0
+  NEW jouk_custom.mask           iou 1  hole 0  spill 0
+  NEW zp_disc.mask               iou 1  hole 0  spill 0
+  NEW quad3_disc.mask            iou 1  hole 0  spill 0
+  NEW dh_disc.mask               iou 1  hole 0  spill 0
+
+Targets (absolute thresholds of the spec; reported only, --enforce-targets to gate): 87 met, 0 not met
+
+76 runs: 40 failed, 7 improved, 16 unchanged within tolerance, 11 NEW (not compared with a baseline), 2 globe(s) reported (not gated)
+
+FAILED:
+  x logH.pattern               run         missing from the current run
+  x logH_out4.pattern          run         missing from the current run
+  x logH_out16.pattern         run         missing from the current run
+  x exp_strip.pattern          run         missing from the current run
+  x cayley_H.pattern           run         missing from the current run
+  x cayley_H_zoom1.pattern     run         missing from the current run
+  x recip_ext.pattern          run         missing from the current run
+  x recip_ext_zoom0.pattern    run         missing from the current run
+  x sq_Q1.pattern              run         missing from the current run
+  x sqrt_slit.pattern          run         missing from the current run
+  x sqrt_slit_out16.pattern    run         missing from the current run
+  x sin_halfstrip.pattern      run         missing from the current run
+  x disc_cube.mask             golden_diff no golden PNG to compare with
+  x disc_cube.pattern          run         missing from the current run
+  x joukowski.mask             golden_diff no golden PNG to compare with
+  x joukowski.pattern          run         missing from the current run
+  x annulus_log.mask           golden_diff no golden PNG to compare with
+  x annulus_log.pattern        run         missing from the current run
+  x poly_mobius.mask           golden_diff no golden PNG to compare with
+  x poly_mobius.pattern        run         missing from the current run
+  x zi_H.pattern               run         missing from the current run
+  x zi_H.polar                 run         missing from the current run
+  x zi_H.mask85                run         missing from the current run
+  x zi_H.mask20                run         missing from the current run
+  x zi_H_out4.pattern          run         missing from the current run
+  x zi_H_out4.polar            run         missing from the current run
+  x zi_H_out16.pattern         run         missing from the current run
+  x expH.pattern               run         missing from the current run
+  x expH.mask85                run         missing from the current run
+  x expH.mask20                run         missing from the current run
+  x expH_out16.pattern         run         missing from the current run
+  x e1z_disc.pattern           run         missing from the current run
+  x e1z_disc.mask85            run         missing from the current run
+  x e1z_disc.mask20            run         missing from the current run
+  x e1z_disc_out16.pattern     run         missing from the current run
+  x e1z_custom.pattern         run         missing from the current run
+  x e1z_custom.mask85          run         missing from the current run
+  x exp_far_disc.pattern       run         missing from the current run
+  x ez2_disc.pattern           run         missing from the current run
+  x healed_cut.pattern         run         missing from the current run
+
+RESULT: FAIL
+
+baseline.json written from ~/Code/wt-quality/test/regress/quality/out/latest (40 runs), 6 golden PNGs updated
+(node:69877) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file://~/Code/wt-quality/src/cx.js is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to ~/Code/wt-quality/package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+# run.sh exit 0
+Switched to a new branch 'claude/quality-baseline-1882'
+[claude/quality-baseline-1882 f43ef292d] Quality baseline on Metal at d0a698458 (#1882)
+ 7 files changed, 1681 insertions(+), 4133 deletions(-)
+ create mode 100644 test/regress/quality/golden/annulus_log.mask.png
+ create mode 100644 test/regress/quality/golden/disc_cube.mask.png
+ create mode 100644 test/regress/quality/golden/joukowski.mask.png
+ create mode 100644 test/regress/quality/golden/poly_mobius.mask.png
+ create mode 100644 test/regress/quality/golden/sphere_disc_sq.look.png
+ create mode 100644 test/regress/quality/golden/sphere_phase.look.png
+remote: 
+remote: Create a pull request for 'claude/quality-baseline-1882' on GitHub by visiting:        
+remote:      https://github.com/Alarion239/complex-map-workbench/pull/new/claude/quality-baseline-1882        
+remote: 
+To https://github.com/Alarion239/complex-map-workbench
+ * [new branch]          claude/quality-baseline-1882 -> claude/quality-baseline-1882
+branch 'claude/quality-baseline-1882' set up to track 'origin/claude/quality-baseline-1882'.
+# pushed: claude/quality-baseline-1882 f43ef292d762cec3a5c155f4fa0b1751222dc64d
+# server stopped
+# end 2026-12-28 01:38:06 rc 0 [AC Power, 100%; charged]

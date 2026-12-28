@@ -1,0 +1,411 @@
+{
+ "file": "steps_rest_front_cmd.js",
+ "ms": 116749,
+ "out": {
+  "pass": true,
+  "fails": [],
+  "info": {
+   "meshes": [
+    {
+     "slot": "__svRing|4|parked|SV|flat",
+     "deep": false,
+     "partial": true,
+     "end": "work",
+     "n": 71336,
+     "work": 255276,
+     "nodes": 163824,
+     "ms": 1045.4,
+     "slices": 340,
+     "maxSlice": 3.5,
+     "over": 0,
+     "peak": 52305160,
+     "bytes": 5492872,
+     "gpu": true,
+     "settleMs": 3297
+    },
+    {
+     "slot": "__svAll|SV|flat",
+     "deep": true,
+     "partial": true,
+     "end": "nodes",
+     "n": 208320,
+     "work": 734274,
+     "nodes": 450008,
+     "ms": 1096.7,
+     "slices": 353,
+     "maxSlice": 4.4,
+     "over": 0,
+     "peak": 117634176,
+     "bytes": 16040640,
+     "gpu": true,
+     "settleMs": 3856
+    }
+   ],
+   "deep": {
+    "parkToSwapMs": 4192,
+    "made": 1,
+    "end": "nodes",
+    "partial": true,
+    "nodes": 450008,
+    "work": 734274,
+    "ms": 1096.7,
+    "slices": 353,
+    "maxSlice": 4.4,
+    "peak": 117634176
+   },
+   "slices": {
+    "deep": 4.4,
+    "over": 0,
+    "of": 353,
+    "base": [
+     [
+      "__svAll|SV|flat",
+      3.7,
+      0,
+      139
+     ],
+     [
+      "__svRing|4|parked|SV|flat",
+      3.4,
+      0,
+      337
+     ]
+    ],
+    "baseMax": 3.7
+   },
+   "tip": {
+    "of": 120,
+    "n": 120,
+    "front": 120,
+    "share": 1,
+    "rank": {
+     "0": 120
+    },
+    "ex": [],
+    "candidates": 208,
+    "zFrame": true,
+    "back": true
+   },
+   "once": {
+    "made": 1,
+    "deep": true,
+    "jobs": 0
+   },
+   "base": [
+    {
+     "slot": "__svAll|SV|flat",
+     "deep": false,
+     "partial": true,
+     "end": "work",
+     "n": 78492,
+     "work": 258993,
+     "nodes": 161192,
+     "ms": 424.5,
+     "slices": 139,
+     "maxSlice": 3.7,
+     "over": 0,
+     "peak": 52754412,
+     "bytes": 6043884,
+     "gpu": true,
+     "settleMs": 626
+    },
+    {
+     "slot": "__svRing|4|parked|SV|flat",
+     "deep": false,
+     "partial": true,
+     "end": "work",
+     "n": 71336,
+     "work": 255276,
+     "nodes": 163824,
+     "ms": 1038.2,
+     "slices": 337,
+     "maxSlice": 3.4,
+     "over": 0,
+     "peak": 52305160,
+     "bytes": 5492872,
+     "gpu": true,
+     "settleMs": 1764
+    }
+   ],
+   "swap": {
+    "held": true,
+    "swapped": true,
+    "size": [
+     848,
+     620
+    ],
+    "trisA": 78492,
+    "trisB": 208320,
+    "onlyA": 2328,
+    "onlyB": 132156,
+    "foot": 437001,
+    "diff": 146044,
+    "out": 0,
+    "ex": []
+   },
+   "peak": {
+    "deep": 117634176,
+    "ring": 52305160,
+    "ratio": 2.25
+   },
+   "motion": {
+    "held": true,
+    "first": {
+     "ms": 17.59999990463257,
+     "job": false,
+     "all": [
+      17.6,
+      18.4,
+      14.7
+     ]
+    },
+    "after": {
+     "deepPub": 0,
+     "job": false
+    },
+    "arrived": true,
+    "meshed": true,
+    "control": {
+     "ms": 15.100000143051147,
+     "job": false,
+     "all": [
+      15.1,
+      16.9,
+      14.8
+     ]
+    },
+    "kept": {
+     "ck": "__svAll|[\"disc\",null,null,null,[1000000000,0],null,0.000001,null,null,null,null,null,null,true,null,null,null,null,\"\"]|SV|flat|0|0|2|0|0|0||[\"pown\",{\"n\":3}]|[\"cos\",{}]|0|K1|p6|1|1|-5.3,5.3,-3.8753599999999997,3.8753599999999997",
+     "jobs": []
+    }
+   },
+   "gpu": [
+    {
+     "scene": "exp, Möbius, square, sin",
+     "dpr": 1,
+     "meshed": true,
+     "uploads": 0,
+     "preBytes": 27246912,
+     "deep": {
+      "n": 210818,
+      "nodes": 450004,
+      "end": "nodes",
+      "gpu": true
+     }
+    },
+    {
+     "scene": "z³ then cos",
+     "dpr": 2,
+     "meshed": true,
+     "uploads": 0,
+     "preBytes": 27589056,
+     "deep": {
+      "n": 215042,
+      "nodes": 450004,
+      "end": "nodes",
+      "gpu": true
+     }
+    },
+    {
+     "scene": "exp, Möbius, square, sin",
+     "dpr": 2,
+     "meshed": true,
+     "uploads": 0,
+     "preBytes": 27636096,
+     "deep": {
+      "n": 214592,
+      "nodes": 450008,
+      "end": "nodes",
+      "gpu": true
+     }
+    }
+   ],
+   "guard": {
+    "settled": true,
+    "ended": [
+     {
+      "key": "__svAll|[\"disc\",null,null,null,[1000000000,0],null,0.000001,null,null,null,null,null,null,true,null,null,null,null,\"\"]|SV|flat|0|0|2|0|0|0||[\"pown\",{\"n\":3}]|[\"cos\",{}]|0|K1|p6|1|1|-5.3,5.3,-3.8753599999999997,3.8753599999999997*",
+      "end": "gpu",
+      "n": 208320,
+      "gpu": 19998720,
+      "nodes": 450008,
+      "work": 734274,
+      "peak": 117634176
+     }
+    ],
+    "made": 1,
+    "all": [
+     {
+      "slot": "__svAll|SV|flat",
+      "deep": false,
+      "partial": true,
+      "end": "work",
+      "n": 78492,
+      "work": 258993,
+      "nodes": 161192,
+      "ms": 436.3,
+      "slices": 141,
+      "maxSlice": 4.6,
+      "over": 0,
+      "peak": 52754412,
+      "bytes": 6043884,
+      "gpu": true,
+      "settleMs": 634
+     }
+    ],
+    "uploads": 0,
+    "again": {
+     "settled": true,
+     "made": 1
+    }
+   },
+   "dpr2": {
+    "exact": true,
+    "meshed": true,
+    "W": 1696,
+    "H": 1240,
+    "dpr": 2,
+    "box": [
+     272,
+     428,
+     432,
+     812
+    ],
+    "pane": 228071,
+    "tip": 10594
+   },
+   "switch": {
+    "settled": true,
+    "on": false,
+    "made": 0,
+    "all": [
+     {
+      "slot": "__svAll|SV|flat",
+      "deep": false,
+      "partial": true,
+      "end": "work",
+      "n": 78492,
+      "work": 258993,
+      "nodes": 161192,
+      "ms": 445.8,
+      "slices": 144,
+      "maxSlice": 4.7,
+      "over": 0,
+      "peak": 52754412,
+      "bytes": 6043884,
+      "gpu": true,
+      "settleMs": 591
+     }
+    ]
+   },
+   "hop": {
+    "desk": {
+     "first": {
+      "bare": 0,
+      "n": 280,
+      "arrived": true,
+      "made": true,
+      "whole": {
+       "nodes": 117456,
+       "partial": false,
+       "deep": false
+      }
+     },
+     "at2": true,
+     "hop": {
+      "held": true,
+      "kept": []
+     },
+     "back": {
+      "bare": 0,
+      "n": 280,
+      "arrived": true,
+      "made": true,
+      "whole": {
+       "nodes": 117456,
+       "partial": false,
+       "deep": false
+      }
+     }
+    },
+    "phone": {
+     "first": {
+      "bare": 0,
+      "n": 280,
+      "arrived": true,
+      "made": true,
+      "whole": {
+       "nodes": 155512,
+       "partial": false,
+       "deep": true
+      }
+     },
+     "at2": true,
+     "hop": {
+      "held": true,
+      "kept": []
+     },
+     "back": {
+      "bare": 0,
+      "n": 280,
+      "arrived": true,
+      "made": true,
+      "whole": {
+       "nodes": 155512,
+       "partial": false,
+       "deep": true
+      }
+     }
+    },
+    "hops": {
+     "before": 0,
+     "after": 0,
+     "kept": [],
+     "held": [
+      true,
+      true,
+      true,
+      true,
+      true
+     ],
+     "keptEach": [
+      0,
+      0,
+      0,
+      0,
+      0
+     ]
+    }
+   },
+   "phone": {
+    "meshed": true,
+    "deep": {
+     "slot": "__svAll|SV|flat",
+     "deep": true,
+     "partial": true,
+     "end": "nodes",
+     "n": 209756,
+     "work": 733708,
+     "nodes": 450024,
+     "ms": 1152.1,
+     "slices": 371,
+     "maxSlice": 5.5,
+     "over": 0,
+     "peak": 119962655.2,
+     "bytes": 16151212,
+     "gpu": true,
+     "settleMs": 2575
+    },
+    "peak": {
+     "deep": 119962655.2,
+     "ring": 54652831.2,
+     "ratio": 2.19
+    },
+    "slices": {
+     "deep": 5.5,
+     "ring": 3.5
+    }
+   }
+  }
+ }
+}

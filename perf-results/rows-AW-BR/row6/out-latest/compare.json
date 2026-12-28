@@ -1,0 +1,1190 @@
+{
+ "pass": false,
+ "runs": {
+  "logH.mask": "same",
+  "logH.pattern": "FAIL",
+  "logH_out4.mask": "IMPROVED",
+  "logH_out4.pattern": "FAIL",
+  "logH_out16.mask": "IMPROVED",
+  "logH_out16.pattern": "FAIL",
+  "exp_strip.mask": "same",
+  "exp_strip.pattern": "FAIL",
+  "cayley_H.mask": "same",
+  "cayley_H.pattern": "FAIL",
+  "cayley_H_zoom1.mask": "IMPROVED",
+  "cayley_H_zoom1.pattern": "FAIL",
+  "recip_ext.mask": "same",
+  "recip_ext.pattern": "FAIL",
+  "recip_ext_zoom0.mask": "IMPROVED",
+  "recip_ext_zoom0.pattern": "FAIL",
+  "sq_Q1.mask": "same",
+  "sq_Q1.pattern": "FAIL",
+  "sqrt_slit.mask": "same",
+  "sqrt_slit.pattern": "FAIL",
+  "sqrt_slit_out16.mask": "IMPROVED",
+  "sqrt_slit_out16.pattern": "FAIL",
+  "sin_halfstrip.mask": "same",
+  "sin_halfstrip.pattern": "FAIL",
+  "disc_cube.mask": "FAIL",
+  "disc_cube.pattern": "FAIL",
+  "joukowski.mask": "FAIL",
+  "joukowski.pattern": "FAIL",
+  "annulus_log.mask": "FAIL",
+  "annulus_log.pattern": "FAIL",
+  "poly_mobius.mask": "FAIL",
+  "poly_mobius.pattern": "FAIL",
+  "zi_H.mask": "IMPROVED",
+  "zi_H.pattern": "FAIL",
+  "zi_H.polar": "FAIL",
+  "zi_H.mask85": "FAIL",
+  "zi_H.mask20": "FAIL",
+  "zi_H_out4.mask": "IMPROVED",
+  "zi_H_out4.pattern": "FAIL",
+  "zi_H_out4.polar": "FAIL",
+  "zi_H_out16.mask": "same",
+  "zi_H_out16.pattern": "FAIL",
+  "expH.mask": "same",
+  "expH.pattern": "FAIL",
+  "expH.mask85": "FAIL",
+  "expH.mask20": "FAIL",
+  "expH_out16.mask": "same",
+  "expH_out16.pattern": "FAIL",
+  "e1z_disc.mask": "same",
+  "e1z_disc.pattern": "FAIL",
+  "e1z_disc.mask85": "FAIL",
+  "e1z_disc.mask20": "FAIL",
+  "e1z_disc_out16.mask": "same",
+  "e1z_disc_out16.pattern": "FAIL",
+  "e1z_custom.mask": "same",
+  "e1z_custom.pattern": "FAIL",
+  "e1z_custom.mask85": "FAIL",
+  "exp_far_disc.mask": "same",
+  "exp_far_disc.pattern": "FAIL",
+  "ez2_disc.mask": "same",
+  "ez2_disc.pattern": "FAIL",
+  "healed_cut.mask": "same",
+  "healed_cut.pattern": "FAIL",
+  "sphere_disc_sq.look": "INFO",
+  "sphere_phase.look": "INFO",
+  "atanh_D_s20.mask": "NEW",
+  "atanh_D_s10.mask": "NEW",
+  "atan_D_s20.mask": "NEW",
+  "atan_D_s10.mask": "NEW",
+  "cube_far_deep.mask": "NEW",
+  "rat9.mask": "NEW",
+  "rat9_out8.mask": "NEW",
+  "jouk_custom.mask": "NEW",
+  "zp_disc.mask": "NEW",
+  "quad3_disc.mask": "NEW",
+  "dh_disc.mask": "NEW"
+ },
+ "failures": [
+  {
+   "run": "logH.pattern",
+   "metric": "run",
+   "message": "missing from the current run"
+  },
+  {
+   "run": "logH_out4.pattern",
+   "metric": "run",
+   "message": "missing from the current run"
+  },
+  {
+   "run": "logH_out16.pattern",
+   "metric": "run",
+   "message": "missing from the current run"
+  },
+  {
+   "run": "exp_strip.pattern",
+   "metric": "run",
+   "message": "missing from the current run"
+  },
+  {
+   "run": "cayley_H.pattern",
+   "metric": "run",
+   "message": "missing from the current run"
+  },
+  {
+   "run": "cayley_H_zoom1.pattern",
+   "metric": "run",
+   "message": "missing from the current run"
+  },
+  {
+   "run": "recip_ext.pattern",
+   "metric": "run",
+   "message": "missing from the current run"
+  },
+  {
+   "run": "recip_ext_zoom0.pattern",
+   "metric": "run",
+   "message": "missing from the current run"
+  },
+  {
+   "run": "sq_Q1.pattern",
+   "metric": "run",
+   "message": "missing from the current run"
+  },
+  {
+   "run": "sqrt_slit.pattern",
+   "metric": "run",
+   "message": "missing from the current run"
+  },
+  {
+   "run": "sqrt_slit_out16.pattern",
+   "metric": "run",
+   "message": "missing from the current run"
+  },
+  {
+   "run": "sin_halfstrip.pattern",
+   "metric": "run",
+   "message": "missing from the current run"
+  },
+  {
+   "run": "disc_cube.mask",
+   "metric": "golden_diff",
+   "message": "no golden PNG to compare with"
+  },
+  {
+   "run": "disc_cube.pattern",
+   "metric": "run",
+   "message": "missing from the current run"
+  },
+  {
+   "run": "joukowski.mask",
+   "metric": "golden_diff",
+   "message": "no golden PNG to compare with"
+  },
+  {
+   "run": "joukowski.pattern",
+   "metric": "run",
+   "message": "missing from the current run"
+  },
+  {
+   "run": "annulus_log.mask",
+   "metric": "golden_diff",
+   "message": "no golden PNG to compare with"
+  },
+  {
+   "run": "annulus_log.pattern",
+   "metric": "run",
+   "message": "missing from the current run"
+  },
+  {
+   "run": "poly_mobius.mask",
+   "metric": "golden_diff",
+   "message": "no golden PNG to compare with"
+  },
+  {
+   "run": "poly_mobius.pattern",
+   "metric": "run",
+   "message": "missing from the current run"
+  },
+  {
+   "run": "zi_H.pattern",
+   "metric": "run",
+   "message": "missing from the current run"
+  },
+  {
+   "run": "zi_H.polar",
+   "metric": "run",
+   "message": "missing from the current run"
+  },
+  {
+   "run": "zi_H.mask85",
+   "metric": "run",
+   "message": "missing from the current run"
+  },
+  {
+   "run": "zi_H.mask20",
+   "metric": "run",
+   "message": "missing from the current run"
+  },
+  {
+   "run": "zi_H_out4.pattern",
+   "metric": "run",
+   "message": "missing from the current run"
+  },
+  {
+   "run": "zi_H_out4.polar",
+   "metric": "run",
+   "message": "missing from the current run"
+  },
+  {
+   "run": "zi_H_out16.pattern",
+   "metric": "run",
+   "message": "missing from the current run"
+  },
+  {
+   "run": "expH.pattern",
+   "metric": "run",
+   "message": "missing from the current run"
+  },
+  {
+   "run": "expH.mask85",
+   "metric": "run",
+   "message": "missing from the current run"
+  },
+  {
+   "run": "expH.mask20",
+   "metric": "run",
+   "message": "missing from the current run"
+  },
+  {
+   "run": "expH_out16.pattern",
+   "metric": "run",
+   "message": "missing from the current run"
+  },
+  {
+   "run": "e1z_disc.pattern",
+   "metric": "run",
+   "message": "missing from the current run"
+  },
+  {
+   "run": "e1z_disc.mask85",
+   "metric": "run",
+   "message": "missing from the current run"
+  },
+  {
+   "run": "e1z_disc.mask20",
+   "metric": "run",
+   "message": "missing from the current run"
+  },
+  {
+   "run": "e1z_disc_out16.pattern",
+   "metric": "run",
+   "message": "missing from the current run"
+  },
+  {
+   "run": "e1z_custom.pattern",
+   "metric": "run",
+   "message": "missing from the current run"
+  },
+  {
+   "run": "e1z_custom.mask85",
+   "metric": "run",
+   "message": "missing from the current run"
+  },
+  {
+   "run": "exp_far_disc.pattern",
+   "metric": "run",
+   "message": "missing from the current run"
+  },
+  {
+   "run": "ez2_disc.pattern",
+   "metric": "run",
+   "message": "missing from the current run"
+  },
+  {
+   "run": "healed_cut.pattern",
+   "metric": "run",
+   "message": "missing from the current run"
+  }
+ ],
+ "improvements": [
+  {
+   "run": "logH_out4.mask",
+   "metric": "iou",
+   "baseline": 0.728049,
+   "current": 1
+  },
+  {
+   "run": "logH_out4.mask",
+   "metric": "hole",
+   "baseline": 0.271951,
+   "current": 0
+  },
+  {
+   "run": "logH_out16.mask",
+   "metric": "iou",
+   "baseline": 0.182404,
+   "current": 1
+  },
+  {
+   "run": "logH_out16.mask",
+   "metric": "hole",
+   "baseline": 0.817596,
+   "current": 0
+  },
+  {
+   "run": "cayley_H_zoom1.mask",
+   "metric": "iou",
+   "baseline": 0.772444,
+   "current": 1
+  },
+  {
+   "run": "cayley_H_zoom1.mask",
+   "metric": "hole",
+   "baseline": 0.227466,
+   "current": 0
+  },
+  {
+   "run": "recip_ext_zoom0.mask",
+   "metric": "iou",
+   "baseline": 0.805281,
+   "current": 1
+  },
+  {
+   "run": "recip_ext_zoom0.mask",
+   "metric": "hole",
+   "baseline": 0.194532,
+   "current": 0
+  },
+  {
+   "run": "sqrt_slit_out16.mask",
+   "metric": "iou",
+   "baseline": 0.605882,
+   "current": 1
+  },
+  {
+   "run": "sqrt_slit_out16.mask",
+   "metric": "hole",
+   "baseline": 0.394103,
+   "current": 0
+  },
+  {
+   "run": "zi_H.mask",
+   "metric": "iou",
+   "baseline": 0.995047,
+   "current": 1
+  },
+  {
+   "run": "zi_H.mask",
+   "metric": "hole",
+   "baseline": 0.004953,
+   "current": 0
+  },
+  {
+   "run": "zi_H_out4.mask",
+   "metric": "iou",
+   "baseline": 0.993976,
+   "current": 1
+  },
+  {
+   "run": "zi_H_out4.mask",
+   "metric": "hole",
+   "baseline": 0.006024,
+   "current": 0
+  }
+ ],
+ "new": [
+  "atanh_D_s20.mask",
+  "atanh_D_s10.mask",
+  "atan_D_s20.mask",
+  "atan_D_s10.mask",
+  "cube_far_deep.mask",
+  "rat9.mask",
+  "rat9_out8.mask",
+  "jouk_custom.mask",
+  "zp_disc.mask",
+  "quad3_disc.mask",
+  "dh_disc.mask"
+ ],
+ "targets": [
+  {
+   "run": "e1z_custom.mask",
+   "metric": "iou",
+   "op": "min",
+   "limit": 0.999,
+   "value": 1,
+   "met": true,
+   "note": "SPEC 11 P2 / 12.4: the exact-image scenes"
+  },
+  {
+   "run": "e1z_custom.mask",
+   "metric": "hole",
+   "op": "max",
+   "limit": 0.001,
+   "value": 0,
+   "met": true,
+   "note": "SPEC 11 P2 / 12.4: the exact-image scenes"
+  },
+  {
+   "run": "e1z_custom.mask",
+   "metric": "spill",
+   "op": "max",
+   "limit": 0.001,
+   "value": 0,
+   "met": true,
+   "note": "SPEC 11 P2 / 12.4: the exact-image scenes"
+  },
+  {
+   "run": "e1z_disc.mask",
+   "metric": "iou",
+   "op": "min",
+   "limit": 0.999,
+   "value": 1,
+   "met": true,
+   "note": "SPEC 11 P2 / 12.4: the exact-image scenes"
+  },
+  {
+   "run": "e1z_disc.mask",
+   "metric": "hole",
+   "op": "max",
+   "limit": 0.001,
+   "value": 0,
+   "met": true,
+   "note": "SPEC 11 P2 / 12.4: the exact-image scenes"
+  },
+  {
+   "run": "e1z_disc.mask",
+   "metric": "spill",
+   "op": "max",
+   "limit": 0.001,
+   "value": 0,
+   "met": true,
+   "note": "SPEC 11 P2 / 12.4: the exact-image scenes"
+  },
+  {
+   "run": "e1z_disc_out16.mask",
+   "metric": "iou",
+   "op": "min",
+   "limit": 0.999,
+   "value": 1,
+   "met": true,
+   "note": "SPEC 11 P2 / 12.4: the exact-image scenes"
+  },
+  {
+   "run": "e1z_disc_out16.mask",
+   "metric": "hole",
+   "op": "max",
+   "limit": 0.001,
+   "value": 0,
+   "met": true,
+   "note": "SPEC 11 P2 / 12.4: the exact-image scenes"
+  },
+  {
+   "run": "e1z_disc_out16.mask",
+   "metric": "spill",
+   "op": "max",
+   "limit": 0.001,
+   "value": 0,
+   "met": true,
+   "note": "SPEC 11 P2 / 12.4: the exact-image scenes"
+  },
+  {
+   "run": "expH.mask",
+   "metric": "iou",
+   "op": "min",
+   "limit": 0.999,
+   "value": 1,
+   "met": true,
+   "note": "SPEC 11 P2 / 12.4: the exact-image scenes"
+  },
+  {
+   "run": "expH.mask",
+   "metric": "hole",
+   "op": "max",
+   "limit": 0.001,
+   "value": 0,
+   "met": true,
+   "note": "SPEC 11 P2 / 12.4: the exact-image scenes"
+  },
+  {
+   "run": "expH.mask",
+   "metric": "spill",
+   "op": "max",
+   "limit": 0.001,
+   "value": 0,
+   "met": true,
+   "note": "SPEC 11 P2 / 12.4: the exact-image scenes"
+  },
+  {
+   "run": "expH_out16.mask",
+   "metric": "iou",
+   "op": "min",
+   "limit": 0.999,
+   "value": 1,
+   "met": true,
+   "note": "SPEC 11 P2 / 12.4: the exact-image scenes"
+  },
+  {
+   "run": "expH_out16.mask",
+   "metric": "hole",
+   "op": "max",
+   "limit": 0.001,
+   "value": 0,
+   "met": true,
+   "note": "SPEC 11 P2 / 12.4: the exact-image scenes"
+  },
+  {
+   "run": "expH_out16.mask",
+   "metric": "spill",
+   "op": "max",
+   "limit": 0.001,
+   "value": 0,
+   "met": true,
+   "note": "SPEC 11 P2 / 12.4: the exact-image scenes"
+  },
+  {
+   "run": "exp_far_disc.mask",
+   "metric": "iou",
+   "op": "min",
+   "limit": 0.999,
+   "value": 1,
+   "met": true,
+   "note": "SPEC 11 P2 / 12.4: the exact-image scenes"
+  },
+  {
+   "run": "exp_far_disc.mask",
+   "metric": "hole",
+   "op": "max",
+   "limit": 0.001,
+   "value": 0,
+   "met": true,
+   "note": "SPEC 11 P2 / 12.4: the exact-image scenes"
+  },
+  {
+   "run": "exp_far_disc.mask",
+   "metric": "spill",
+   "op": "max",
+   "limit": 0.001,
+   "value": 0,
+   "met": true,
+   "note": "SPEC 11 P2 / 12.4: the exact-image scenes"
+  },
+  {
+   "run": "ez2_disc.mask",
+   "metric": "iou",
+   "op": "min",
+   "limit": 0.999,
+   "value": 1,
+   "met": true,
+   "note": "SPEC 11 P2 / 12.4: the exact-image scenes"
+  },
+  {
+   "run": "ez2_disc.mask",
+   "metric": "hole",
+   "op": "max",
+   "limit": 0.001,
+   "value": 0,
+   "met": true,
+   "note": "SPEC 11 P2 / 12.4: the exact-image scenes"
+  },
+  {
+   "run": "ez2_disc.mask",
+   "metric": "spill",
+   "op": "max",
+   "limit": 0.001,
+   "value": 0,
+   "met": true,
+   "note": "SPEC 11 P2 / 12.4: the exact-image scenes"
+  },
+  {
+   "run": "healed_cut.mask",
+   "metric": "iou",
+   "op": "min",
+   "limit": 0.999,
+   "value": 1,
+   "met": true,
+   "note": "SPEC 11 P2 / 12.4: the exact-image scenes"
+  },
+  {
+   "run": "healed_cut.mask",
+   "metric": "hole",
+   "op": "max",
+   "limit": 0.001,
+   "value": 0,
+   "met": true,
+   "note": "SPEC 11 P2 / 12.4: the exact-image scenes"
+  },
+  {
+   "run": "healed_cut.mask",
+   "metric": "spill",
+   "op": "max",
+   "limit": 0.001,
+   "value": 0,
+   "met": true,
+   "note": "SPEC 11 P2 / 12.4: the exact-image scenes"
+  },
+  {
+   "run": "zi_H.mask",
+   "metric": "iou",
+   "op": "min",
+   "limit": 0.999,
+   "value": 1,
+   "met": true,
+   "note": "SPEC 11 P2 / 12.4: the exact-image scenes"
+  },
+  {
+   "run": "zi_H.mask",
+   "metric": "hole",
+   "op": "max",
+   "limit": 0.001,
+   "value": 0,
+   "met": true,
+   "note": "SPEC 11 P2 / 12.4: the exact-image scenes"
+  },
+  {
+   "run": "zi_H.mask",
+   "metric": "spill",
+   "op": "max",
+   "limit": 0.001,
+   "value": 0,
+   "met": true,
+   "note": "SPEC 11 P2 / 12.4: the exact-image scenes"
+  },
+  {
+   "run": "zi_H_out16.mask",
+   "metric": "iou",
+   "op": "min",
+   "limit": 0.999,
+   "value": 1,
+   "met": true,
+   "note": "SPEC 11 P2 / 12.4: the exact-image scenes"
+  },
+  {
+   "run": "zi_H_out16.mask",
+   "metric": "hole",
+   "op": "max",
+   "limit": 0.001,
+   "value": 0,
+   "met": true,
+   "note": "SPEC 11 P2 / 12.4: the exact-image scenes"
+  },
+  {
+   "run": "zi_H_out16.mask",
+   "metric": "spill",
+   "op": "max",
+   "limit": 0.001,
+   "value": 0,
+   "met": true,
+   "note": "SPEC 11 P2 / 12.4: the exact-image scenes"
+  },
+  {
+   "run": "zi_H_out4.mask",
+   "metric": "iou",
+   "op": "min",
+   "limit": 0.999,
+   "value": 1,
+   "met": true,
+   "note": "SPEC 11 P2 / 12.4: the exact-image scenes"
+  },
+  {
+   "run": "zi_H_out4.mask",
+   "metric": "hole",
+   "op": "max",
+   "limit": 0.001,
+   "value": 0,
+   "met": true,
+   "note": "SPEC 11 P2 / 12.4: the exact-image scenes"
+  },
+  {
+   "run": "zi_H_out4.mask",
+   "metric": "spill",
+   "op": "max",
+   "limit": 0.001,
+   "value": 0,
+   "met": true,
+   "note": "SPEC 11 P2 / 12.4: the exact-image scenes"
+  },
+  {
+   "run": "cayley_H.mask",
+   "metric": "iou",
+   "op": "min",
+   "limit": 0.999,
+   "value": 1,
+   "met": true,
+   "note": "SPEC 11 P2: every unbounded scene, the old ones too (sqrt_slit_out16 left out: its tie rows are allowed)"
+  },
+  {
+   "run": "cayley_H.mask",
+   "metric": "hole",
+   "op": "max",
+   "limit": 0.001,
+   "value": 0,
+   "met": true,
+   "note": "SPEC 11 P2: every unbounded scene, the old ones too (sqrt_slit_out16 left out: its tie rows are allowed)"
+  },
+  {
+   "run": "cayley_H.mask",
+   "metric": "spill",
+   "op": "max",
+   "limit": 0.001,
+   "value": 0,
+   "met": true,
+   "note": "SPEC 11 P2: every unbounded scene, the old ones too (sqrt_slit_out16 left out: its tie rows are allowed)"
+  },
+  {
+   "run": "cayley_H_zoom1.mask",
+   "metric": "iou",
+   "op": "min",
+   "limit": 0.999,
+   "value": 1,
+   "met": true,
+   "note": "SPEC 11 P2: every unbounded scene, the old ones too (sqrt_slit_out16 left out: its tie rows are allowed)"
+  },
+  {
+   "run": "cayley_H_zoom1.mask",
+   "metric": "hole",
+   "op": "max",
+   "limit": 0.001,
+   "value": 0,
+   "met": true,
+   "note": "SPEC 11 P2: every unbounded scene, the old ones too (sqrt_slit_out16 left out: its tie rows are allowed)"
+  },
+  {
+   "run": "cayley_H_zoom1.mask",
+   "metric": "spill",
+   "op": "max",
+   "limit": 0.001,
+   "value": 0,
+   "met": true,
+   "note": "SPEC 11 P2: every unbounded scene, the old ones too (sqrt_slit_out16 left out: its tie rows are allowed)"
+  },
+  {
+   "run": "exp_strip.mask",
+   "metric": "iou",
+   "op": "min",
+   "limit": 0.999,
+   "value": 1,
+   "met": true,
+   "note": "SPEC 11 P2: every unbounded scene, the old ones too (sqrt_slit_out16 left out: its tie rows are allowed)"
+  },
+  {
+   "run": "exp_strip.mask",
+   "metric": "hole",
+   "op": "max",
+   "limit": 0.001,
+   "value": 0,
+   "met": true,
+   "note": "SPEC 11 P2: every unbounded scene, the old ones too (sqrt_slit_out16 left out: its tie rows are allowed)"
+  },
+  {
+   "run": "exp_strip.mask",
+   "metric": "spill",
+   "op": "max",
+   "limit": 0.001,
+   "value": 0,
+   "met": true,
+   "note": "SPEC 11 P2: every unbounded scene, the old ones too (sqrt_slit_out16 left out: its tie rows are allowed)"
+  },
+  {
+   "run": "logH.mask",
+   "metric": "iou",
+   "op": "min",
+   "limit": 0.999,
+   "value": 1,
+   "met": true,
+   "note": "SPEC 11 P2: every unbounded scene, the old ones too (sqrt_slit_out16 left out: its tie rows are allowed)"
+  },
+  {
+   "run": "logH.mask",
+   "metric": "hole",
+   "op": "max",
+   "limit": 0.001,
+   "value": 0,
+   "met": true,
+   "note": "SPEC 11 P2: every unbounded scene, the old ones too (sqrt_slit_out16 left out: its tie rows are allowed)"
+  },
+  {
+   "run": "logH.mask",
+   "metric": "spill",
+   "op": "max",
+   "limit": 0.001,
+   "value": 0,
+   "met": true,
+   "note": "SPEC 11 P2: every unbounded scene, the old ones too (sqrt_slit_out16 left out: its tie rows are allowed)"
+  },
+  {
+   "run": "logH_out16.mask",
+   "metric": "iou",
+   "op": "min",
+   "limit": 0.999,
+   "value": 1,
+   "met": true,
+   "note": "SPEC 11 P2: every unbounded scene, the old ones too (sqrt_slit_out16 left out: its tie rows are allowed)"
+  },
+  {
+   "run": "logH_out16.mask",
+   "metric": "hole",
+   "op": "max",
+   "limit": 0.001,
+   "value": 0,
+   "met": true,
+   "note": "SPEC 11 P2: every unbounded scene, the old ones too (sqrt_slit_out16 left out: its tie rows are allowed)"
+  },
+  {
+   "run": "logH_out16.mask",
+   "metric": "spill",
+   "op": "max",
+   "limit": 0.001,
+   "value": 0,
+   "met": true,
+   "note": "SPEC 11 P2: every unbounded scene, the old ones too (sqrt_slit_out16 left out: its tie rows are allowed)"
+  },
+  {
+   "run": "logH_out4.mask",
+   "metric": "iou",
+   "op": "min",
+   "limit": 0.999,
+   "value": 1,
+   "met": true,
+   "note": "SPEC 11 P2: every unbounded scene, the old ones too (sqrt_slit_out16 left out: its tie rows are allowed)"
+  },
+  {
+   "run": "logH_out4.mask",
+   "metric": "hole",
+   "op": "max",
+   "limit": 0.001,
+   "value": 0,
+   "met": true,
+   "note": "SPEC 11 P2: every unbounded scene, the old ones too (sqrt_slit_out16 left out: its tie rows are allowed)"
+  },
+  {
+   "run": "logH_out4.mask",
+   "metric": "spill",
+   "op": "max",
+   "limit": 0.001,
+   "value": 0,
+   "met": true,
+   "note": "SPEC 11 P2: every unbounded scene, the old ones too (sqrt_slit_out16 left out: its tie rows are allowed)"
+  },
+  {
+   "run": "recip_ext.mask",
+   "metric": "iou",
+   "op": "min",
+   "limit": 0.999,
+   "value": 1,
+   "met": true,
+   "note": "SPEC 11 P2: every unbounded scene, the old ones too (sqrt_slit_out16 left out: its tie rows are allowed)"
+  },
+  {
+   "run": "recip_ext.mask",
+   "metric": "hole",
+   "op": "max",
+   "limit": 0.001,
+   "value": 0,
+   "met": true,
+   "note": "SPEC 11 P2: every unbounded scene, the old ones too (sqrt_slit_out16 left out: its tie rows are allowed)"
+  },
+  {
+   "run": "recip_ext.mask",
+   "metric": "spill",
+   "op": "max",
+   "limit": 0.001,
+   "value": 0,
+   "met": true,
+   "note": "SPEC 11 P2: every unbounded scene, the old ones too (sqrt_slit_out16 left out: its tie rows are allowed)"
+  },
+  {
+   "run": "recip_ext_zoom0.mask",
+   "metric": "iou",
+   "op": "min",
+   "limit": 0.999,
+   "value": 1,
+   "met": true,
+   "note": "SPEC 11 P2: every unbounded scene, the old ones too (sqrt_slit_out16 left out: its tie rows are allowed)"
+  },
+  {
+   "run": "recip_ext_zoom0.mask",
+   "metric": "hole",
+   "op": "max",
+   "limit": 0.001,
+   "value": 0,
+   "met": true,
+   "note": "SPEC 11 P2: every unbounded scene, the old ones too (sqrt_slit_out16 left out: its tie rows are allowed)"
+  },
+  {
+   "run": "recip_ext_zoom0.mask",
+   "metric": "spill",
+   "op": "max",
+   "limit": 0.001,
+   "value": 0,
+   "met": true,
+   "note": "SPEC 11 P2: every unbounded scene, the old ones too (sqrt_slit_out16 left out: its tie rows are allowed)"
+  },
+  {
+   "run": "sin_halfstrip.mask",
+   "metric": "iou",
+   "op": "min",
+   "limit": 0.999,
+   "value": 1,
+   "met": true,
+   "note": "SPEC 11 P2: every unbounded scene, the old ones too (sqrt_slit_out16 left out: its tie rows are allowed)"
+  },
+  {
+   "run": "sin_halfstrip.mask",
+   "metric": "hole",
+   "op": "max",
+   "limit": 0.001,
+   "value": 0,
+   "met": true,
+   "note": "SPEC 11 P2: every unbounded scene, the old ones too (sqrt_slit_out16 left out: its tie rows are allowed)"
+  },
+  {
+   "run": "sin_halfstrip.mask",
+   "metric": "spill",
+   "op": "max",
+   "limit": 0.001,
+   "value": 0,
+   "met": true,
+   "note": "SPEC 11 P2: every unbounded scene, the old ones too (sqrt_slit_out16 left out: its tie rows are allowed)"
+  },
+  {
+   "run": "sq_Q1.mask",
+   "metric": "iou",
+   "op": "min",
+   "limit": 0.999,
+   "value": 1,
+   "met": true,
+   "note": "SPEC 11 P2: every unbounded scene, the old ones too (sqrt_slit_out16 left out: its tie rows are allowed)"
+  },
+  {
+   "run": "sq_Q1.mask",
+   "metric": "hole",
+   "op": "max",
+   "limit": 0.001,
+   "value": 0,
+   "met": true,
+   "note": "SPEC 11 P2: every unbounded scene, the old ones too (sqrt_slit_out16 left out: its tie rows are allowed)"
+  },
+  {
+   "run": "sq_Q1.mask",
+   "metric": "spill",
+   "op": "max",
+   "limit": 0.001,
+   "value": 0,
+   "met": true,
+   "note": "SPEC 11 P2: every unbounded scene, the old ones too (sqrt_slit_out16 left out: its tie rows are allowed)"
+  },
+  {
+   "run": "sqrt_slit.mask",
+   "metric": "iou",
+   "op": "min",
+   "limit": 0.999,
+   "value": 1,
+   "met": true,
+   "note": "SPEC 11 P2: every unbounded scene, the old ones too (sqrt_slit_out16 left out: its tie rows are allowed)"
+  },
+  {
+   "run": "sqrt_slit.mask",
+   "metric": "hole",
+   "op": "max",
+   "limit": 0.001,
+   "value": 0,
+   "met": true,
+   "note": "SPEC 11 P2: every unbounded scene, the old ones too (sqrt_slit_out16 left out: its tie rows are allowed)"
+  },
+  {
+   "run": "sqrt_slit.mask",
+   "metric": "spill",
+   "op": "max",
+   "limit": 0.001,
+   "value": 0,
+   "met": true,
+   "note": "SPEC 11 P2: every unbounded scene, the old ones too (sqrt_slit_out16 left out: its tie rows are allowed)"
+  },
+  {
+   "run": "zi_H.mask",
+   "metric": "hole_leak",
+   "op": "max",
+   "limit": 0,
+   "value": 0,
+   "met": true,
+   "note": "SPEC 12.4 (a): the z^i hole stays empty"
+  },
+  {
+   "run": "zi_H_out16.mask",
+   "metric": "hole_leak",
+   "op": "max",
+   "limit": 0,
+   "value": 0,
+   "met": true,
+   "note": "SPEC 12.4 (a): the z^i hole stays empty"
+  },
+  {
+   "run": "zi_H_out4.mask",
+   "metric": "hole_leak",
+   "op": "max",
+   "limit": 0,
+   "value": 0,
+   "met": true,
+   "note": "SPEC 12.4 (a): the z^i hole stays empty"
+  },
+  {
+   "run": "atan_D_s10.mask",
+   "metric": "iou",
+   "op": "min",
+   "limit": 0.999,
+   "value": 1,
+   "met": true,
+   "note": "P2 review (SPEC 13.12): saturation points (artanh / arctan of the unit disc zoomed out 6x, 12x) and a deep zoom (s = 3e4)"
+  },
+  {
+   "run": "atan_D_s10.mask",
+   "metric": "hole",
+   "op": "max",
+   "limit": 0.001,
+   "value": 0,
+   "met": true,
+   "note": "P2 review (SPEC 13.12): saturation points (artanh / arctan of the unit disc zoomed out 6x, 12x) and a deep zoom (s = 3e4)"
+  },
+  {
+   "run": "atan_D_s10.mask",
+   "metric": "spill",
+   "op": "max",
+   "limit": 0.001,
+   "value": 0,
+   "met": true,
+   "note": "P2 review (SPEC 13.12): saturation points (artanh / arctan of the unit disc zoomed out 6x, 12x) and a deep zoom (s = 3e4)"
+  },
+  {
+   "run": "atan_D_s20.mask",
+   "metric": "iou",
+   "op": "min",
+   "limit": 0.999,
+   "value": 1,
+   "met": true,
+   "note": "P2 review (SPEC 13.12): saturation points (artanh / arctan of the unit disc zoomed out 6x, 12x) and a deep zoom (s = 3e4)"
+  },
+  {
+   "run": "atan_D_s20.mask",
+   "metric": "hole",
+   "op": "max",
+   "limit": 0.001,
+   "value": 0,
+   "met": true,
+   "note": "P2 review (SPEC 13.12): saturation points (artanh / arctan of the unit disc zoomed out 6x, 12x) and a deep zoom (s = 3e4)"
+  },
+  {
+   "run": "atan_D_s20.mask",
+   "metric": "spill",
+   "op": "max",
+   "limit": 0.001,
+   "value": 0,
+   "met": true,
+   "note": "P2 review (SPEC 13.12): saturation points (artanh / arctan of the unit disc zoomed out 6x, 12x) and a deep zoom (s = 3e4)"
+  },
+  {
+   "run": "atanh_D_s10.mask",
+   "metric": "iou",
+   "op": "min",
+   "limit": 0.999,
+   "value": 1,
+   "met": true,
+   "note": "P2 review (SPEC 13.12): saturation points (artanh / arctan of the unit disc zoomed out 6x, 12x) and a deep zoom (s = 3e4)"
+  },
+  {
+   "run": "atanh_D_s10.mask",
+   "metric": "hole",
+   "op": "max",
+   "limit": 0.001,
+   "value": 0,
+   "met": true,
+   "note": "P2 review (SPEC 13.12): saturation points (artanh / arctan of the unit disc zoomed out 6x, 12x) and a deep zoom (s = 3e4)"
+  },
+  {
+   "run": "atanh_D_s10.mask",
+   "metric": "spill",
+   "op": "max",
+   "limit": 0.001,
+   "value": 0,
+   "met": true,
+   "note": "P2 review (SPEC 13.12): saturation points (artanh / arctan of the unit disc zoomed out 6x, 12x) and a deep zoom (s = 3e4)"
+  },
+  {
+   "run": "atanh_D_s20.mask",
+   "metric": "iou",
+   "op": "min",
+   "limit": 0.999,
+   "value": 1,
+   "met": true,
+   "note": "P2 review (SPEC 13.12): saturation points (artanh / arctan of the unit disc zoomed out 6x, 12x) and a deep zoom (s = 3e4)"
+  },
+  {
+   "run": "atanh_D_s20.mask",
+   "metric": "hole",
+   "op": "max",
+   "limit": 0.001,
+   "value": 0,
+   "met": true,
+   "note": "P2 review (SPEC 13.12): saturation points (artanh / arctan of the unit disc zoomed out 6x, 12x) and a deep zoom (s = 3e4)"
+  },
+  {
+   "run": "atanh_D_s20.mask",
+   "metric": "spill",
+   "op": "max",
+   "limit": 0.001,
+   "value": 0,
+   "met": true,
+   "note": "P2 review (SPEC 13.12): saturation points (artanh / arctan of the unit disc zoomed out 6x, 12x) and a deep zoom (s = 3e4)"
+  },
+  {
+   "run": "cube_far_deep.mask",
+   "metric": "iou",
+   "op": "min",
+   "limit": 0.999,
+   "value": 1,
+   "met": true,
+   "note": "P2 review (SPEC 13.12): saturation points (artanh / arctan of the unit disc zoomed out 6x, 12x) and a deep zoom (s = 3e4)"
+  },
+  {
+   "run": "cube_far_deep.mask",
+   "metric": "hole",
+   "op": "max",
+   "limit": 0.001,
+   "value": 0,
+   "met": true,
+   "note": "P2 review (SPEC 13.12): saturation points (artanh / arctan of the unit disc zoomed out 6x, 12x) and a deep zoom (s = 3e4)"
+  },
+  {
+   "run": "cube_far_deep.mask",
+   "metric": "spill",
+   "op": "max",
+   "limit": 0.001,
+   "value": 0,
+   "met": true,
+   "note": "P2 review (SPEC 13.12): saturation points (artanh / arctan of the unit disc zoomed out 6x, 12x) and a deep zoom (s = 3e4)"
+  },
+  {
+   "run": "zp_disc.mask",
+   "metric": "iou",
+   "op": "min",
+   "limit": 0.999,
+   "value": 1,
+   "met": true,
+   "note": "zeros-and-poles step (2026-10-22): (z^2-1)/z by its zeros and pole, exact through the fold (RAT2)"
+  },
+  {
+   "run": "zp_disc.mask",
+   "metric": "hole",
+   "op": "max",
+   "limit": 0.001,
+   "value": 0,
+   "met": true,
+   "note": "zeros-and-poles step (2026-10-22): (z^2-1)/z by its zeros and pole, exact through the fold (RAT2)"
+  },
+  {
+   "run": "zp_disc.mask",
+   "metric": "spill",
+   "op": "max",
+   "limit": 0.001,
+   "value": 0,
+   "met": true,
+   "note": "zeros-and-poles step (2026-10-22): (z^2-1)/z by its zeros and pole, exact through the fold (RAT2)"
+  }
+ ],
+ "targets_enforced": false,
+ "globes": {
+  "sphere_disc_sq.look": null,
+  "sphere_phase.look": null
+ },
+ "warnings": [
+  "browser differs: baseline Chrome/155.0.8059.80, current Chrome/159.0.8154.113 (renders may differ slightly)",
+  "disc_cube.mask: no golden PNG yet (run with --accept to create it)",
+  "joukowski.mask: no golden PNG yet (run with --accept to create it)",
+  "annulus_log.mask: no golden PNG yet (run with --accept to create it)",
+  "poly_mobius.mask: no golden PNG yet (run with --accept to create it)",
+  "zi_H.mask: scored by the 'cover' classifier, the baseline by 'mask': opacity_min, color_off not compared (accept a baseline scored the same way)",
+  "zi_H_out4.mask: scored by the 'cover' classifier, the baseline by 'mask': opacity_min, color_off not compared (accept a baseline scored the same way)",
+  "zi_H_out16.mask: scored by the 'cover' classifier, the baseline by 'mask': opacity_min, color_off not compared (accept a baseline scored the same way)",
+  "expH.mask: scored by the 'cover' classifier, the baseline by 'mask': opacity_min, color_off not compared (accept a baseline scored the same way)",
+  "expH_out16.mask: scored by the 'cover' classifier, the baseline by 'mask': opacity_min, color_off not compared (accept a baseline scored the same way)",
+  "e1z_disc.mask: scored by the 'cover' classifier, the baseline by 'mask': opacity_min, color_off not compared (accept a baseline scored the same way)",
+  "e1z_disc_out16.mask: scored by the 'cover' classifier, the baseline by 'mask': opacity_min, color_off not compared (accept a baseline scored the same way)",
+  "e1z_custom.mask: scored by the 'cover' classifier, the baseline by 'mask': opacity_min, color_off not compared (accept a baseline scored the same way)",
+  "exp_far_disc.mask: scored by the 'cover' classifier, the baseline by 'mask': opacity_min, color_off not compared (accept a baseline scored the same way)",
+  "ez2_disc.mask: scored by the 'cover' classifier, the baseline by 'mask': opacity_min, color_off not compared (accept a baseline scored the same way)",
+  "healed_cut.mask: scored by the 'cover' classifier, the baseline by 'mask': opacity_min, color_off not compared (accept a baseline scored the same way)"
+ ]
+}

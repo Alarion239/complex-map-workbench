@@ -1,0 +1,17 @@
+h_frag-s13-u0.5          differ  318782 (surface     88 of  81998 surface px; background  318694) max 2 hist {1: 203963, 2: 114819}
+h_frag-s13-u0.999        differ  316717 (surface     85 of  87683 surface px; background  316632) max 2 hist {1: 202440, 2: 114277}
+h_frag-s13-u1.3          differ  316504 (surface     14 of  87337 surface px; background  316490) max 2 hist {1: 202367, 2: 114137}
+h_frag-s208-u0.5         differ  311037 (surface     40 of  99301 surface px; background  310997) max 2 hist {1: 197373, 2: 113664}
+h_frag-s208-u0.999       differ  310684 (surface     45 of 102140 surface px; background  310639) max 2 hist {1: 196273, 2: 114411}
+h_frag-s208-u1.3         differ  314957 (surface     66 of  92488 surface px; background  314891) max 2 hist {1: 200020, 2: 114937}
+h_frag-s52-u0.5          differ  317427 (surface     82 of  85847 surface px; background  317345) max 2 hist {1: 202668, 2: 114759}
+h_frag-s52-u0.999        differ  316218 (surface     61 of  90826 surface px; background  316157) max 2 hist {1: 201472, 2: 114746}
+nrm_frag-s13-u0.5        differ  318782 (surface     88 of  81998 surface px; background  318694) max 2 hist {1: 203963, 2: 114819}
+nrm_frag-s13-u0.999      differ  316717 (surface     85 of  87683 surface px; background  316632) max 2 hist {1: 202440, 2: 114277}
+nrm_frag-s13-u1.3        differ  316504 (surface     14 of  87337 surface px; background  316490) max 2 hist {1: 202367, 2: 114137}
+nrm_frag-s208-u0.5       differ  311037 (surface     40 of  99301 surface px; background  310997) max 2 hist {1: 197373, 2: 113664}
+nrm_frag-s208-u0.999     differ  310684 (surface     45 of 102140 surface px; background  310639) max 2 hist {1: 196273, 2: 114411}
+nrm_frag-s208-u1.3       differ  314957 (surface     66 of  92488 surface px; background  314891) max 2 hist {1: 200020, 2: 114937}
+nrm_frag-s52-u0.5        differ  317427 (surface     82 of  85847 surface px; background  317345) max 2 hist {1: 202668, 2: 114759}
+nrm_frag-s52-u0.999      differ  316218 (surface     61 of  90826 surface px; background  316157) max 2 hist {1: 201472, 2: 114746}
+nrm_frag-s52-u1.3        differ  323799 (surface     42 of  76340 surface px; background  323757) max 2 hist {1: 206568, 2: 117231}

@@ -30,3 +30,30 @@ Every row ran from the main checkout, each in its own fresh worktree at its pinn
 - AW's kept-frame folders (`*.snap`, 118 MB) are not copied. The row asks only for `*.worst.png`, and that file was never written.
 
 Paths under the home folder read `~`. The host name appears in no file.
+
+# Mac rows run on 28 Dec 2026, 01:32–01:38 local: BK re-pinned, AS and row 6
+
+The same Mac and Chrome as above. These are rows 2, 5 and 6 of the 24 Dec queue decision (#2787, 8046651552), run in that order.
+
+| folder | row | pin | files |
+|---|---|---|---|
+| `rowBK-repin` | BK re-pinned (8046727030), in BQ's worktree | `cf6e2a440` | `rowBK.txt`, `rowBK_info.json` |
+| `../rows-AC-AM/rowAS` | AS (7531641784, #3319 / #3368) | `0e5b281f1`, still the PR's head | `as.txt`, `as-out/*.json`, `as-out/frames/*.png` (17 parks × a, b, diff). `analysis/` is the agent's own reading: `where.txt` (from `as_where.py`) and each diff ×100 |
+| `row6` | Row 6 (8046719174, #1882) | `d0a698458`: no `v17.0-beta.32` tag existed | `comparison.txt` (what `run.sh --update-baseline` printed, whole), `targets.tsv` (the 87 targets, from `compare.json`), `out-latest/` (the run's `out/latest`, with `index.html`) |
+
+The commands are each row's block, verbatim, in `logs-28dec/scripts/sh/`. `logs-28dec/scripts/run6.sh` is the runner.
+
+**Conditions:**
+- **The user's Chrome was open during all three rows.** The user allowed this on 27 Dec, after two days in which it was never closed.
+- The gate started each row only after 15 min with no keyboard or mouse input, on the charger, with the lid open. HID idle rose without a break, from 2,640 s at BK's start to 2,941 s near row 6's end (`logs-28dec/watch.log`, kept for 01:17–01:38 only).
+- On AC at 100 %, the lid open, and no Sleep or Wake in `pmset -g log` for 01:15–01:40.
+- The runner held before BK from 23:44 to 01:32 on a new #2787 comment (8137901970, an addition to BQ's block for #1491). The comment does not touch BK, AS or row 6.
+- An earlier start of this runner (25 Dec) ended with its Claude Code session before any row ran (`logs-28dec/master.log`).
+
+**Departures in row 6** (marked `# agent` in `Q6.sh`):
+- It stops at the first failing step, so a failed run commits and pushes nothing.
+- The server is bound to 127.0.0.1, because the Mac's firewall is on.
+- The server is killed on exit, in place of the row's `kill %1`.
+- The output of `run.sh` is also teed to `comparison.txt`.
+
+Row 6 pushed `claude/quality-baseline-1882` at `f43ef292d`, with no PR, as the row says.

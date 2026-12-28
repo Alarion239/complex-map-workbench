@@ -1,0 +1,88 @@
+run metric value op limit verdict note
+e1z_custom.mask	iou	1	>=	0.999	MET	SPEC 11 P2 / 12.4: the exact-image scenes
+e1z_custom.mask	hole	0	<=	0.001	MET	SPEC 11 P2 / 12.4: the exact-image scenes
+e1z_custom.mask	spill	0	<=	0.001	MET	SPEC 11 P2 / 12.4: the exact-image scenes
+e1z_disc.mask	iou	1	>=	0.999	MET	SPEC 11 P2 / 12.4: the exact-image scenes
+e1z_disc.mask	hole	0	<=	0.001	MET	SPEC 11 P2 / 12.4: the exact-image scenes
+e1z_disc.mask	spill	0	<=	0.001	MET	SPEC 11 P2 / 12.4: the exact-image scenes
+e1z_disc_out16.mask	iou	1	>=	0.999	MET	SPEC 11 P2 / 12.4: the exact-image scenes
+e1z_disc_out16.mask	hole	0	<=	0.001	MET	SPEC 11 P2 / 12.4: the exact-image scenes
+e1z_disc_out16.mask	spill	0	<=	0.001	MET	SPEC 11 P2 / 12.4: the exact-image scenes
+expH.mask	iou	1	>=	0.999	MET	SPEC 11 P2 / 12.4: the exact-image scenes
+expH.mask	hole	0	<=	0.001	MET	SPEC 11 P2 / 12.4: the exact-image scenes
+expH.mask	spill	0	<=	0.001	MET	SPEC 11 P2 / 12.4: the exact-image scenes
+expH_out16.mask	iou	1	>=	0.999	MET	SPEC 11 P2 / 12.4: the exact-image scenes
+expH_out16.mask	hole	0	<=	0.001	MET	SPEC 11 P2 / 12.4: the exact-image scenes
+expH_out16.mask	spill	0	<=	0.001	MET	SPEC 11 P2 / 12.4: the exact-image scenes
+exp_far_disc.mask	iou	1	>=	0.999	MET	SPEC 11 P2 / 12.4: the exact-image scenes
+exp_far_disc.mask	hole	0	<=	0.001	MET	SPEC 11 P2 / 12.4: the exact-image scenes
+exp_far_disc.mask	spill	0	<=	0.001	MET	SPEC 11 P2 / 12.4: the exact-image scenes
+ez2_disc.mask	iou	1	>=	0.999	MET	SPEC 11 P2 / 12.4: the exact-image scenes
+ez2_disc.mask	hole	0	<=	0.001	MET	SPEC 11 P2 / 12.4: the exact-image scenes
+ez2_disc.mask	spill	0	<=	0.001	MET	SPEC 11 P2 / 12.4: the exact-image scenes
+healed_cut.mask	iou	1	>=	0.999	MET	SPEC 11 P2 / 12.4: the exact-image scenes
+healed_cut.mask	hole	0	<=	0.001	MET	SPEC 11 P2 / 12.4: the exact-image scenes
+healed_cut.mask	spill	0	<=	0.001	MET	SPEC 11 P2 / 12.4: the exact-image scenes
+zi_H.mask	iou	1	>=	0.999	MET	SPEC 11 P2 / 12.4: the exact-image scenes
+zi_H.mask	hole	0	<=	0.001	MET	SPEC 11 P2 / 12.4: the exact-image scenes
+zi_H.mask	spill	0	<=	0.001	MET	SPEC 11 P2 / 12.4: the exact-image scenes
+zi_H_out16.mask	iou	1	>=	0.999	MET	SPEC 11 P2 / 12.4: the exact-image scenes
+zi_H_out16.mask	hole	0	<=	0.001	MET	SPEC 11 P2 / 12.4: the exact-image scenes
+zi_H_out16.mask	spill	0	<=	0.001	MET	SPEC 11 P2 / 12.4: the exact-image scenes
+zi_H_out4.mask	iou	1	>=	0.999	MET	SPEC 11 P2 / 12.4: the exact-image scenes
+zi_H_out4.mask	hole	0	<=	0.001	MET	SPEC 11 P2 / 12.4: the exact-image scenes
+zi_H_out4.mask	spill	0	<=	0.001	MET	SPEC 11 P2 / 12.4: the exact-image scenes
+cayley_H.mask	iou	1	>=	0.999	MET	SPEC 11 P2: every unbounded scene, the old ones too (sqrt_slit_out16 left out: its tie rows are allowed)
+cayley_H.mask	hole	0	<=	0.001	MET	SPEC 11 P2: every unbounded scene, the old ones too (sqrt_slit_out16 left out: its tie rows are allowed)
+cayley_H.mask	spill	0	<=	0.001	MET	SPEC 11 P2: every unbounded scene, the old ones too (sqrt_slit_out16 left out: its tie rows are allowed)
+cayley_H_zoom1.mask	iou	1	>=	0.999	MET	SPEC 11 P2: every unbounded scene, the old ones too (sqrt_slit_out16 left out: its tie rows are allowed)
+cayley_H_zoom1.mask	hole	0	<=	0.001	MET	SPEC 11 P2: every unbounded scene, the old ones too (sqrt_slit_out16 left out: its tie rows are allowed)
+cayley_H_zoom1.mask	spill	0	<=	0.001	MET	SPEC 11 P2: every unbounded scene, the old ones too (sqrt_slit_out16 left out: its tie rows are allowed)
+exp_strip.mask	iou	1	>=	0.999	MET	SPEC 11 P2: every unbounded scene, the old ones too (sqrt_slit_out16 left out: its tie rows are allowed)
+exp_strip.mask	hole	0	<=	0.001	MET	SPEC 11 P2: every unbounded scene, the old ones too (sqrt_slit_out16 left out: its tie rows are allowed)
+exp_strip.mask	spill	0	<=	0.001	MET	SPEC 11 P2: every unbounded scene, the old ones too (sqrt_slit_out16 left out: its tie rows are allowed)
+logH.mask	iou	1	>=	0.999	MET	SPEC 11 P2: every unbounded scene, the old ones too (sqrt_slit_out16 left out: its tie rows are allowed)
+logH.mask	hole	0	<=	0.001	MET	SPEC 11 P2: every unbounded scene, the old ones too (sqrt_slit_out16 left out: its tie rows are allowed)
+logH.mask	spill	0	<=	0.001	MET	SPEC 11 P2: every unbounded scene, the old ones too (sqrt_slit_out16 left out: its tie rows are allowed)
+logH_out16.mask	iou	1	>=	0.999	MET	SPEC 11 P2: every unbounded scene, the old ones too (sqrt_slit_out16 left out: its tie rows are allowed)
+logH_out16.mask	hole	0	<=	0.001	MET	SPEC 11 P2: every unbounded scene, the old ones too (sqrt_slit_out16 left out: its tie rows are allowed)
+logH_out16.mask	spill	0	<=	0.001	MET	SPEC 11 P2: every unbounded scene, the old ones too (sqrt_slit_out16 left out: its tie rows are allowed)
+logH_out4.mask	iou	1	>=	0.999	MET	SPEC 11 P2: every unbounded scene, the old ones too (sqrt_slit_out16 left out: its tie rows are allowed)
+logH_out4.mask	hole	0	<=	0.001	MET	SPEC 11 P2: every unbounded scene, the old ones too (sqrt_slit_out16 left out: its tie rows are allowed)
+logH_out4.mask	spill	0	<=	0.001	MET	SPEC 11 P2: every unbounded scene, the old ones too (sqrt_slit_out16 left out: its tie rows are allowed)
+recip_ext.mask	iou	1	>=	0.999	MET	SPEC 11 P2: every unbounded scene, the old ones too (sqrt_slit_out16 left out: its tie rows are allowed)
+recip_ext.mask	hole	0	<=	0.001	MET	SPEC 11 P2: every unbounded scene, the old ones too (sqrt_slit_out16 left out: its tie rows are allowed)
+recip_ext.mask	spill	0	<=	0.001	MET	SPEC 11 P2: every unbounded scene, the old ones too (sqrt_slit_out16 left out: its tie rows are allowed)
+recip_ext_zoom0.mask	iou	1	>=	0.999	MET	SPEC 11 P2: every unbounded scene, the old ones too (sqrt_slit_out16 left out: its tie rows are allowed)
+recip_ext_zoom0.mask	hole	0	<=	0.001	MET	SPEC 11 P2: every unbounded scene, the old ones too (sqrt_slit_out16 left out: its tie rows are allowed)
+recip_ext_zoom0.mask	spill	0	<=	0.001	MET	SPEC 11 P2: every unbounded scene, the old ones too (sqrt_slit_out16 left out: its tie rows are allowed)
+sin_halfstrip.mask	iou	1	>=	0.999	MET	SPEC 11 P2: every unbounded scene, the old ones too (sqrt_slit_out16 left out: its tie rows are allowed)
+sin_halfstrip.mask	hole	0	<=	0.001	MET	SPEC 11 P2: every unbounded scene, the old ones too (sqrt_slit_out16 left out: its tie rows are allowed)
+sin_halfstrip.mask	spill	0	<=	0.001	MET	SPEC 11 P2: every unbounded scene, the old ones too (sqrt_slit_out16 left out: its tie rows are allowed)
+sq_Q1.mask	iou	1	>=	0.999	MET	SPEC 11 P2: every unbounded scene, the old ones too (sqrt_slit_out16 left out: its tie rows are allowed)
+sq_Q1.mask	hole	0	<=	0.001	MET	SPEC 11 P2: every unbounded scene, the old ones too (sqrt_slit_out16 left out: its tie rows are allowed)
+sq_Q1.mask	spill	0	<=	0.001	MET	SPEC 11 P2: every unbounded scene, the old ones too (sqrt_slit_out16 left out: its tie rows are allowed)
+sqrt_slit.mask	iou	1	>=	0.999	MET	SPEC 11 P2: every unbounded scene, the old ones too (sqrt_slit_out16 left out: its tie rows are allowed)
+sqrt_slit.mask	hole	0	<=	0.001	MET	SPEC 11 P2: every unbounded scene, the old ones too (sqrt_slit_out16 left out: its tie rows are allowed)
+sqrt_slit.mask	spill	0	<=	0.001	MET	SPEC 11 P2: every unbounded scene, the old ones too (sqrt_slit_out16 left out: its tie rows are allowed)
+zi_H.mask	hole_leak	0	<=	0	MET	SPEC 12.4 (a): the z^i hole stays empty
+zi_H_out16.mask	hole_leak	0	<=	0	MET	SPEC 12.4 (a): the z^i hole stays empty
+zi_H_out4.mask	hole_leak	0	<=	0	MET	SPEC 12.4 (a): the z^i hole stays empty
+atan_D_s10.mask	iou	1	>=	0.999	MET	P2 review (SPEC 13.12): saturation points (artanh / arctan of the unit disc zoomed out 6x, 12x) and a deep zoom (s = 3e4)
+atan_D_s10.mask	hole	0	<=	0.001	MET	P2 review (SPEC 13.12): saturation points (artanh / arctan of the unit disc zoomed out 6x, 12x) and a deep zoom (s = 3e4)
+atan_D_s10.mask	spill	0	<=	0.001	MET	P2 review (SPEC 13.12): saturation points (artanh / arctan of the unit disc zoomed out 6x, 12x) and a deep zoom (s = 3e4)
+atan_D_s20.mask	iou	1	>=	0.999	MET	P2 review (SPEC 13.12): saturation points (artanh / arctan of the unit disc zoomed out 6x, 12x) and a deep zoom (s = 3e4)
+atan_D_s20.mask	hole	0	<=	0.001	MET	P2 review (SPEC 13.12): saturation points (artanh / arctan of the unit disc zoomed out 6x, 12x) and a deep zoom (s = 3e4)
+atan_D_s20.mask	spill	0	<=	0.001	MET	P2 review (SPEC 13.12): saturation points (artanh / arctan of the unit disc zoomed out 6x, 12x) and a deep zoom (s = 3e4)
+atanh_D_s10.mask	iou	1	>=	0.999	MET	P2 review (SPEC 13.12): saturation points (artanh / arctan of the unit disc zoomed out 6x, 12x) and a deep zoom (s = 3e4)
+atanh_D_s10.mask	hole	0	<=	0.001	MET	P2 review (SPEC 13.12): saturation points (artanh / arctan of the unit disc zoomed out 6x, 12x) and a deep zoom (s = 3e4)
+atanh_D_s10.mask	spill	0	<=	0.001	MET	P2 review (SPEC 13.12): saturation points (artanh / arctan of the unit disc zoomed out 6x, 12x) and a deep zoom (s = 3e4)
+atanh_D_s20.mask	iou	1	>=	0.999	MET	P2 review (SPEC 13.12): saturation points (artanh / arctan of the unit disc zoomed out 6x, 12x) and a deep zoom (s = 3e4)
+atanh_D_s20.mask	hole	0	<=	0.001	MET	P2 review (SPEC 13.12): saturation points (artanh / arctan of the unit disc zoomed out 6x, 12x) and a deep zoom (s = 3e4)
+atanh_D_s20.mask	spill	0	<=	0.001	MET	P2 review (SPEC 13.12): saturation points (artanh / arctan of the unit disc zoomed out 6x, 12x) and a deep zoom (s = 3e4)
+cube_far_deep.mask	iou	1	>=	0.999	MET	P2 review (SPEC 13.12): saturation points (artanh / arctan of the unit disc zoomed out 6x, 12x) and a deep zoom (s = 3e4)
+cube_far_deep.mask	hole	0	<=	0.001	MET	P2 review (SPEC 13.12): saturation points (artanh / arctan of the unit disc zoomed out 6x, 12x) and a deep zoom (s = 3e4)
+cube_far_deep.mask	spill	0	<=	0.001	MET	P2 review (SPEC 13.12): saturation points (artanh / arctan of the unit disc zoomed out 6x, 12x) and a deep zoom (s = 3e4)
+zp_disc.mask	iou	1	>=	0.999	MET	zeros-and-poles step (2026-10-22): (z^2-1)/z by its zeros and pole, exact through the fold (RAT2)
+zp_disc.mask	hole	0	<=	0.001	MET	zeros-and-poles step (2026-10-22): (z^2-1)/z by its zeros and pole, exact through the fold (RAT2)
+zp_disc.mask	spill	0	<=	0.001	MET	zeros-and-poles step (2026-10-22): (z^2-1)/z by its zeros and pole, exact through the fold (RAT2)

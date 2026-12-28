@@ -1,0 +1,6 @@
+$ cd ~/Code/complex-map-workbench
+$ cd ../g-bq
+$ node ci/browser.js --only '^steps_rest_front_cmd\.js$' > rowBK.txt 2>&1; echo "suite exit $?" >> rowBK.txt
+$ cp .ci/browser/steps_rest_front_cmd.js.json rowBK_info.json
+# start 2026-12-28 01:32:37 [AC Power, 100%; charged]
+# end 2026-12-28 01:34:36 rc 0 [AC Power, 100%; charged]
