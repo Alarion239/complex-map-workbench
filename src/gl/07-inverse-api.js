@@ -831,9 +831,9 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
   // How far the inverse programs of the states sts (drawInverse's arguments, as inverseState takes them) have come:
   // {done, total, pending}. A state counts its program and, when its plan's first inverted op is a NEWT op, the roots program its
   // frame draws first (newtRoots). A program is done when it has linked (a cold one too: its first draw is the caller's,
-  // or the frame's), or when nothing will come of it (no inverse for it, a failed compile, a side draw). start: begin the
-  // compile of a program not started (it waits while the chain's forward programs link, and is asked again by the next
-  // call)
+  // or the frame's; inverseCold counts those never drawn), or when nothing will come of it (no inverse for it, a failed
+  // compile, a side draw). start: begin the compile of a program not started (it waits while the chain's forward programs
+  // link, and is asked again by the next call)
   function inverseWarmup(sts, opt = {}) {
     let done = 0, total = sts.length, pending = 0;
     if (!ok || lost) return { done, total, pending };
@@ -1748,7 +1748,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     globeHoles: false,
     get globeHolesWhy() { return holesWhy; },
     reptTiles: () => { const r = Object.assign({ kept: reptAccs.size }, reptStat); for (const k of Object.keys(reptStat)) reptStat[k] = 0; return r; },
-    setReptNodes: (n) => { reptNodes = n > 0 ? Math.floor(n) : 1 << 30; }, setPowStop: (on) => { powStopOn = !!on; }, get powStops() { return powStops; }, setLazyShade: (on) => { lazyShade = !!on; }, get lazyDraws() { return lazyDraws; }, setPerStop: (on) => { perStopOn = !!on; }, get perStops() { return perStops; }, setReptPoison: (p) => { reptPoison = p === 'nan' || p === 'inf' ? p : null; }, hatchAll, reptHatchFill, reptMarkCount, packShapes, INV_CURVE_MAX, revFree, setFormAnchor: (xy) => { formAnchor = Array.isArray(xy) && xy.every(Number.isFinite) ? xy.slice() : null; }, packShape, TKIND, drawInverse, newtRoots, inverseState, inverseWarmup, warmFullVariants, timer, CostGuard, warmInverse, warmUpsample, flushHalf, beginHalfPre, compositeHalf, inverseEstimate, wantHalf, wantHalfSince, get useMark() { return useClock; },
+    setReptNodes: (n) => { reptNodes = n > 0 ? Math.floor(n) : 1 << 30; }, setPowStop: (on) => { powStopOn = !!on; }, get powStops() { return powStops; }, setLazyShade: (on) => { lazyShade = !!on; }, get lazyDraws() { return lazyDraws; }, setPerStop: (on) => { perStopOn = !!on; }, get perStops() { return perStops; }, setReptPoison: (p) => { reptPoison = p === 'nan' || p === 'inf' ? p : null; }, hatchAll, reptHatchFill, reptMarkCount, packShapes, INV_CURVE_MAX, revFree, setFormAnchor: (xy) => { formAnchor = Array.isArray(xy) && xy.every(Number.isFinite) ? xy.slice() : null; }, packShape, TKIND, drawInverse, newtRoots, inverseState, inverseWarmup, inverseCold, warmUpsample, upsampleCold: () => ok && !lost && !invUpWarm, warmFullVariants, timer, CostGuard, warmInverse, flushHalf, beginHalfPre, compositeHalf, inverseEstimate, wantHalf, wantHalfSince, get useMark() { return useClock; },
     // the carried programs' lazy variants made at a quiet moment after ready (no redraw needed: the picture is the same);
     // the carried copies' cover let in once ready (06-carry-globe-mask.js)
     warmLazy, copyCoverAllow,
@@ -1821,9 +1821,11 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     // view's no pane shows, e.offView)
     pending() { const out = []; for (const e of progs.values()) if (e.state === 'pending') out.push({ id: e.id, key: e.key, offView: !!e.offView }); return out; },
     // bareMs(map, names): ms the current chain's draws of programs names (default its area draws) for map have had
-    // nothing to draw (0: they draw), and the tests' hold on its links; slowLinks: whether links are slow on this renderer
+    // nothing to draw (0: they draw); linkHeld(map, name): the colour plot's link the typing holds, or its link since;
+    // and the tests' hold on its links; slowLinks: whether links are slow on this renderer
     // (ANGLE's Direct3D 11), and forceSlowLinks the tests' override of that (null: the renderer decides)
-    bareMs, holdLinks, failLinks, holdInverse, colourHeld: () => plotHeld, chainProgs, colorProgName, slowLinks, forceSlowLinks,
+    bareMs, linkHeld, holdLinks, failLinks, holdInverse, colourHeld: () => plotHeld, chainProgs, colorProgName,
+    slowLinks, forceSlowLinks,
     // the app drew a stand-in for programs still linking (a SphereMesh for bareMs): the frame stays pending, so what
     // waits for the final picture (the quality harness's settle, onReady's redraw) still waits
     markPending() { framePending = true; },
@@ -1866,6 +1868,9 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     // or no chainSheetRange in the chain's GLSL)
     sheetInfo(map, W, end, uniq) { const p = ok ? sheetPlan(map, W, end, uniq) : null; return p ? { K: p.K, total: p.total, W: p.W, infinite: p.infinite, hom: !!p.hom } : null; },
     // TEST-HOOK (dropped from the published page by build.py)
+    // (tests, #2910) what the last colour plot that may stand in drew (drawColorPlot): { kind: 'own', 'hist' (an
+    // earlier chain version's program), 'standIn' or 'none'; key: the current chain's then; t }, null before one
+    plotLast: () => plotLast,
     // (tests, #3685) the staged exclusion's switches and its float64 twin (02-glsl-inverse-staged.js)
     stSkipTest, stSkipTwin, stSpec, stTUni, stSkipProbe, stSkipStats: () => Object.assign({}, stTally), invIdOf, coarseReached: (on) => coarseReachLog(on),
     // (tests, #3628) PLOT_ONE_BLEND's switch: on false off, null back to PLOT_ONE_BLEND -> the switch as it is now
@@ -1962,7 +1967,9 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     // TEST-HOOK
     // no program of chain structure key is still compiling (the ones its draws asked for landed or failed)
     ready(key) { for (const e of progs.values()) if (e.key === key && e.state === 'pending') return false; return true; },
-    onRestore: null, onLost: null, onReady: null, onReptPending: null,
+    // colourHold(id): the app's hold of the colour plot's link (program id) while a formula is typed (-> ms left, 0:
+    // none; heldAt)
+    onRestore: null, onLost: null, onReady: null, onReptPending: null, colourHold: null,
   };
   // a half-resolution batch is upsampled before any other draw (drawInverse flushes it itself)
   for (const k of ['begin', 'viewport', 'blit', 'drawGrid', 'drawRegion', 'drawPreMapped', 'warmPreMapped', 'drawLines', 'drawColorPlot', 'drawLandscape', 'drawSphere', 'drawPreimage']) {
