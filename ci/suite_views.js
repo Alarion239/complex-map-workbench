@@ -405,6 +405,7 @@ const VIEWS = {
   'steps_glide_rim_speck_cmd.js': steps({ pin: true }),
   'steps_glide_outline_cost_cmd.js': steps({ pin: true }),
   'steps_outline_stray_cmd.js': steps({ pin: true }),
+  'zeta_strip_ends_cmd.js': steps(),
   'steps_line_index_cmd.js': steps({ pin: true }),
   'steps_repeat_glide_cmd.js': steps(),
   'newt_member0_cmd.js': steps({ pin: true }),

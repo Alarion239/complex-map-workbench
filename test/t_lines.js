@@ -2,6 +2,7 @@
 // - dash arcs anchored near the view (float32 resolves the dash period on reach-extended polylines)
 // - runs stop once the image wraps (z^i) and long curves end where their image is unresolved (exp)
 // - log keeps its reach (both ends far out), Mobius-affine tails still reach far
+// - a loop of straight pieces split at a pole off its start is one polyline from the pole round to it
 global.CX = require('../src/cx.js');
 global.Expr = require('../src/parse.js');
 global.Funcs = require('../src/funcs.js');
@@ -101,6 +102,25 @@ function arcStepNearView(ps, F) {
   const s = { kind: 'circle', c: [0.5, 0], r: 1 };
   const ps = today(s), a = L.arcs(ps, (z) => z, ctr, R);
   ok(a[0] === 0, 'circle: dash arc starts at its first sample', a[0]);
+}
+// 7. a rectangle whose right side passes through the pole of 1 / (z - 1), its loop starting at its corner -1 - i: split
+// at the pole only, one polyline running from beside the pole round the loop, through the corner, to the pole's other
+// side
+{
+  const s = { kind: 'rect', a: [-1, -1], b: [1, 1] };
+  const F = (z) => CX.div(C(1, 0), C(z.re - 1, z.im));
+  const ps = refined(s, F, [{ z: C(1, 0) }]);
+  const p = ps[0] || [], n = p.length;
+  let corner = 0;
+  for (const q of ps) {
+    for (let i = 0; i < q.length; i += 2) {
+      if (q[i] === -1 && q[i + 1] === -1) corner++;
+    }
+  }
+  const ends = [p[0], p[1], p[n - 2], p[n - 1]];
+  ok(ps.length === 1 && n >= 4 && p[0] === 1 && p[n - 2] === 1 && p[1] * p[n - 1] < 0 && corner === 1,
+    'a rectangle through a pole: one polyline from the pole round to it, its corner -1 - i once',
+    { pieces: ps.length, ends, corner });
 }
 console.log(fails ? `${fails} FAILED` : 'all passed');
 process.exit(fails ? 1 : 0);
