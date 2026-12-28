@@ -11,19 +11,54 @@
 //   jobs themselves): its done() took none of them (the caught job then queues its layer job, svLayerJob, into the new
 //   queue, so the queue's length alone does not show a job taken);
 // - control: the new queue's jobs end (invWarm).
+// Before that, with the jobs switched off from the page's start (#4257): the warm queue does no work. From the switch to
+// the page's ready, and from a queue made again while off (__cmwSteps' prestartInv, whose empty queue ends at once) to
+// its end and two idle callbacks after it, no call into GLR comes from a warm-up of the queue or its end (a stack through
+// svUpWarm, svFullWarm, svMeshWarm, svRestWarmDraw, svDrawInverse, svStagedLayer or svWarmMaskDraw), and no job is
+// queued; control: the queue made again ends (invWarm, under a later queue's gen).
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names. Prints {pass, fails, info}.
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const { sceneState } = process.mainModule.require(path.join(DIR, '..', 'regress', 'perf', 'scenes.js'));
 const LOAD_MAX_MS = 60000, WARM_MAX_MS = 240000;
+// (the GLR calls a warm-up of the queue or its end makes, and the paths it reaches them by)
+const WARM_CALLS = ['upsampleCold', 'warmUpsample', 'warmFullVariants', 'warmInverse', 'inverseWarmup', 'inverseRequest', 'inverseCold',
+  'carryProgsState', 'begin', 'drawRegion', 'gpuDone'];
+const WARM_PATH = 'svUpWarm|svFullWarm|svMeshWarm|svRestWarmDraw|svDrawInverse|svStagedLayer|svWarmMaskDraw';
 await view(1440, 900, false, false);
 const ns = 'requeue' + Date.now();
 await seed(ns, sceneState('stages3'));
 await go(`http://localhost:${PORT}/test.html?view=steps&ns=${ns}`);
 await settled({ max: LOAD_MAX_MS, until: 'typeof __cmwSteps === "function" && !!window.GLR' });
-await ev("__cmwSteps({ warmInv: false, surf: 'plane', scope: 'all', go: 1, now: true, ahead: { cost: 1 }, half: false }), 1");
+await ev(`(() => {
+  __cmwSteps({ warmInv: false, surf: 'plane', scope: 'all', go: 1, now: true, ahead: { cost: 1 }, half: false });
+  const W = window.__wo = { on: true, calls: [], jobs: 0 }, re = new RegExp(${JSON.stringify(WARM_PATH)}, 'g');
+  for (const fn of ${JSON.stringify(WARM_CALLS)}) {
+    const f = GLR[fn];
+    if (typeof f !== 'function') continue;
+    GLR[fn] = function () {
+      if (W.on) {
+        const m = (new Error().stack || '').match(re);
+        if (m && W.calls.length < 20) W.calls.push(fn + ' < ' + [...new Set(m)].join(' < '));
+        W.jobs = Math.max(W.jobs, __cmwSteps().invJobs.length);
+      }
+      return f.apply(this, arguments);
+    };
+  }
+  return 1; })()`);
 await settled({ max: LOAD_MAX_MS });
+await settled({ max: LOAD_MAX_MS, until: '__cmwSteps().ready.ready' });
+info.off = { gen0: await ev('__cmwSteps().invGens.gen') };
+await ev(`(() => { const W = window.__wo; W.idle = 0; __cmwSteps({ prestartInv: 1 });
+  W.jobs = Math.max(W.jobs, __cmwSteps().invJobs.length);
+  requestIdleCallback(() => requestIdleCallback(() => { W.idle = 1; })); return 1; })()`);
+await settled({ max: WARM_MAX_MS, until: `window.__wo.idle === 1 && __cmwSteps().invWarm && __cmwSteps().invGens.gen > ${info.off.gen0}` });
+Object.assign(info.off, await ev(`(() => { const W = window.__wo; W.on = false;
+  return { calls: W.calls, jobs: W.jobs, gen: __cmwSteps().invGens.gen, invWarm: __cmwSteps().invWarm }; })()`));
+ok('control (warm-up off): the queue made again ends (invWarm, a later gen)', info.off.invWarm === true && info.off.gen > info.off.gen0, info.off);
+ok('warm-up off: no GLR call from a warm-up of the queue or its end', info.off.calls.length === 0, info.off.calls);
+ok('warm-up off: no job queued', info.off.jobs === 0, info.off);
 // (the catch: once, on a call with no options that is neither svReady's count (svInvCount) nor the hold's (svHoldWaits),
 // whose programs are all done; its caller's place, the page's line and column, is kept)
 await ev(`(() => {
