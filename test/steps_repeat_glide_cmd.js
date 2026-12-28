@@ -32,7 +32,9 @@
 //   STRAY_MS of the draw, with no frame asked for by the suite (must-fail: the pane's status took the draw's pending
 //   flag and no frame came to clear it);
 // A glide's frame is read where the glide's camera draws each point (__cmwSteps().glide.view), a plane at rest where its
-// own view does. Every plane is read with the shapes' strokes hidden: the fill alone.
+// own view does. Every plane is read with the shapes' strokes hidden, and the box scene's with the cuts hidden too
+// (__cmwCutsHidden): the fill alone (a glide frame keeps its forced cuts where its regions' picture jumps across them,
+// so the paper, with no region, and the box's frame draw them in different places).
 // A command file for a CDP daemon (test/cdp_kit README). Prints {pass, fails, info}.
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const fails = [], info = {};
@@ -155,7 +157,7 @@ const open = async (rect) => {
   await ev(`localStorage.setItem('complex-map-workbench-v1:${ns}', ${JSON.stringify(JSON.stringify(stateFor(rect)))}); 1`);
   await go(`http://localhost:${PORT}/test.html?view=steps&ns=${ns}&lang=en`);
   await ready();
-  await ev('__cmwHideStrokes(true), 1');
+  await ev('__cmwHideStrokes(true), __cmwCutsHidden(true), 1');
   await ev("__cmwSteps({ scope: 'in', surf: 'plane', go: 0, now: true }); 1");
   await settled({ max: SETTLE, until: '!__cmwSteps().moving' });
 };

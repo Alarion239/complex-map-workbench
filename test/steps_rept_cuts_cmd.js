@@ -80,7 +80,8 @@ const PROFILE_STEP = 4, PROFILE_SKIP = 30, PROFILE_W = 6, PROFILE_IN = 2, JUMP_K
 // each u's reading to the mutant's, the largest of them (0.9904 + 0.4259) / 2 = 0.708, rounded up: 0.71
 const SEAM_SHARE_MIN = 0.71;
 // The first copy's frames (GLIDE_FIRST) are held to the same bar: with each cut kept where the picture jumps across it
-// they read ×3 1, 1, 0.907 (u 0.15, 0.25, 0.33) and ×5 1 (1 run, llvmpipe, Vulkan 1.4.318, 2026-12-28, #4199)
+// they read ×3 1, 1, 0.907 (u 0.15, 0.25, 0.33) and ×5 1, the same in 4 runs (llvmpipe, Vulkan 1.4.318, 2026-12-28,
+// #4199; a deterministic frame)
 const { PARKED_DRAWN, loadGallery, parkInside } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'parked_kit.js'), 'utf8'))({ ev, settled, exampleNames });
 const ready = () => settled({ max: SETTLE, until: 'typeof __cmwExample === "function" && typeof __cmwSteps === "function" && typeof __cmwCutsHidden === "function" && !!window.GLR' });
 const parked = async (what) => { const st = await settled({ max: SETTLE, until: PARKED_DRAWN }); ok(`${what}: the parked plane is drawn`, st.ok, st.busy); };
