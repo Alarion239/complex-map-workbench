@@ -1416,6 +1416,16 @@
     const v = S.srcView, W = paneL.w, H = paneL.h, pix = 1 / v.s, at = (x, y) => C(v.cx + (x + 0.5 - W / 2) / v.s, v.cy - (y + 0.5 - H / 2) / v.s);
     return xs.map((x) => Array.from({ length: H }, (_, y) => { const e = Inverse.enumerate(kp.plan, kp.prep, at(x, y), pix, { K: 1, B: 3, leaves: false, paths: true }).entries[0]; return e && e.z ? [e.z.re, e.z.im] : null; }));
   };
+  // (the CPU twin's first two entries of step b's frame at u at the left pane's point w ([re, im]), as __cmwSvTwinCols
+  // reads its front: e [{ z: [re, im] | null, D: the entry's key }], and tie: whether the two keys tie (Inverse.dTie))
+  /** @type {any} */ (window).__cmwSvTwinAt = (b, u, w) => {
+    const kp = invHomPath(SV_ALL, 0, b, u, () => svSheetKeyAt(b, u).sing);
+    if (!kp || !kp.prep || !kp.plan) return null;
+    const r = Inverse.enumerate(kp.plan, kp.prep, C(w[0], w[1]), 1 / S.srcView.s, { K: 2, B: 3, leaves: false });
+    const E = r.entries.slice(0, 2);
+    const e = E.map((q) => ({ z: q.z ? [q.z.re, q.z.im] : null, D: q.D }));
+    return { e, tie: E.length === 2 && Inverse.dTie(E[0].D, E[1].D) };
+  };
   /** @type {any} */ (window).__cmwSvKey = (b, t, whole, src = 0) => { const P = t == null ? null : svPoleTracks(b, src ? svSrcWin(b).win : svSheetKey(b).win, src); if (P && whole && !src) svPoleMake(P, Infinity, whole === 'raw' ? 'frame' : null); const k = t == null ? svSheetKey(b == null ? svStage() : b) : svSheetKeyAt(b, t, src); return { win: Object.assign({}, k.win), R: k.R, rs: k.rs, sing: (k.sing || []).map((p) => [p.re, p.im, Inverse.keyW(p)]), per: k.per ? [k.per.re, k.per.im] : null, tracks: P ? { k: P.k, of: SV_POLE_K + 1, seed: P.found ? P.found.j : null, raw: P.tr.reduce((n, r) => n + r.filter((p) => p && p.raw).length, 0) } : null, busy: svPoleBusy, read: svCarryRead }; };   // (the steps view's sheet key for plane b (default: shown), as svSheetKey (per: its period, [re, im] or null); with t, the glide's (svSheetKeyAt), tracks {k, of, seed, raw}: its pole tracks' next step of t (whole: made whole first; 'raw': as a frame's slice makes them, its points left for the idle job to polish) and the seed step a frame's search finished last; src: the key of the frames read on plane src (svCarrySrc), its tracks those of the glide's poles on that plane; busy: the idle job runs; read: the plane the last frame drawn from the carried meshes was read on, svCarrySrc's)
   /** @type {any} */ (window).__cmwViewPeel = () => ({ moving: svViewMoving(), armed: !!svViewRecheck, asks: svViewRecheckAsks });   // (the steps view's view motion, svViewMoving; its recheck kept, and the frames it asked so far)
   /** @type {any} */ (window).__cmwStripRecheck = () => ({ armed: !!svStripRecheck, arms: svStripRecheckArms, asks: svStripRecheckAsks });   // (the strips' recheck: one kept, and the rechecks armed and frames they asked so far)
