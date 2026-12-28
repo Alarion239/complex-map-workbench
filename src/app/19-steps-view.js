@@ -3484,14 +3484,17 @@
   // was asked for, nothing is dragged or typed and no hand-over fade runs (svHandFading; all looked at again then); step() is
   // true when its work is done. Else again runs SV_WARM_RETRY_MS later: again(n, t0) while a program links (GLR.pendingLinks: the
   // work waits for it, however long the link takes, and a part of svReady that waits for the work cannot stay short after it
-  // lands), else again(n + 1, t0). A wait for input or a fade calls again(n, t0) after at least SV_WARM_POLL_MS
-  function svWarmWhenIdle(again, n, t0, step) {
-    const sig = chainSig[nSteps()];
-    const wait = () => svIdleWait(t0);
-    const waitMore = () => { setTimeout(() => { if (chainSig[nSteps()] === sig) again(n, t0); }, Math.max(wait(), SV_WARM_POLL_MS)); };
+  // lands), else again(n + 1, t0). A wait for input or a fade calls again(n, t0) after at least SV_WARM_POLL_MS.
+  // An attempt that finds the chain changed ends there and calls drop, so a caller that marks its work asked for a
+  // chain clears the mark and asks again when that chain is shown again (an edit and its undo, a Repeat count set
+  // and set back)
+  function svWarmWhenIdle(again, n, t0, step, drop = () => {}) {
+    const sig = chainSig[nSteps()], wait = () => svIdleWait(t0);
+    const gone = () => { if (chainSig[nSteps()] === sig) return false; drop(); return true; };
+    const waitMore = () => { setTimeout(() => { if (!gone()) again(n, t0); }, Math.max(wait(), SV_WARM_POLL_MS)); };
     if (wait() > 0 || interacting() || svHandFading()) { waitMore(); return; }
     svIdle(() => {
-      if (chainSig[nSteps()] !== sig) return;
+      if (gone()) return;
       if (wait() > 0 || interacting() || svHandFading()) { waitMore(); return; }
       if (step() !== true) { const linking = GLR.pendingLinks > 0; setTimeout(() => again(linking ? n : n + 1, t0), SV_WARM_RETRY_MS); }
     });

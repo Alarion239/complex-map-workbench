@@ -1240,11 +1240,13 @@
     if (svWarmMaskKey() !== key || svWarmMaskDone() || !GLR.ok || !GLR.warmVariant) return;
     if (n > SV_WARM_TRIES) { svWarmMaskSig = key; return; }
     const queued = () => svInvFlushing || svInvJobs.some((j) => !j.scope && (j.mask || (j.land && j.u == null)));
+    // (a key no longer shown, another chain shown or the thread moving: these tries end, and svReady asks again at
+    // rest)
+    const drop = () => { if (svWarmMaskAsked === key) svWarmMaskAsked = null; };
     svWarmWhenIdle((m, t) => svWarmMask(queued() ? n : m, t, key), n, t0, () => {
-      // (a key no longer shown, or the thread moving: these tries end, and svReady asks again at rest)
-      if (svWarmMaskKey() !== key || svMoving()) { if (svWarmMaskAsked === key) svWarmMaskAsked = null; return true; }
+      if (svWarmMaskKey() !== key || svMoving()) { drop(); return true; }
       return svWarmMaskFlushing === key || svWarmMaskDone() || !!svWarmMaskDraw(key);
-    });
+    }, drop);
   }
   // The glide's half-resolution colour layer drawn into its frame (GLR.layerDraw: invUp, no blending; Inside regions, the
   // colour alone written too), a state no frame at rest draws: the program linked and each variant drawn once before
@@ -1266,9 +1268,9 @@
     // (not needed now, as off the plane: the ask ends undrawn, so the plane asks again)
     if (svWarmUpDone()) { svWarmUpAsked = null; return; }
     if (n > SV_WARM_TRIES) { svWarmUpMade = true; return; }
+    const sig = chainSig[nSteps()], drop = () => { if (svWarmUpAsked === sig) svWarmUpAsked = null; };
     svWarmWhenIdle(svWarmUp, n, t0, () => {
-      if (svWarmUpDone()) { svWarmUpAsked = null; return true; }
-      if (svMoving()) { svWarmUpAsked = null; return true; }
+      if (svWarmUpDone() || svMoving()) { drop(); return true; }
       const up = GLR.warmProg({ name: 'invUp' });
       if (!up) return false;
       GLR.warmVariant(up, { blend: false, fence: false });
@@ -1276,5 +1278,5 @@
       const made = () => { svWarmUpAsked = null; svWarmUpMade = true; };
       if (GLR.gpuDone) GLR.gpuDone().then(made, made); else made();
       return true;
-    });
+    }, drop);
   }
