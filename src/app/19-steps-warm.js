@@ -55,10 +55,17 @@
   // (test/steps_warm_rest_requeue_cmd.js) the queue (svInvGen) of each of the warm-up's last idle steps
   const svInvStepGens = [];
   // TEST-HOOK
-  // (test hook: no jobs queued while set, and those left dropped; svReady's inverse part, which counts the jobs' glides,
-  // built again)
+  // (test hook, __cmwSteps({ warmInv: false }): while set, the warm queue does no work. No jobs are queued (svInvGlides,
+  // svMaskJobs, svRestWarmPlanes and svOtherScopeJobs name none, and svPrestartInv's queue is empty), those left are
+  // dropped, the scope jobs held (svScopeLater) with them, and the queue's end warms nothing (svUpWarm, svFullWarm); it
+  // still takes a warmed series-reversion table into use (glideRevWarmed). The half job alone is still queued: it builds
+  // svReady's own half unit (svInvCount). svReady's inverse part, which counts the jobs' glides, is built again)
   let svInvWarmOff = false;
-  const svInvWarmOffSet = (on) => { svInvWarmOff = !!on; svInvStates = null; if (on) svInvJobs = []; };
+  const svInvWarmOffSet = (on) => {
+    svInvWarmOff = !!on;
+    svInvStates = null;
+    if (on) { svInvJobs = []; svScopeLater = { key: null, jobs: [] }; }
+  };
   // (test hook, __cmwSteps({ holdLayer }): while set, the layer jobs (svLayerJob) stay queued and the other jobs go on;
   // the queue, which looks again every SV_INV_WARM_AGAIN_MS while jobs are left, takes them once it is cleared)
   let svLayerHold = false;
@@ -522,9 +529,10 @@
   // waiting on them would wait for ever (#3751: ready waits for their links alone). The layers' upsample program
   // (GLR.upsampleCold), which a glide's arrival fade first draws (svPlotsUnderFaded's layer mix), counts with them: the
   // jobs' draws make it too, a glide's job whose frame the carried meshes draw included, and the queue's end when none did;
-  // not with __cmwSteps' invUpWarm: false (svWarmUpOff), which keeps it cold, so the gate never waits on it. No draw unit
-  // while mask is 1: the landing plane's rest job draws only once the mask's job is done (svMaskRestWaits), and the queue
-  // ends after it, so until the mask has linked the draw waits on that link alone and the ring reads it as unknown
+  // not with __cmwSteps' invUpWarm: false (svWarmUpOff), which keeps it cold, so the gate never waits on it. No draw
+  // unit while mask is 1: the landing plane's rest job draws only once the mask's job is done (svMaskRestWaits), and
+  // the queue ends after it, so until the mask has linked the draw waits on that link alone and the ring reads it as
+  // unknown
   function svInvCount(G, M = null, peek = false) {
     const list = svInvList(G), inv = GLR.inverseWarmup(list), late = svInvLate.filter((k) => !G || G.includes(k)).length;
     // (no seed unit while the warm-up is off, the test hook's svInvWarmOff: svInvGlides names no glide then, so
@@ -538,7 +546,8 @@
     if (half && !peek && inv.done === inv.total && !late && !seed && !mask) svHalfJob();
     const bands = new Set(svInvBands.flatMap((x) => x.sts));
     const flat = list.filter((st) => st.viewKind !== 'globe' && st !== SV_INV_MASK && !bands.has(st));
-    const draw = inv.done === inv.total && !mask && GLR.inverseCold && (GLR.inverseCold(flat) > 0 || (flat.length > 0 && !svWarmUpOff && GLR.upsampleCold())) ? 1 : 0;
+    const draw = inv.done === inv.total && !mask && GLR.inverseCold
+      && (GLR.inverseCold(flat) > 0 || (flat.length > 0 && !svWarmUpOff && GLR.upsampleCold())) ? 1 : 0;
     if (!(late || seed || mask || half || draw)) return inv;
     return { done: inv.done, total: inv.total + late + seed + (landing ? mask : 0) + half + draw, mask, half, draw };
   }
@@ -573,7 +582,7 @@
   // invUpWarm: false (svWarmUpOff), a page with no warm of the upsample, whose cost then lands in the glide
   let svUpWarmT = 0;
   function svUpWarm() {
-    if (svWarmUpOff) return;
+    if (svWarmUpOff || svInvWarmOff) return;
     if (svUpWarmT || SV.surf === 'sphere' || !GLR.upsampleCold || !GLR.upsampleCold() || GLR.warmUpsample()) return;
     svUpWarmT = setTimeout(() => { svUpWarmT = 0; svUpWarm(); }, SV_INV_WARM_AGAIN_MS);
   }
@@ -901,13 +910,13 @@
     probe: !!svAheadProbing, busy: svLateHeld(),
   });
   function svFullWarm() {
-    if (svFullWarmOn || !GLR.warmFullVariants) return;
+    if (svFullWarmOn || svInvWarmOff || !GLR.warmFullVariants) return;
     svFullWarmOn = true;
     let since = 0;
     const step = () => svIdle(() => {
       const again = () => setTimeout(step, SV_INV_WARM_AGAIN_MS);
-      // (the queue's own steps have not ended: it calls svFullWarm again when its jobs are done)
-      if (svInvJobs.length || svInvFlushing) { svFullWarmOn = false; return; }
+      // (the queue's own steps have not ended: it calls svFullWarm again when its jobs are done; or the warm-up is off)
+      if (svInvJobs.length || svInvFlushing || svInvWarmOff) { svFullWarmOn = false; return; }
       // (svLateOk: the late tiers' window and holds first, then one svReady pass)
       const ready = svLateOk();
       if (!ready) { since = 0; again(); return; }
