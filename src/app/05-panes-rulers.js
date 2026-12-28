@@ -804,9 +804,11 @@
       opacity: carry && svLandOpaqueTest ? 1 : svLandOpacity(),
       cells, sheets, mask, outlines: artMode || hideStrokes ? [] : outlines, probe: probe ? { x: probe.re, y: probe.im, flat: landOffRegion(mask, probe) } : null, bg: GLR.hexRGB(TH.landBottom),
       // (the refinement of steep walls: capped while something moves, in full at rest and in every figure or film)
-      // (slice: the left pane's frame at rest may be drawn in slices over several frames, GLR's sliceBegin; not an export's,
-      // a figure's or a hand-over fade's, whose frames copy what the pane shows, nor one while the steps view moves)
-      motion: !offRender && interacting(), full: offRender || figMode, reliefOnly: artMode && artRelief, slice: pane === paneL ? !warm && !offRender && !figMode && !artMode && !svHand && !svMoving() : undefined,
+      motion: !offRender && interacting(), full: offRender || figMode, reliefOnly: artMode && artRelief,
+      // (slice: the left pane's frame at rest may be drawn in slices over several frames, GLR's sliceBegin; not an
+      // export's, a figure's or a hand-over fade's, whose frames copy what the pane shows, nor one while the steps view
+      // moves)
+      slice: pane === paneL ? !warm && !offRender && !figMode && !artMode && !svHand && !svMoving() : undefined,
       colors: {
         floor: GLR.hexRGB(TH.landFloor), box: GLR.hexRGB(TH.landBox), modLine: GLR.hexRGB(TH.landMod), argLine: GLR.hexRGB(TH.landArg), plaster: GLR.hexRGB(TH.plaster),
         shadow: GLR.hexRGB(TH.landShadow), shadowA: TH.landShadowA, hemiSky: GLR.hexRGB(TH.hemiSky), hemiGround: GLR.hexRGB(TH.hemiGround), accent: GLR.hexRGB(TH.accent),
