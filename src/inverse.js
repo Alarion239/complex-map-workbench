@@ -2046,7 +2046,10 @@ const Inverse = (() => {
       const asRept = opts.rept === true || !!(whole && whole.ok && whole.ops.length === 1 && whole.ops[0].kind === 'REPT');
       const rf = b.repeat && asRept ? reptForm(b) : null;
       const head = rf && r.ops.length ? reptHead(rf.P, rf.Q, r.ops) : null;
-      if (head || (rf && !r.ops.length && j >= 2)) return { ok: true, ops: [opRept(rf.P, rf.Q, j + (head ? 1 : 0), (z) => all.reduce((u, o) => o.fwd(u), z), { head })] };
+      if (head || (rf && !r.ops.length && j >= 2)) {
+        const fwd = (z) => all.reduce((u, o) => o.fwd(u), z);
+        return { ok: true, ops: [opRept(rf.P, rf.Q, j + (head ? 1 : 0), fwd, { head })] };
+      }
       return { ok: true, ops: all };
     }
     // (f's own ops; for a generic zoom (t >= t0) of an f with none, its REV op where opts.revOf(b) gives a table of its

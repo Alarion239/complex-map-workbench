@@ -217,7 +217,8 @@ const InvRept = (() => {
     if (!head) return rays.map((c) => Object.assign({ F: null }, c));
     if (!head.at || !rays.length) return [];
     const { a, b } = head.at, F = (z) => div(reptEval(head.P, z)[0], reptEval(head.Q, z)[0]);
-    return rays.map((c) => ({ p: add(mul(a, c.p), b), ang: c.ang + Math.atan2(a.im, a.re), F: null })).concat(n > 1 ? rays.map((c) => Object.assign({ F }, c)) : []);
+    const own = rays.map((c) => ({ p: add(mul(a, c.p), b), ang: c.ang + Math.atan2(a.im, a.re), F: null }));
+    return own.concat(n > 1 ? rays.map((c) => Object.assign({ F }, c)) : []);
   }
   // the certificate of a root set z of p_v (a: its coefficients as computed from P, Q and v; dv: the chain error of v):
   // the radii rho (each z_i within rho_i of its own root of the true p_v), or null. See the section's head.

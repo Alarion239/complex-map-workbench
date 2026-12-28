@@ -1351,11 +1351,15 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
       if (E.phase === 'A') {
         if (E.next < E.tilesA.length) walk(E.A, 1, E.tilesA, whole);
         if (E.next < E.tilesA.length) break;
-        // (a search of n levels of a step of degree d (its P's, padded to it) solves at most (d^n - 1) / (d - 1) nodes:
-        // where that is within the first pass's budget, every pixel's search ends in pass A, so a whole draw's A is final
-        // and pass B, which would walk no pixel, is not drawn)
+        // (a search of n levels of a step of degree d (its P's, padded to it) solves at most (d^n - 1) / (d - 1)
+        // nodes: where that is within the first pass's budget, every pixel's search ends in pass A, so a whole draw's A
+        // is final and pass B, which would walk no pixel, is not drawn)
         const deg = op0 && op0.kind === 'REPT' ? op0.p.P.length - 1 : 0;
-        if (whole && deg > 1 && (deg ** op0.p.n - 1) / (deg - 1) <= fast) { E.phase = 'done'; E.src = E.A; break; }
+        if (whole && deg > 1 && (deg ** op0.p.n - 1) / (deg - 1) <= fast) {
+          E.phase = 'done';
+          E.src = E.A;
+          break;
+        }
         if (!E.B) {
           E.tilesB = tilesB(); E.B = reptTarget(w, h);
           gl.bindFramebuffer(gl.FRAMEBUFFER, E.B.fbo); gl.disable(gl.SCISSOR_TEST); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);

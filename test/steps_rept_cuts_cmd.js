@@ -22,19 +22,19 @@
 // - no cut where there is no exact one: Newton's map for z³ − i ×3 (its seams are not all on forced cuts, InvRept's
 //   head) and the gallery's step not repeated (×1: no REPT op) draw no cut pixel and list no forced cut
 //   (__cmwCutCurves().rept); control: the gallery ×3 lists two;
-// - in the glide, ×3 and ×5 (GLIDE_NS), at rail positions GLIDE_FIRST (in the first copy: the head alone) and
-//   GLIDE_US (later copies), each a REPT frame with a head (the record's ops): the frames draw cut pixels and list
-//   their forced cuts, each kept where the frame's picture jumps across it (drawReptCuts' seam): at least one, and at
-//   most the plan's, in the first copy the head's two rays (CUTS_FIRST), later the head's two and the step's two carried
-//   by the head (CUTS_LATER) (the head's first root jumps across each, but where it covers nothing the member shown, the
-//   first that covers, is the same on both sides); the cuts lie on the frame's seams: of the profiles across the listed
-//   cuts on the bare frame (__cmwSteps({ bare }): the colour layer alone; seamProfiles), at least SEAM_SHARE_MIN cross
-//   one (the rest are where the region's edge image or the other cut runs close beside, a junction), and each listed
-//   cut lies on a seam of its own frame: of its own profiles at least SEAM_SHARE_MIN cross one (a cut with none, its
-//   line within PROFILE_SKIP of its start or outside the margin, is not read); across the frames at u − GLIDE_DU, u
-//   and u + GLIDE_DU no cut flickers (a pixel FLICK_TOL inside a cut's line at u and outside it at both neighbours, or
-//   the reverse), and the cuts move with the plane: the lines at u − GLIDE_DU and u + GLIDE_DU differ (control). The
-//   frames are read once the canvas holds still (grab).
+// - in the glide, ×3 and ×5 (GLIDE_NS), at rail positions GLIDE_FIRST (in the first copy: the head alone) and GLIDE_US
+//   (later copies), each a REPT frame with a head (the record's ops): the frames draw cut pixels and list their forced
+//   cuts, each kept where the frame's picture jumps across it (drawReptCuts' seam): at least one, and at most the
+//   plan's, in the first copy the head's two rays (CUTS_FIRST), later the head's two and the step's two carried by the
+//   head (CUTS_LATER) (the head's first root jumps across each, but where it covers nothing the member shown, the first
+//   that covers, is the same on both sides); the cuts lie on the frame's seams: of the profiles across the listed cuts
+//   on the bare frame (__cmwSteps({ bare }): the colour layer alone; seamProfiles), at least SEAM_SHARE_MIN cross one
+//   (the rest are where the region's edge image or the other cut runs close beside, a junction), and each listed cut
+//   lies on a seam of its own frame: of its own profiles at least SEAM_SHARE_MIN cross one (a cut with none, its line
+//   within PROFILE_SKIP of its start or outside the margin, is not read); across the frames at u − GLIDE_DU, u and
+//   u + GLIDE_DU no cut flickers (a pixel FLICK_TOL inside a cut's line at u and outside it at both neighbours, or the
+//   reverse), and the cuts move with the plane: the lines at u − GLIDE_DU and u + GLIDE_DU differ (control). The frames
+//   are read once the canvas holds still (grab).
 // Must-fail: on the base (no forced cuts drawn) (c), the two listed and the glide's presence and seam rows fail (and the
 // flicker row's control). By hand (once each, 2026-12-26): reptCuts keeping the rays across which any root jumps (the
 // ray from 1 at 0° too) fails (a) (785 and 787 pixels off the rays at ×3 and ×5); drawReptCuts with the image of the
@@ -286,11 +286,12 @@ for (const GLIDE_N of GLIDE_NS) {
     })()`);
     G[u] = { frames: fr, flick };
     const drawn = (f) => JSON.stringify(f.ops) === '["REPT"]' && f.px > 0 && f.listed >= 1 && f.listed <= cuts;
-    ok(`glide ×${GLIDE_N}, u ${u}: each frame is one REPT op that draws forced cuts, at most its ${cuts}`, fr.every(drawn), fr);
+    ok(`glide ×${GLIDE_N}, u ${u}: each frame is one REPT op that draws forced cuts, at most its ${cuts}`,
+      fr.every(drawn), fr);
     const share = Math.min(...fr.map((f) => (f.seam.n ? 1 - f.seam.off / f.seam.n : 0)));
     G[u].seamShare = +share.toFixed(4);
-    ok(`glide ×${GLIDE_N}, u ${u}: at least ${SEAM_SHARE_MIN} of the profiles across the forced cuts cross a seam of the bare frame`,
-      share >= SEAM_SHARE_MIN, fr.map((f) => f.seam));
+    ok(`glide ×${GLIDE_N}, u ${u}: at least ${SEAM_SHARE_MIN} of the profiles across the forced cuts cross a seam `
+      + 'of the bare frame', share >= SEAM_SHARE_MIN, fr.map((f) => f.seam));
     const ownShare = (p) => (p.n ? +(1 - p.off / p.n).toFixed(4) : null);
     const each = G[u].cutShares = fr.map((f) => f.seam.per.map(ownShare));
     const onSeam = each.every((e) => e.every((v) => v === null || v >= SEAM_SHARE_MIN));
