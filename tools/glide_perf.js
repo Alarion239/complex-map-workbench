@@ -127,7 +127,7 @@ const SC = {
   zp2: { shapes: [], steps: [{ type: 'pown', params: { n: 2 }, on: true }] },
 };
 const PERF_SCENE = { def: 'default', pull: 'stages3' };
-// a run: [the saved page, the surface ('plane' or 'land'), the scope]
+// a run: [the saved page, the surface ('plane', 'land' or 'sphere'), the scope]
 const RUNS = {
   poly: ['poly', 'plane', 'all'], rat: ['rat', 'plane', 'all'], def: ['def', 'plane', 'all'], pull: ['pull', 'plane', 'all'],
   defin: ['def', 'plane', 'in'], land: ['def', 'land', 'all'], polyland: ['poly', 'land', 'all'],
@@ -186,10 +186,10 @@ async function stepsScene(B, base, run) {
   return (to) => B.ev(`__cmwSteps({ go: ${to === 'last' ? '__cmwSteps().planes.length - 1' : to} }), 1`);
 }
 // puts run `run`'s plane at f times its saved srcView scale, about its saved centre or about `centre` ([x, y]), for
-// --scale here and --frames' --scales (glide_frames.js) -> the scale the glides run at: 1 on the Landscape, which keeps
-// its own camera and is left as it is
+// --scale here and --frames' --scales (glide_frames.js) -> the scale the glides run at: 1 on the Landscape and on the
+// sphere, which keep their own cameras (srcView is the plane's) and are left as they are
 async function zoomRun(B, run, f, centre = null) {
-  if (RUNS[run][1] === 'land') return 1;
+  if (RUNS[run][1] !== 'plane') return 1;
   const v = stateOf(run).srcView;
   await B.ev(`(__cmwSet('srcView', ${JSON.stringify({ cx: centre ? centre[0] : v.cx, cy: centre ? centre[1] : v.cy, s: v.s * f })}), 1)`);
   return f;
