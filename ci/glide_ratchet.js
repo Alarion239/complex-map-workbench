@@ -7,8 +7,10 @@
 // ahead), the colour layer is held at full resolution (half: false, not the frame governor's choice, #2386) and the
 // background jobs are held during the measured glides (holdJobs, warmInv off: they are idle work, not the frame's); the
 // warm glides and the measured ones each start once the steps view's idle job has ended with no work left (what it
-// makes ahead for the glides is made before them, on any machine). Per scene of tools/glide_perf.js (SCENES), over REPS
-// measured glides 0 -> last -> 0 after a warm pair,
+// makes ahead for the glides is made before them, on any machine), and the inverse warm-up queue the warm glides filled is
+// drained, its programs linked, between a first warm pair and a second (no link lands inside a measured glide, and the second
+// pair leaves the programs holding the glide's uniforms, not the queue's). Per scene of tools/glide_perf.js (SCENES), over
+// REPS measured glides 0 -> last -> 0 after the warm pairs,
 // the frames on the move are counted with tools/glide_kit.js's WORK:
 //   frames         the frames on the move (the fixed clock's; a steps-view scene's must equal its entry's exactly)
 //   draws          WebGL draws per frame: the median (draws50) and the mean (draws)
@@ -59,7 +61,7 @@ const ROOT = path.resolve(__dirname, '..');
 const BASELINE = process.env.CMW_GLIDE_BASELINE || path.join(__dirname, 'glide_baseline.json');   // (the env: test/t_glide_ratchet.js)
 const SCENES = ['poly', 'rat', 'def', 'defin', 'pull', 'land', 'gamma', 'zeta', 'cbsinall'];
 const CLOCK = 50, REPS = 2, PLACES = 4;
-// how long the steps view's idle job may take to end before the warm glides, and again before the measured ones, ms
+// how long the steps view's idle job may take to end before the warm glides, after the first pair and before the measured ones, ms
 const IDLE_MS = 600000;
 // how the inverse warm-up queue's drain is bounded, ms: by progress, as the CDP suites' warmed() is (test/lib/wait_kit.js): its state is read every
 // INV_SLICE_MS, and the wait fails after INV_STALL_MS with no progress (a job fewer, the flush done, a link fewer) or at INV_BACKSTOP_MS in all
@@ -376,8 +378,14 @@ async function measure(o) {
         const glide = async (to) => { await go(to); await B.until(`!(${P.MOVING})`, 120000, 16); await P.settle(B, 10000); };
         await glide('last'); await glide(0);
         await B.until('(() => { const s = __cmwSteps(); return !s.ready || s.ready.ready; })()', 90000, 250).catch(() => {});
+        await idleEnded('after the warm glides');
+        const invWait = await invDrained('after the warm glides');
+        // (a second warm pair: the queue's warm-up draws go through the glide's programs with other uniform values (a stage, an edge,
+        // a target size), which each program holds (uHeld) in an order that varies from run to run; the pair draws the glide's own
+        // values again, so the measured glides start from them, the programs the queue linked still linked; it queues the inverse
+        // jobs again, held below)
+        await glide('last'); await glide(0);
         await idleEnded('before the measured glides');
-        const invWait = await invDrained('before the measured glides');
         // (the jobs held for the measured glides; the Play gate, which would wait for them, off: the chain is ready)
         await B.ev('__cmwSteps({ holdJobs: true, warmInv: false, gate: false }), 1');
         await P.settle(B);
