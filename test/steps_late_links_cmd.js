@@ -98,7 +98,7 @@ const POLE_EX = 'Cauchy: one circle, three functions';
 const HELD_POLE_MS = 0.001, HELD_TICKS = 60, HELD_IDLE = 20, HELD_SHARE = 0.1;
 // the motion's time (ms) each frame adds where a play or a glide has to go through the glides frame by frame
 // (__cmwSteps({ clock })), so that no frame of it lands on a plane exactly: only a hold puts the thread there
-const PLAY_STEP_MS = 47;
+const PLAY_STEP_MS = 47, LED_SAY_MS = 500, LED_MARGIN_MS = 300;   // (LED_SAY_MS: the page's say delay for the LEDs' region)
 // ms a link reads not complete where a play is to wait for a later glide's programs long enough to be watched, and
 // where a glide is to wait half way for a program its later frames ask for
 const SECOND_LINK_MS = 15000, LATER_LINK_MS = 60000;
@@ -491,18 +491,40 @@ try {
       // the machine, which no fixed window of ours bounds; a play that ends with no hold shown fails the row below)
       const busyW = await settled({ only: true, max: PLAY_MS, until: '!!document.querySelector(".sv-play[aria-busy]") || !__cmwSteps().play' });
       // (control: the LEDs' polite region speaks in the middle of the hold, as ledSay does when a pane's LED settles; the steps
-      // view's region is read alone, so it is not counted)
-      await ev("(document.getElementById('ledLive') || {}).textContent = 'Up to date', 1");
+      // view's region is read alone, so it is not counted. A busy state and a failure are said in the hold; "Up to date" waits for its end)
+      const ledText = "(document.getElementById('ledLive') || {}).textContent";
+      const say = (state, tip) => ev(`window.__cmwLedSay(${JSON.stringify(state)}, ${JSON.stringify(tip)})`);
+      // (a presence: the words show in the region, waited for; an absence: none after the say delay and a margin)
+      const ledSaid = async (state, tip) => {
+        await say(state, tip);
+        const w = await settled({ only: true, max: READY_MS, until: `${ledText} === ${JSON.stringify(tip)}` });
+        return w.ok ? tip : ev(ledText);
+      };
+      const ledQuiet = async (state, tip) => {
+        await say(state, tip);
+        await ev(`new Promise((r) => setTimeout(r, ${LED_SAY_MS + LED_MARGIN_MS}))`);
+        return ev(ledText);
+      };
+      const heldNow = () => ev('!!document.querySelector(".sv-play[aria-busy]")');
+      const ledBusy = await ledSaid('busy', 'Refining near cuts and poles'), ledErr = await ledSaid('err', 'Evaluation failed');
+      const ledOk = await ledQuiet('ok', 'Up to date');
+      const ledStill = await heldNow();
       const busy = await ev(`(() => { const b = document.querySelector('.sv-play'); return { busy: b.hasAttribute('aria-busy'), label: b.getAttribute('aria-label'), desc: b.getAttribute('aria-description'), wait: b.dataset.wait, play: !!__cmwSteps().play }; })()`);
       const q1 = await recorded();
       const second = Object.assign(q1.got, await ev('({ links: GLR.pendingLinks })'));
       const q2 = await settled({ only: true, max: PLAY_MS, until: '__cmwSvX() === 2' });
+      const ledEnd = await settled({ only: true, max: PLAY_MS, until: `${ledText} === 'Up to date'` });
       const said = await ev('(window.__paintOn = false, { btn: window.__playLog, live: window.__liveLog, paint: window.__paintLog })');
       ok(`${POLE_EX}, then z⁴ + z: a hold in the middle of the play: ▶ is the gate's Cancel (busy, named Cancel, described "Preparing the glide… N %", its ring's fill in whole tens) while the play is still on`, busyW.ok && busy.busy && busy.label === 'Cancel' && /^Preparing the glide… \d+ %$/.test(busy.desc) && busy.play, { busyW, busy });
       // (each hold's ring, as painted: it starts below half, never goes back, and is full only as the glide can go: it stands full for a frame or
       // two (the frames' count, as software GL's take a second) before ▶ is given back, not for the rest of the hold)
       const holds = said.paint.reduce((rs, e, i, all) => { if (e.busy) { if (!rs.open) rs.all.push((rs.open = [])); rs.open.push({ fill: e.fill, n: e.n, end: (all[i + 1] || e).n }); } else rs.open = null; return rs; }, { all: [], open: null }).all;
       const preps = said.live.flatMap((t, i) => (t === 'Preparing the glide…' ? [i] : []));
+      const ledGot = { ledBusy, ledErr, ledOk, ledStill, ledEnd };
+      ok(`${POLE_EX}, then z⁴ + z: in the hold the LEDs' region says a busy state and then an error at once`,
+        ledStill && ledBusy === 'Refining near cuts and poles' && ledErr === 'Evaluation failed', ledGot);
+      ok(`${POLE_EX}, then z⁴ + z: in the hold the LEDs' region does not say "Up to date", and says it once the hold ends`,
+        ledStill && ledOk !== 'Up to date' && ledEnd.ok, ledGot);
       ok(`${POLE_EX}, then z⁴ + z: in each hold the painted ring starts below half, never goes back and is full only for the last ${RING_FULL_FRAMES} frames`, holds.length > 0 && holds.every((r) => r[0].fill < RING_START_MAX && r.every((e, i) => i === 0 || e.fill >= r[i - 1].fill) && r[r.length - 1].fill === 1 && r.filter((e) => e.fill === 1).reduce((fr, e) => fr + e.end - e.n, 0) <= RING_FULL_FRAMES), holds);
       ok(`${POLE_EX}, then z⁴ + z: the hold ends: ▶ is Pause again while the play goes on`, said.btn.some((e, i) => e.busy && said.btn.slice(i + 1).some((f) => !f.busy && f.label === 'Pause')), said.btn);
       // (the play meets more than one hold in this scene: the live region says "Preparing the glide…" once for each, counted among the raw
