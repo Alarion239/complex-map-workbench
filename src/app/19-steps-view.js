@@ -431,10 +431,9 @@
       if (SV.anim.held) { dirty.L = true; return true; }
       // (SV.clock, a test hook's, null in the app: the glide's time advances that many ms a frame instead of by the wall
       // clock, so a suite reads its frames mid-glide however long each one takes to draw)
-      const A = SV.anim, el = SV.clock ? (A.el = (A.el || 0) + SV.clock) : performance.now() - A.t0;
-      const v = Math.min(1, el / A.ms), e0 = HomRange.ease3(A.warp ? A.warp(v) : v);
-      // (A.e0: the ease's value when a Split remapped the glide; it goes on from there, so the place has no jump)
-      const e = A.e0 ? (e0 - A.e0) / Math.max(1e-9, 1 - A.e0) : e0;
+      // (A.placeEl: the time of the place set, which the frame's pattern fade reads, svPatPlaces)
+      const A = SV.anim, el = A.placeEl = SV.clock ? (A.el = (A.el || 0) + SV.clock) : performance.now() - A.t0;
+      const v = Math.min(1, el / A.ms), e = svEase(A, v);
       SV.g.set(A.from + (A.to - A.from) * e);
       dirty.L = true;
       svSync();
@@ -1017,8 +1016,9 @@
     return Object.assign({}, k, { sing: Inverse.keyClasses(acc.concat(poles), per).slice(0, 4), per });
   }
   // (an: the chain up to plane T analytic, as the F tile and the Inspector read it, so the colour's footprint across a
-  // pixel gives the one down it)
-  const svCarryStyle = (T) => ({ s: 0, T, style: S.dc, sectors: S.sectors || 12, grid: dcGridStep(), plane: TH.planeRGB, ink: TH.inkRGB, dark: TH.dark,
+  // pixel gives the one down it; move: the frame's pattern motion, svPatMove, which is 0 outside the moving frame that
+  // set it: a warm draw's, the Landscape's and the globe's read 0)
+  const svCarryStyle = (T) => ({ s: 0, T, style: S.dc, sectors: S.sectors || 12, grid: dcGridStep(), plane: TH.planeRGB, ink: TH.inkRGB, dark: TH.dark, move: SV.surf === 'sphere' && lGlobe() ? 0 : svPatMove,
     an: Funcs.composeProps(activeSteps().filter((k) => k <= T).map((k) => built[k - 1].props)).analytic, cauchy: svCauchyCarry() });
   // the Cauchy style's residue data (plan, edges at the shared camera's scale, part shown) with the chain's length, for the carried colour on a plane past z; null for
   // any other style, with no closed curve, or when the integral is not by the residue theorem (the carried colour is then the stages' colour)
@@ -2001,6 +2001,7 @@
     if (rest) { const lv = leftView(); for (const v of [S.srcView, V.left]) if (v !== lv) Object.assign(v, { cx: lv.cx, cy: lv.cy, s: lv.s }); }
     if (svHeldKept(hold == null ? null : [hold, S.srcView.cx, S.srcView.cy, S.srcView.s, pane.w, pane.h, pane.dpr, chainSig[nSteps()]].join('|'), asks)) return;
     const bt = svBetween(hold == null ? SV.g.x : hold), { a, b, u, map, F, H: Hb, near } = bt;
+    svPatAt(pane, bt, hold);
     // (a parked frame whose table is being built: its colour layer drawn from the one parked before it, where the camera
     // now puts it, glideRevAwait, or with none the page kept)
     pane.setView(S.srcView); const wait = glideRevAwait(pane); if (wait === true) return;
@@ -2038,15 +2039,16 @@
     const frame = { open: false };
     // (noValue: only where plane k's map has no value, its no-value colour: GLR.drawColorPlot's)
     // (under: under what the frame holds, drawColorPlot's under)
-    // (stand: while the plot's program links, its stand-in, as renderColor draws the plane at rest: colourStandIn)
+    // (stand: while the plot's program links, its stand-in, as renderColor draws the plane at rest: colourStandIn; its
+    // pattern weighed by the frame's motion, svPatMove, as the carried colour's)
     const plot = (k, al, noValue, under, stand) => {
       if (al <= 0.01 || !svColoured(k)) return;
       if (!frame.open) { GLR.begin(pane.pw, pane.ph); frame.open = true; }
       const m = svColourMap(k), rim = k === b && !noValue ? rimB : 0;
-      GLR.drawColorPlot(svPlotSt(pane, m, { alpha: al, noValue, under, standIn: stand ? colourStandIn(pane, m) : null, rim }));
+      GLR.drawColorPlot(svPlotSt(pane, m, { alpha: al, noValue, under, standIn: stand ? colourStandIn(pane, m) : null, rim, move: svPatMove }));
     };
     // (the glide's record, svGlideRec, of a frame that drew (drew) or not, why not (why.r), its span and its sheet copies;
-    // sat: drawn front to back, colour())
+    // sat: drawn front to back, colour(); move: its pattern's motion, svPatMove, and patMs the ms its estimate took)
     const record = (drew, why, span, sheets, sat) => {
       const kp = !drew ? null : span ? svSpanWhole(span, b, u) : invHomPath(SV_ALL, 0, b, u, () => svSheetKeyAt(b, u).sing);
       // (sheets: the sheet combos drawn, svGlideSheets, the window of an infinitely sheeted step's, and each combo's
@@ -2055,7 +2057,7 @@
       // farthest opaque (svCarryLook at base 1))
       const hl = drew ? svHomPaths(b, u, span).h : null, look = hl ? svCarryLook(1, hl.list[0], { a: span ? span.a : b - 1, b, u }, T) : null;
       svGlideRec = { b, u, start: kp && kp.prep ? kp.prep.fadeS : null, all: !!span, path: drew ? 'inverse' : why.r === SV_NO_AREA ? 'none' : 'mesh', reason: why.r, key: kp && kp.prep ? (z) => Inverse.sheetKey(kp.prep, z) : null, per: kp && kp.prep && kp.prep.per ? [kp.prep.per.re, kp.prep.per.im] : null, ops: kp && kp.plan ? kp.plan.ops.map((o) => o.kind) : null, H: F, Hb, view: Object.assign({}, pane.view), w: pane.w, h: pane.h, sheets: sheets.length + 1, sheetW: sheets.length ? svSheetMemo.W : null, sheetKs: sheets.length ? [sheets[0].offs.map(() => 0), ...sheets.map((v) => v.offs)] : null,
-        sat, tie: sheets.length ? svTieLast : null, ...(look && { alpha: look.alpha }) };
+        sat, tie: sheets.length ? svTieLast : null, move: svPatMove, patMs: svPatMs, ...(look && { alpha: look.alpha }) };
     };
     const colour = () => {
       // (the other sheets' copies, svGlideSheets, nearest the principal sheet first)
@@ -3745,7 +3747,7 @@
     if (S.steps !== A.steps) { svPause(false); svCheck(); requestRender('L'); return false; }
     // (held: it does not move while it waits, svLinkHold)
     if (A.held) { dirty.L = true; return true; }
-    const now = performance.now(), v = Math.min(1, (SV.clock ? (A.el = (A.el || 0) + SV.clock) : now - A.t0) / A.ms);
+    const now = performance.now(), v = Math.min(1, (A.placeEl = SV.clock ? (A.el = (A.el || 0) + SV.clock) : now - A.t0) / A.ms);
     SV.g.set(A.from + (A.to - A.from) * v);
     // (a crossing mid-play writes the head and the live region only: svApply's layout and lists wait for the stop, as a glide's
     // wait for its arrival (perf on #460: a flip through svApply was a 111–168 ms frame of forced layout))

@@ -66,7 +66,10 @@ const CAP = `(() => {
     const x = placeOf(s.moving, fresh, g, s.x, sum > 0, F.fr.length ? F.fr[F.fr.length - 1].x : null);
     F.rec = g;
     F.fr.push({ x: +x.toFixed(4), d: F.prev ? +(sum / (3 * w * h)).toFixed(3) : null, box: x1 >= 0 ? [x0 * 2, y0 * 2, x1 * 2, y1 * 2] : null,
-      specks: specks(full.data, c.width, c.height), path: g ? g.path : null, halfN: hf && hf.frames ? hf.frames.half : null });
+      specks: specks(full.data, c.width, c.height), path: g ? g.path : null,
+      halfN: hf && hf.frames ? hf.frames.half : null,
+      move: fresh && g.move != null ? +g.move.toFixed(3) : null,
+      patMs: fresh && g.patMs != null ? +g.patMs.toFixed(3) : null });
     if (keep) F.imgs.push(F.sm.toDataURL('image/png'));
     F.prev = d;
   };
@@ -76,7 +79,9 @@ const CAP = `(() => {
   return 1;
 })()`;
 
-// a glide's frames ({ x, d, box, specks, path, halfN }, in order; d null on the first) judged, as the header says
+// a glide's frames ({ x, d, box, specks, path, halfN, move, patMs }, in order; d null on the first; move: the frame's
+// pattern motion and patMs the ms its estimate took, the glide record's, #2824, null on a frame that drew no new
+// record) judged, as the header says
 function analyse(fr) {
   const r = fr.map((f, i) => Object.assign({ i, dx: i ? Math.abs(f.x - fr[i - 1].x) : 0 }, f));
   for (const f of r) f.rate = f.d != null && f.dx > 0 && f.d > JUDGE ? f.d / f.dx : null;
