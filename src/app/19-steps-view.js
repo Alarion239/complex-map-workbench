@@ -193,6 +193,13 @@
     if (main !== 'land' && v[side].surf !== surf) { setViewOpt(side, 'surf', surf); ch = true; }
     return ch;
   }
+  // the phase style seen by the view, at rest: by svCheck, and by a press or a Play as it starts, so that one made before the
+  // view drew at rest (the pane holding its picture while the style's programs link) glides from where the thread is and
+  // its arrival is not taken for the style newly chosen. The Cauchy style newly seen: its carried programs, its own
+  // variants, start; it is drawn on z, so choosing it, or loading a state, example or tour step that has it, colours from
+  // z; and the thread parks on z with it (the style's control is in the pane of the colour plane, which the view shows
+  // only while it is the plane the thread is on)
+  const svDcSee = (P = svPlanes()) => { if (svGliding()) return; if (S.dc === 'cauchy' && SV.dcSeen !== 'cauchy') { svPrestartSoon(0); if (!SV.alone && P.length > 1) { if (SV.T !== P[0]) SV.T = P[0]; if (SV.i !== 0) { SV.dcSeen = S.dc; svGo(0, true); } } } SV.dcSeen = S.dc; };
   // a state replaced under the view (an example, undo, a link): back to what the steps view shows, before it is drawn
   function svCheck() {
     // (only a glide or a drag under way holds it off: a view parked between planes still takes an example, a link or an
@@ -207,12 +214,7 @@
     const P = svPlanes();
     if (SV.i > P.length - 1) { SV.i = P.length - 1; SV.g.set(SV.i); }
     if (SV.T >= 0 && !P.includes(SV.T)) SV.T = -1;
-    // (the Cauchy style's carried programs, its own variants, started as it is chosen)
-    if (S.dc === 'cauchy' && SV.dcSeen !== 'cauchy') svPrestartSoon(0);
-    // (the Cauchy style is drawn on z, so choosing it, or loading a state, example or tour step that has it, colours from z)
-    // (and the thread parks on z with it: the style's control is in the pane of the colour plane, which the view shows only while it is the plane the thread is on)
-    if (S.dc === 'cauchy' && SV.dcSeen !== 'cauchy' && !SV.alone && P.length > 1) { if (SV.T !== P[0]) SV.T = P[0]; if (SV.i !== 0) { SV.dcSeen = S.dc; svGo(0, true); } }
-    SV.dcSeen = S.dc;
+    svDcSee(P);
     // (All sheets ticked by any of its writers, the check, a tour step's look or an example, with the Landscape shown: its
     // glide's carry places the sheets then, so that program starts linking at once, svPrestart)
     if (S.sheets && SV.sheetsSeen === false && SV.surf === 'land') svPrestartSoon(300);
@@ -325,7 +327,7 @@
   function svFollowRing() { if (SV.els) SV.els.followKey = null; }
   // go to plane i: a glide along the steps in between (at once under reduced motion)
   function svGo(i, now) {
-    svFollowRing();
+    svFollowRing(); svDcSee();
     const P = svPlanes(), moving = !!(SV.anim || SV.play);
     i = Math.max(0, Math.min(P.length - 1, i));
     svChoose('i', i, false);
@@ -3677,6 +3679,7 @@
   }
   function svPlay() {
     if (SV.play || svPlanes().length < 2) return;
+    svDcSee();
     // (from rest, its frames may be drawn ahead while it waits; resumed where a play paused on frames drawn ahead, it goes
     // on with that play's schedule and frames. Its wait is for every glide and landing it plays (svPlayG); a later glide
     // past the jobs' cap (svInvGlides) waits at its start, in svLinkHold's hold, for its own programs)
